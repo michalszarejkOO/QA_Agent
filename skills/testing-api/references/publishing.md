@@ -180,6 +180,17 @@ the import:
 Built in step 3, shown in step 4, written into the staged package before
 step 5.
 
+**Every collection in the package gets the new note on every publish, also
+one with no changes.** All collections of one package carry the same
+`Version` and `Updated`, so a teammate who opens any of them sees the version
+they imported. A collection with nothing changed gets its note with its
+sections reading `none` (`Collection changes: none` and `Environment changes:
+none` in the main collection, `Tests collection changes: none` in the tests
+collection). Rewriting a description doesn't count as a change in the note
+(descriptions are ignored when comparing requests). Found on Emtethal version
+14 (27.11.2026): only the tests collection changed, the main collection kept
+"Version: 13", and the user took the import for an old one.
+
 ```
 Version: <N>
 Updated: <YYYY-MM-DD HH:MM>
@@ -349,7 +360,10 @@ RELEASE NOTE
 
 On every publish, replace that block (the `RELEASE NOTE` line and the code
 block right after it) at the top of the description; keep everything else in
-the description as it was (with no description, the block is all of it). A
+the description as it was (with no description, the block is all of it).
+Replace, never add: a description holds exactly one `RELEASE NOTE` block,
+the newest. When it already holds several (older publishes stacked them),
+remove them all and write the new one. A
 description published before this format has the note between
 `<!-- qa-agent:release-note -->` and `<!-- /qa-agent:release-note -->`:
 replace that whole part, markers included, the same way.
@@ -418,7 +432,9 @@ description.
    For environments, compare the file names, which variables each defines and
    whether a value changed, never printing the values.
    From this comparison build the release note ("The release note" above) and
-   write it into the staged package.
+   write it into the staged package: into the description of every collection
+   in it, the unchanged ones too, then check that each description holds one
+   `RELEASE NOTE` block with the new `Version`.
 4. **Show the summary and ask.** Put any warning first (a newer version, scan
    findings, uncommitted changes, a production environment), then:
    ```
