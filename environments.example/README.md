@@ -81,10 +81,12 @@ a product that has both a UI and an API collection).
   saved as `environments/postman.json`, needed once a product has
   `"client": "postman"`. `apiKeyRef` is a 1Password secret reference,
   `op://<vault>/<item>/<field>`, to the field holding your Postman API key (the
-  key alone, or a note with the key in it). The `postman-sync` agent reads it
-  through `skills/testing-api/scripts/postman-mcp-headers.sh` each time it
-  connects to the Postman MCP server, so the key never sits on disk and the
-  server's tools never load into the main conversation. Migration 010 writes it.
+  key alone, or a note with the key in it). `skills/testing-api/scripts/postman-key.sh`
+  reads it once and keeps the key in the macOS Keychain (service
+  `qa-agent-postman-api-key`), reading 1Password again only when Postman rejects
+  it; `postman-key.sh --forget` removes that copy. The `postman-sync` agent gets
+  it through `postman-mcp-headers.sh` each time it connects to the Postman MCP
+  server, so the server's tools never load into the main conversation. Migration 010 writes it.
 - [`qa-agent-preferences.example.json`](./qa-agent-preferences.example.json) — one
   file for this machine, saved as `environments/qa-agent-preferences.json`. Per
   action (`confirmTicketEnvironment`, `publishCollection`, `postJiraComment`,

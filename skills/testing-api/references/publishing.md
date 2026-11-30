@@ -388,9 +388,11 @@ description.
    must hold what the team has in Postman (see
    [adapters/postman.md](./adapters/postman.md), "Syncing with the Postman app
    before publishing"). The `postman-sync` agent does it:
-   1. Run `op vault list >/dev/null` once and tell the user to approve the
-      1Password request if one opens. The agent's connection reads the key from
-      1Password and gets only 10 seconds, too short to wait for an approval.
+   1. Run `bash ~/.claude/skills/testing-api/scripts/postman-key.sh >/dev/null`
+      once and tell the user to approve the 1Password request if one opens. The
+      agent's connection gets only 10 seconds for the key, too short to wait for
+      an approval; this run puts the key in the macOS Keychain (or finds it
+      there), so the agent doesn't need 1Password.
    2. Start the `postman-sync` agent (Agent tool, `subagent_type:
       "postman-sync"`) with the product, its config file, the collection folder
       (`<run root>/<collectionPath>`), for a product without `repo` also

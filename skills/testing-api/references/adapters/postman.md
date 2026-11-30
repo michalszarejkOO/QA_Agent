@@ -71,8 +71,9 @@ existing data) need one, and only those are reported as missing
 
 **How.** The `postman-sync` agent does the steps below (publishing.md step 1
 starts it). It is the only place the Postman MCP server connects, with the
-user's Postman API key from 1Password (`~/.claude/environments/postman.json`,
-read by `scripts/postman-mcp-headers.sh` when the agent starts), so its 41 tools
+user's Postman API key (`scripts/postman-key.sh`: the macOS Keychain copy
+while Postman accepts it, else 1Password via `~/.claude/environments/postman.json`;
+`scripts/postman-mcp-headers.sh` sends it when the agent starts), so its 41 tools
 never load into the main conversation. Without it (no key set up, 1Password
 locked, the agent reports "Postman not connected"), say so with the agent's fix,
 ask the user whether they changed anything in the app since the last commit, and

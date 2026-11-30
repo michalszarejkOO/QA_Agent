@@ -305,8 +305,9 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
   Postman collection: brings the repo's collection and environment files up to
   date with the user's Postman app. The Postman MCP server connects only inside
   this agent (inline `mcpServers`, the `minimal` tier), signed in with the user's
-  Postman API key that `skills/testing-api/scripts/postman-mcp-headers.sh` reads
-  from 1Password at connect time (`environments/postman.json` says where), so
+  Postman API key that `skills/testing-api/scripts/postman-key.sh` reads from
+  1Password (`environments/postman.json` says where) and keeps in the macOS
+  Keychain, so the 10-second connect limit never waits for 1Password, and
   none of its tools load into the main conversation. Its report always lists the
   variables without a Shared Value, with the reminder that only Shared Value
   reaches 1Password. Never commits, publishes or prints a value.

@@ -34,10 +34,14 @@ your report to the user; you can't ask the user anything yourself.
    **"Postman not connected"** with the error verbatim and the fix:
    - no `~/.claude/environments/postman.json`, or no `apiKeyRef` in it: run
      "update QA_Agent" (it asks where the Postman API key is);
-   - 1Password locked or the CLI request not approved in time: approve it, then
-     start this agent again (the key must come back within 10 seconds);
+   - 1Password locked or the CLI request not approved in time: run
+     `bash ~/.claude/skills/testing-api/scripts/postman-key.sh >/dev/null` in the
+     main conversation and approve 1Password (it keeps the key in the macOS
+     Keychain), then start this agent again (the key must come back within 10
+     seconds);
    - key rejected (401): the key was revoked or expired; make a new one in
-     Postman (Settings > API keys) and replace it in the same 1Password item.
+     Postman (Settings > API keys) and replace it in the same 1Password item
+     (the Keychain copy is replaced on the next start).
 2. **Sync.** Read `~/.claude/skills/testing-api/references/adapters/postman.md`,
    section "Syncing with the Postman app before publishing", and do its steps 1
    to 4 with the files from the brief. Where it says to ask the user (two

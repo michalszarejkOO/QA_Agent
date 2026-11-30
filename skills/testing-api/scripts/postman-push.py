@@ -16,8 +16,8 @@ updatedAt that step saw: if the cloud copy changed since then, someone edited it
 in the app after the check, so nothing is written and the exit code is 3.
 
 The Postman API key is read the same way as for the MCP server
-(~/.claude/environments/postman.json, field apiKeyRef, through op.sh) and never
-printed. Values are never printed either: output names only.
+(postman-key.sh: the macOS Keychain copy, else apiKeyRef in
+~/.claude/environments/postman.json through op.sh) and never printed. Values are never printed either: output names only.
 Exit codes: 0 replaced, 1 error, 2 usage, 3 changed in Postman since the check.
 Stdlib only, works on macOS system Python 3.9.
 """
@@ -31,8 +31,7 @@ import urllib.request
 from pathlib import Path
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
-CONFIG = CLAUDE_DIR / "environments" / "postman.json"
-OP_WRAPPER = CLAUDE_DIR / "skills" / "testing-api" / "scripts" / "op.sh"
+KEY_SCRIPT = CLAUDE_DIR / "skills" / "testing-api" / "scripts" / "postman-key.sh"
 API = "https://api.getpostman.com"
 EXIT_CHANGED = 3
 
@@ -43,18 +42,13 @@ def fail(message):
 
 
 def read_api_key():
-    try:
-        ref = json.loads(CONFIG.read_text()).get("apiKeyRef", "")
-    except (OSError, ValueError, AttributeError):
-        ref = ""
-    if not isinstance(ref, str) or not ref.startswith("op://"):
-        fail(f"{CONFIG} has no apiKeyRef of the form op://<vault>/<item>/<field>; run 'update QA_Agent'")
-    result = subprocess.run([str(OP_WRAPPER), "read", ref], capture_output=True, text=True)
+    """The key from postman-key.sh: the Keychain copy, or 1Password through op.sh."""
+    result = subprocess.run(["bash", str(KEY_SCRIPT)], capture_output=True, text=True)
     if result.returncode != 0:
-        fail("op read failed for the apiKeyRef; unlock 1Password and approve the CLI request")
+        fail(result.stderr.strip() or "postman-key.sh failed")
     match = re.search(r"PMAK-[A-Za-z0-9-]+", result.stdout)
     if not match:
-        fail("the 1Password field holds no Postman API key (PMAK-...)")
+        fail("postman-key.sh returned no Postman API key (PMAK-...)")
     return match.group(0)
 
 
