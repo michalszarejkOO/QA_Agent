@@ -11,6 +11,18 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Share QA projects with your team: one company repo (GitHub or Bitbucket)
+  with a branch for the QA agent and one folder per project, so your Claude
+  and a colleague's work on the same project skill, notes, test cases and
+  ticket handoffs. Before a project goes in, a scan shows what is shared and
+  what stays on your machine (credentials, collections, videos, screenshots
+  and data, which Jira already holds) and why. A colleague joining a project
+  is asked only for personal things (logins, local paths); joining a project
+  you already have locally asks about every difference. Colleagues' changes
+  arrive when Claude starts, a ticket shows who works on it, and every push
+  asks first and warns when someone else changed the same ticket. The update
+  asks "Does your team share QA projects through a company repo?" (not now,
+  or connect this machine).
 - You decide once what the agent does by itself after a test: confirm the
   test environment, publish the API collection, post the Jira comment, file
   bugs, attach screenshots and videos, add lines to the project skill. Each one
