@@ -80,7 +80,7 @@ GROUPS = {
               "Shared: every clone downloads all of it, the repo grows with every run, and git keeps deleted "
               "files in its history for good."),
     "data": ("local",
-             "API responses, run results and CLI logs (api-runs/**/*.txt), and data exports. They may hold tokens or personal data; the "
+             "API responses, run logs, network captures and DB output (*.txt in api-runs/ and qa-evidence/), and data exports. They may hold tokens or personal data; the "
              "conclusions are in the notes next to them, and the scripts that produced them are shared.",
              "Shared: possible personal data or tokens in the repo, and large diffs on every run."),
     "large": ("local",
@@ -179,8 +179,8 @@ def classify_file(path, max_bytes):
         return "collections", size
     if ext in MEDIA_EXT:
         return "media", size
-    if ext == ".txt" and "api-runs" in path.parts:
-        return "data", size  # CLI run logs: test IDs, sometimes tokens; the conclusions are in the notes
+    if ext == ".txt" and ("api-runs" in path.parts or "qa-evidence" in path.parts):
+        return "data", size  # run logs, network captures, DB output: test IDs, personal data, tokens; the conclusions are in the notes
     if size > max_bytes:
         return "large", size
     if ext in DATA_EXT or name.endswith(".postman_collection.json"):
@@ -375,6 +375,7 @@ def gitignore(res, local, share):
         ".env",
         "*.pyc",
         "/api-runs/**/*.txt",
+        "/qa-evidence/**/*.txt",
         ".DS_Store",
     ] + [f"**/{d}/" for d in sorted(TOOL_DIRS)] + [""]
     keep_local = []

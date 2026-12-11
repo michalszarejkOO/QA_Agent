@@ -107,6 +107,21 @@ def checkout_path(settings):
     return Path(os.path.expanduser(settings["path"]))
 
 
+def current_ssh_host(url):
+    """Bitbucket Cloud moved SSH from bitbucket.org to ssh.bitbucket.org; the old host
+    refuses connections. Rewrite the SSH forms of a bitbucket.org URL, leave the rest."""
+    u = (url or "").strip()
+    u = re.sub(r"^([\w.-]+@)bitbucket\.org:", r"\1ssh.bitbucket.org:", u)
+    return re.sub(r"^ssh://([\w.-]+@)bitbucket\.org([:/])", r"ssh://\1ssh.bitbucket.org\2", u)
+
+
+def use_current_host(url):
+    new = current_ssh_host(url)
+    if new != url:
+        print(f"note: Bitbucket's SSH host is now ssh.bitbucket.org; using {new}", file=sys.stderr)
+    return new
+
+
 def remote_branches(remote):
     r = subprocess.run(["git", "ls-remote", "--symref", remote, "HEAD", "refs/heads/*"],
                        capture_output=True, text=True, timeout=30)
@@ -184,6 +199,7 @@ PUSH_HINT = {
 
 
 def cmd_connect(args):
+    args.remote = use_current_host(args.remote)
     path = Path(os.path.expanduser(args.path))
     default, branches = remote_branches(args.remote)
     exists_remote = args.branch in branches
@@ -475,7 +491,7 @@ def code_repos(workdir):
             if c.is_dir() and (c / ".git").exists():
                 url = git(c, "remote", "get-url", "origin").stdout.strip()
                 if url:
-                    found[str(c.relative_to(root))] = url
+                    found[str(c.relative_to(root))] = current_ssh_host(url)
     return found
 
 
@@ -516,7 +532,9 @@ def relink_paths(old, new):
     # Not resolved: the old path is a link to the new folder by now.
     old_r = Path(os.path.abspath(os.path.expanduser(str(old))))
     new_r = Path(new).resolve()
-    forms = {str(old_r): str(new_r), home_form(old_r): home_form(new_r)}
+    home = str(Path.home())
+    old_home = "~" + str(old_r)[len(home):] if str(old_r).startswith(home + os.sep) else str(old_r)
+    forms = {str(old_r): str(new_r), old_home: home_form(new_r)}  # old_home not via home_form: it resolves the link
     changed = []
 
     def fix(s):
@@ -800,7 +818,7 @@ def cmd_join(args):
         print(f"updated: {msg}")
     for rel, url in sorted((project.get("codeRepos") or {}).items()):
         if not (d / rel / ".git").exists():
-            print(f"clone: git clone {url} {d / rel}")
+            print(f"clone: git clone {current_ssh_host(url)} {d / rel}")
     for prod in project.get("products", []):
         for env, cfg in prod.get("environments", {}).items():
             if args.env and env not in args.env:
@@ -1039,8 +1057,9 @@ def main():
         print(json.dumps(load_settings(), indent=2))
         return 0
     if args.cmd == "branches":
+        args.remote = use_current_host(args.remote)
         default, branches = remote_branches(args.remote)
-        print(json.dumps({"host": host_kind(args.remote), "default": default, "branches": branches}, indent=1))
+        print(json.dumps({"remote": args.remote, "host": host_kind(args.remote), "default": default, "branches": branches}, indent=1))
         return 0
     return {"connect": cmd_connect, "publish-branch": cmd_publish_branch, "set": cmd_set,
             "projects": cmd_projects, "status": cmd_status,

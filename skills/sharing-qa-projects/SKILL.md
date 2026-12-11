@@ -57,9 +57,13 @@ branch and folder are connected, and go on.
 2. **Ask for the repo URL** (the clone URL, SSH or HTTPS). The repo can be on
    GitHub, Bitbucket Cloud or Bitbucket Server / Data Center; everything goes
    through plain git, so no host CLI or API token for Claude is needed. Examples:
-   `git@github.com:org/qa-projects.git`, `git@bitbucket.org:workspace/qa-projects.git`
-   (Bitbucket also shows `git@ssh.bitbucket.org:…`, the same repo),
-   `ssh://git@bitbucket.example.com:7999/proj/qa-projects.git`. Then run
+   `git@github.com:org/qa-projects.git`, `git@ssh.bitbucket.org:workspace/qa-projects.git`
+   (Bitbucket Cloud's SSH host is `ssh.bitbucket.org`; the old `bitbucket.org`
+   refuses SSH, so the scripts rewrite it and code repo URLs in `project.json`),
+   `ssh://git@bitbucket.example.com:7999/proj/qa-projects.git`. A browser link
+   such as `https://bitbucket.org/workspace/repo/src/main/` is not a clone URL:
+   turn it into `git@ssh.bitbucket.org:workspace/repo.git` (or the HTTPS
+   `https://bitbucket.org/workspace/repo.git`). Then run
    `project_repo.py branches <url>` and show what it found (`host`, the
    default branch and the branches; say it comes from the remote). If it fails,
    show the error and its `hint:` line (access for that host: an SSH key or an
