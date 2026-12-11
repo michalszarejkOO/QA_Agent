@@ -95,6 +95,10 @@ describe. Don't try to fix the setup yourself.
    diff tells you what changed and where to look; the ticket tells you what
    "correct" is. If the diff clearly doesn't touch what the ticket describes,
    flag that mismatch up front instead of testing blindly.
+   Shared project: run `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/sync_repo.py claim <TICKET>` once (prints `not shared` when the product
+   isn't in a shared QA projects repo). `owned: … by <name>` → stop and report
+   it under Blockers before testing; `claimed` → say in the summary that the
+   claim is committed and not pushed, so the main conversation offers the push.
 2. **Derive scenarios — before opening the app.** Use the `writing-test-cases`
    plain-table method to turn each acceptance criterion into a written scenario
    (Title / Preconditions / Steps / Expected result), from the step 1 sources

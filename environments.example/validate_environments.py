@@ -29,7 +29,7 @@ VALID_HANDOFF_MODES = {"ask", "auto", "never"}
 VALID_INSTALL_MODES = {"clean", "update", "installed"}
 VALID_CHECK_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json", "qa-agent-migrations.json",
-              "qa-agent-updates.json", "qa-agent-preferences.json"}
+              "qa-agent-updates.json", "qa-agent-preferences.json", "project-repo.json"}
 
 
 def resolve_environments_dir():
@@ -294,6 +294,33 @@ def check_handoff_file(data):
     return errors
 
 
+VALID_PULL_MODES = {"auto", "ask", "notify", "manual"}
+VALID_PUSH_WHEN = {"task-end", "next-day", "manual"}
+
+
+def check_project_repo_file(data):
+    """~/.claude/environments/project-repo.json: the shared QA projects repo (sharing-qa-projects)."""
+    if not isinstance(data, dict):
+        return ["must be a JSON object"]
+    errors = []
+    for key in ("remote", "branch", "path"):
+        if not isinstance(data.get(key), str) or not data[key].strip():
+            errors.append(f"'{key}' is required (a non-empty string)")
+    if data.get("pull", "auto") not in VALID_PULL_MODES:
+        errors.append(f"'pull' must be one of {sorted(VALID_PULL_MODES)}, got {data['pull']!r}")
+    if data.get("pushWhen", "task-end") not in VALID_PUSH_WHEN:
+        errors.append(f"'pushWhen' must be one of {sorted(VALID_PUSH_WHEN)}, got {data['pushWhen']!r}")
+    ignored = data.get("ignoredProjects", [])
+    if not isinstance(ignored, list) or not all(isinstance(x, str) for x in ignored):
+        errors.append("'ignoredProjects' must be a list of folder names")
+    path = data.get("path")
+    if isinstance(path, str) and path.strip():
+        checkout = Path(os.path.expanduser(path))
+        if not (checkout / ".git").exists():
+            errors.append(f"'path' {path} is not a git checkout (run project_repo.py connect)")
+    return errors
+
+
 def check_postman_file(data):
     ref = data.get("apiKeyRef") if isinstance(data, dict) else None
     parts = ref[len("op://"):].split("/") if isinstance(ref, str) and ref.startswith("op://") else []
@@ -374,7 +401,8 @@ def main():
     for name, check in (("evidence.json", check_evidence_file), ("qa-agent-updates.json", check_updates_file),
                         ("postman.json", check_postman_file),
                         ("qa-agent-preferences.json", check_preferences_file),
-                        ("handoff.json", check_handoff_file)):
+                        ("handoff.json", check_handoff_file),
+                        ("project-repo.json", check_project_repo_file)):
         shared_path = env_dir / name
         if not shared_path.exists():
             continue

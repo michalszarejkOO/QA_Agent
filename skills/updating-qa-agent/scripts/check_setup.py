@@ -34,7 +34,7 @@ REPO = Path(__file__).resolve().parents[3]
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
 ENV_DIR = CLAUDE_DIR / "environments"
 META = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json", "qa-agent-migrations.json",
-        "qa-agent-updates.json", "qa-agent-preferences.json"}
+        "qa-agent-updates.json", "qa-agent-preferences.json", "project-repo.json"}
 SCRIPTS = REPO / "skills" / "updating-qa-agent" / "scripts"
 WRAPPER = CLAUDE_DIR / "skills" / "testing-apps" / "scripts" / "playwright-mcp.sh"
 
@@ -291,6 +291,66 @@ def handoff_check(r):
     else:
         r.add("WARN", "session-handoff hook not registered: no hint when a conversation grows large",
               f"python3 -I {folder / 'register_handoff_hook.py'} (or run setup.sh)")
+
+
+def shared_repo_check(r, products):
+    """The shared QA projects repo (sharing-qa-projects): read-only, no fetch."""
+    folder = REPO / "skills/sharing-qa-projects/scripts"
+    settings = load(ENV_DIR / "project-repo.json")
+    if not settings:
+        r.add("INFO", "no shared QA projects repo on this machine (projects stay local)",
+              "to share them with your team: \"podłącz repo projektów\" / \"connect the QA projects repo\"")
+        return
+    checkout = Path(os.path.expanduser(str(settings.get("path", ""))))
+    if not (checkout / ".git").exists():
+        r.add("FAIL", f"shared QA projects repo: {checkout} is not a checkout",
+              f"python3 -I {folder / 'project_repo.py'} connect --remote {settings.get('remote')} "
+              f"--branch {settings.get('branch')} --path {settings.get('path')}")
+        return
+    out = subprocess.run([sys.executable, "-I", str(folder / "project_repo.py"), "status", "--json"],
+                         capture_output=True, text=True)
+    try:
+        st = json.loads(out.stdout)
+    except ValueError:
+        st = {}
+    line = (f"shared QA projects repo: {settings.get('remote')} ({settings.get('branch')}) in {checkout}; "
+            f"pull {settings.get('pull', 'auto')}, push offered {settings.get('pushWhen', 'task-end')}")
+    r.add("OK", line)
+    if st.get("branch") and st["branch"] != settings.get("branch"):
+        r.add("WARN", f"shared QA projects checkout is on {st['branch']}, not {settings.get('branch')}",
+              f"git -C {checkout} switch {settings.get('branch')}")
+    if not st.get("upstream"):
+        r.add("WARN", "shared QA projects branch isn't on the company repo yet: colleagues don't see it",
+              f"python3 -I {folder / 'project_repo.py'} publish-branch (after your yes)")
+    elif st.get("ahead") or st.get("uncommitted"):
+        r.add("INFO", f"shared QA projects: {st.get('ahead') or 0} unpushed commit(s), "
+                      f"{len(st.get('uncommitted') or [])} uncommitted path(s) (as of the last fetch)",
+              "\"wypchnij notatki\" / \"push the QA notes\"")
+    reg = subprocess.run([sys.executable, "-I", str(folder / "register_sync_hook.py"), "--check"],
+                         capture_output=True, text=True)
+    if reg.returncode == 0:
+        r.add("OK", "shared QA projects sync runs when Claude starts (SessionStart hook)")
+    else:
+        r.add("WARN", "shared QA projects hook not registered: colleagues' changes don't arrive by themselves",
+              f"python3 -I {folder / 'register_sync_hook.py'} (or run setup.sh)")
+    root = checkout.resolve()
+    outside = sorted({(load(p) or {}).get("workDir") for p in products
+                      if (load(p) or {}).get("workDir")
+                      and root not in Path(os.path.expanduser((load(p) or {})["workDir"])).resolve().parents})
+    for wd in outside:
+        r.add("INFO", f"{wd} is not in the shared QA projects repo (only on this machine)",
+              "to share it: \"współdziel projekt\" / \"share this project with my team\"")
+    pj = subprocess.run([sys.executable, "-I", str(folder / "project_repo.py"), "projects", "--json"],
+                        capture_output=True, text=True)
+    try:
+        listed = json.loads(pj.stdout)
+    except ValueError:
+        listed = []
+    for p in listed:
+        if not p.get("configured") and not p.get("ignored"):
+            r.add("INFO", f"colleague's project {p['folder']} ({', '.join(filter(None, p.get('products') or []))}) "
+                          f"is in the shared repo but not set up here",
+                  f"\"set up {p['folder']}\", or never ask: python3 -I {folder / 'project_repo.py'} set --ignore {p['folder']}")
 
 
 def check_configs(r, products):
@@ -617,6 +677,7 @@ def full():
     check_stray_files(r, products)
     check_compact_window(r)
     handoff_check(r)
+    shared_repo_check(r, products)
     days = update_settings()["checkDays"]
     when = {"daily": "every day", "never": "never"}.get(days) if isinstance(days, str) else ", ".join(days)
     r.add("INFO", f"update check: {when}" + ("" if days == "never" else " (first session that day)"),
