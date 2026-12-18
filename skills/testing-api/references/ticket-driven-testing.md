@@ -18,6 +18,7 @@ These apply on top of the "Non-negotiable rules" in SKILL.md and "Rules for the 
 | MUST | Generate full scenario coverage for the ticket's endpoint(s) before executing anything, if the resolved collection doesn't already have it: happy path(s), validation/boundary cases, auth cases (missing/invalid/wrong-role token), and business-logic edge cases — not just the happy path. Follow the resolved adapter's existing naming/`docs:`/assertion conventions. |
 | MUST | After the report, always prepare the Jira comment and show it in full; post it only per `postJiraComment` (`auto` posts, `ask` asks, `never` leaves the draft). |
 | MUST | If any bug, scope mismatch, or discrepancy is found, draft a bug report (Title / Steps to reproduce / Expected / Actual) for each and show it in full; file it only per `fileBugs` (`auto` files unless it may be a duplicate, `ask` asks, `never` leaves the draft). |
+| MUST | Follow the tester role and the gates in `writing-test-cases` `references/tester-role-and-gates.md`: the agreed cases are the plan; a deviation (other data, a skipped case, a workaround) is a question first; each executed step gets its `Plan: … → Doing: …` line in the run log. |
 | MUST | Always finish with the publish step whenever the product has a target — never skipped in ticket mode, not conditional on results. The run folder is staged right away; the upload waits for the version check and the user's yes, or `publishCollection: auto` with a clean check, and `apiCollectionsFolder` follows publishing.md, "The API collections folder". |
 
 ## Order
@@ -94,11 +95,19 @@ conversation passes the answers back:
    - any divergence between the published and the local collection (Step 2,
      item 2), as information.
    Nothing to ask (environment in the brief, no local changes)? Don't stop.
-2. **After the report and drafts** (T4–T6), do the `auto` actions (post the
+2. **After Step 3** (coverage generated), when `planGates` isn't `never`
+   (the brief says which): stop and return the scenario list with each
+   case's data and expected result. The main conversation runs gates B1, B2
+   and B3 (`tester-role-and-gates.md`, "Where each gate runs"), takes the
+   user's decisions and continues you with them. Don't run anything before.
+3. **After the report and drafts** (T4–T6), do the `auto` actions (post the
    comment, file the bugs, attach evidence, publish) and return the links and
-   the remaining drafts without asking: the main conversation asks about the
-   actions at `ask`, then the project-skill lines.
-3. **Anything else the steps say to ask** (an unreachable environment, two
+   the remaining drafts without asking: the main conversation runs gate B4
+   (when `planGates` isn't `never`), then asks about the actions at `ask`,
+   then the project-skill lines. With `planGates` at `auto` or `ask`, keep the
+   comment and bug drafts as drafts in this run, so B4 sees them before
+   anything is posted.
+4. **Anything else the steps say to ask** (an unreachable environment, two
    items with the same name): stop and return the question with its options.
 
 ## Why this mode exists

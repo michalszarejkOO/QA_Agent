@@ -35,6 +35,7 @@ Read a value with
 | `attachEvidence` | with `postJiraComment` / `fileBugs` | Attach that bug's or run's screenshots and videos |
 | `updateProjectSkill` | after any run that proposed lines for the project skill | Add the proposed lines to `<projectSkill>/SKILL.md` |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
+| `planGates` | `writing-test-cases`, `testing-api` ticket mode, `routing-qa-tickets` / `qa-tester`, `retesting-tickets` | Run the `test-plan-reviewer` gates (plan soundness, test data, environment, results review) at their points without asking. `ask` asks before each gate, `never` skips them. See `writing-test-cases` [references/tester-role-and-gates.md](../../writing-test-cases/references/tester-role-and-gates.md) |
 
 Evidence recording keeps its own switch, `mode` in `evidence.json`.
 
@@ -69,6 +70,16 @@ For Bruno, `auto` needs a local copy: with the target `1password` say so and
 suggest `1password+local`. For Postman, it needs the Postman API key set up
 (`postman.json`, migration 010); without it say auto will report "Postman not
 connected" until the key is set.
+
+`planGates` is not part of the four options either. Ask it as its own
+question, "Czy przed testem i przed raportem agent ma uruchamiać niezależne
+bramki kontrolne?" (in the user's language), with three options:
+
+| Option | Writes | Description |
+| --- | --- | --- |
+| **auto** (suggested) | `auto` | Before a test a separate read-only agent checks that the scenarios really test the acceptance criteria, that the test data is ready in every service and that the environment runs the version under test; before the report it checks results and bug candidates. Findings come to you as questions. Costs 2–4 extra agent runs per ticket |
+| **ask** | `ask` | The agent asks before each gate whether to run it |
+| **never** | `never` | No gates; the tester rules (follow the plan, ask before any deviation) still apply |
 
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or
