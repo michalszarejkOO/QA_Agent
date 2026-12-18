@@ -89,6 +89,15 @@ diff.
      and save" or "evidence: screenshots only").
    - `mode: "auto"` or missing → nothing to ask; `qa-tester` records by default.
 
+   Read `planGates` (`preferences.py get planGates --product <product>`) and
+   put it in the brief. When it isn't `never`, `qa-tester` stops after writing
+   its scenarios: run gates B1–B3 then
+   (`~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`,
+   "Where each gate runs"), show their tables, ask the decisions they raise,
+   save the agreed cases, and continue the same `qa-tester` with the decisions
+   and the gate tables. The brief also says to keep the comment and bug
+   drafts as drafts in this run, so gate B4 reviews them first.
+
    `qa-tester` runs on Sonnet. If the user asks for Opus for this ticket ("puść
    na Opusie", "run it on Opus"), pass model `opus` in the Agent call; that
    applies to this run only.
@@ -107,7 +116,10 @@ Before each step that takes a while or does something the user should know about
 `testing-api`), write one short line saying what you're about to do and why.
 Before invoking `qa-tester`, also say what it will do: target, ticket, and
 whether it will record evidence and where. `qa-tester` runs as a subagent and
-the user sees nothing until it returns. When it returns, relay its **Summary**
+the user sees nothing until it returns. When it returns and `planGates` isn't
+`never`, first run gate B4 (results review) on its report and evidence; show
+B4's table with the report and let it correct statuses and bug candidates
+only through the user's decisions. Then relay its **Summary**
 (done, and not done/skipped with reasons) and its scenario-results table as-is,
 then the rest of the report, with the **Jira-ready comment** and every **bug
 report draft** printed in full in the chat (never only a file path). Save its

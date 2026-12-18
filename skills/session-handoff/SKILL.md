@@ -46,6 +46,12 @@ evidence and notes.
    Updated: 2026-11-16 14:20 · Product: emtethal · Environment: stage
    Ticket: https://example.atlassian.net/browse/IP-123 · PR: https://...
 
+   ## Decisions
+   - The user's standing decisions for this ticket, one line each, kept in
+     every save until the user changes one: how it is tested (API or UI,
+     headless or headed), which data and answers, what the plan assumes,
+     what must not be done. Read before every step after loading.
+
    ## Goal
    What this work is for, in one or two lines (test the ticket, retest the fix, ...).
 
@@ -96,7 +102,9 @@ evidence and notes.
 1. Find the file as in "Where"; for a topic rather than a ticket key, look in
    `~/.claude/handoffs/` (the closest name; several → ask which). None → say
    so and offer to start from the ticket (reading-jira-tickets).
-2. Read it and list the ticket folder. Don't re-read the ticket, the PR or the
+2. Read it and list the ticket folder. Read "Decisions" first: they bind
+   every step of the session, as the plan does
+   (`~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`). Don't re-read the ticket, the PR or the
    evidence it already sums up; open them only when the next step needs them.
 3. Tell the user in three to five lines where the work stopped (from "Next"
    and "Open"), with the "Updated" date when it's older than a day, and

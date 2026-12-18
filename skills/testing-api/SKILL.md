@@ -64,7 +64,10 @@ draft, no question).
    and where the PR was merged (ticket-driven-testing.md, "In a subagent: where
    the run stops to ask"). Read the preferences for `postJiraComment`,
    `fileBugs`, `attachEvidence` and `publishCollection` and put them in the
-   brief. Say in one line what the run will do (product, mode,
+   brief; in ticket mode also `planGates`. When it isn't `never`, the brief
+   marks the comment, bugs and evidence as drafts for this run (gate B4
+   reviews them first; `writing-test-cases`
+   `references/tester-role-and-gates.md`). Say in one line what the run will do (product, mode,
    environment or "asks after reading the ticket", model), and, when the run
    downloads from 1Password (`api.publish.target` with `1password`, in ticket
    mode or without `repo`), that 1Password will ask for approval during it.
@@ -82,8 +85,11 @@ draft, no question).
    duplicate; data the project skill says not to touch): then don't do it and
    report it as a question. Leave the `ask` and `never` ones as drafts."
 3. **When it stops with a question**, ask the user and continue the same
-   subagent with the answer, rather than starting a new one.
-4. **When it returns**, show its report, the Jira comment draft and any bug
+   subagent with the answer, rather than starting a new one. When it stops
+   with its scenario list (ticket mode, `planGates` not `never`), run gates
+   B1–B3 first and pass on the user's decisions with the gate tables.
+4. **When it returns**, run gate B4 first when `planGates` isn't `never`,
+   then apply `postJiraComment`, `fileBugs` and `attachEvidence` here. Show its report, the Jira comment draft and any bug
    drafts in full, and what it already did (`auto`: links to the comment and
    bugs, where it published). Then, in this order: ask about each `ask` action
    ("Tak" / "Nie" / "Tak, zawsze" / "Nie, nigdy"; save "always"/"never" with
@@ -139,6 +145,7 @@ generic procedure. Two of its rules, because nothing may slip past them:
 | --- | --- |
 | MUST | Test on the environment the user named for this run; otherwise on `api.ticketEnvironment`, without asking when `confirmTicketEnvironment` is `auto`, after the user confirms it when `ask`. Never assume `demo`, never fall back to `api.defaultEnvironment` silently. |
 | MUST | Post the Jira comment and file bugs only as `postJiraComment` and `fileBugs` say: `auto` (done, except at a safety stop), `ask` (the default: draft, then ask about each) or `never` (draft only). The drafts are always shown in full. |
+| MUST | Act as the tester in `writing-test-cases` [references/tester-role-and-gates.md](../writing-test-cases/references/tester-role-and-gates.md): follow the agreed cases, ask before any deviation, announce each executed step against the plan, and run the gates where `planGates` says (B1–B3 before the run, B4 before the drafts). |
 
 ## Reference Loading
 

@@ -11,6 +11,18 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- The agent now works as a tester: it follows the agreed test cases, asks
+  before doing anything differently (other data, a skipped step, a
+  workaround), announces each step against the plan, and treats code and the
+  database as a way to predict the app's behavior, never as a reason to change
+  the plan. A new read-only agent checks the work at gates: before a test,
+  that the scenarios really test the acceptance criteria, that the test data
+  is ready in every service and that the environment runs the version under
+  test; before the report, the results and every bug candidate. Its findings
+  come to you as questions; it changes nothing. Handoffs keep your decisions
+  for the ticket at the top. The update asks "Should the agent run
+  independent checks before a test and before the report?" (auto, ask, never).
+
 - Share QA projects with your team: one company repo (GitHub or Bitbucket)
   with a branch for the QA agent and one folder per project, so your Claude
   and a colleague's work on the same project skill, notes, test cases and
