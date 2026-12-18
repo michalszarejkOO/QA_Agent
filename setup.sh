@@ -54,7 +54,7 @@ done
 
 # Product configs live in each project's <workDir>/config/; ENV_DIR only holds
 # symlinks to them (plus the shared atlassian-connectors.json, evidence.json, qa-agent-updates.json,
-# postman.json, qa-agent-preferences.json).
+# postman.json, qa-agent-preferences.json, handoff.json, project-repo.json).
 mkdir -p "$ENV_DIR"
 link "$ENV_DIR" "$REPO_ROOT/environments"
 for cfg in "$ENV_DIR"/*.json; do
@@ -94,6 +94,11 @@ fi
 # It only informs; updating stays the user's call.
 echo
 python3 -I "$REPO_ROOT/skills/updating-qa-agent/scripts/register_update_hook.py" || true
+
+# Keep the shared QA projects repo in sync (sharing-qa-projects): colleagues'
+# changes and new projects at session start. Silent until project-repo.json
+# exists, i.e. until the team connects a repo.
+python3 -I "$REPO_ROOT/skills/sharing-qa-projects/scripts/register_sync_hook.py" || true
 
 # Point out when a conversation grows large, so the work can be handed off to a
 # fresh session (session-handoff skill). What it does is set in
@@ -149,7 +154,8 @@ echo "Skills and agents linked into $CLAUDE_DIR, and $ENV_DIR is ready."
 
 product_files=$(find "$ENV_DIR" -maxdepth 1 -name '*.json' \
   ! -name atlassian-connectors.json ! -name evidence.json ! -name qa-agent-migrations.json \
-  ! -name qa-agent-updates.json ! -name postman.json ! -name qa-agent-preferences.json | head -1)
+  ! -name qa-agent-updates.json ! -name postman.json ! -name qa-agent-preferences.json \
+  ! -name handoff.json ! -name project-repo.json | head -1)
 MIGRATIONS_DIR="$REPO_ROOT/skills/updating-qa-agent/scripts"
 MIGRATIONS="$MIGRATIONS_DIR/migrations.py"
 if [ -z "$product_files" ]; then

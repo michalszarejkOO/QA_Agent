@@ -62,6 +62,14 @@ repo's `skills/` or `agents/`.
    says this project has no Jira/Confluence integration — later steps then omit the
    `jira` field and `api.confluence` block for every product.
 
+2b. **Shared QA projects repo.** Skip if the user's team doesn't share
+   projects, or if `project_repo.py show` (in
+   `skills/sharing-qa-projects/scripts/`) already prints a connected repo (say
+   which). Otherwise ask "Do you share QA projects with your team through a
+   company repo?" (**no** / yes). On a yes, follow the `sharing-qa-projects`
+   skill, "Connecting this machine". Colleagues' projects it lists can be set
+   up right there; products of this machine are added in step 3.
+
 3. **Configure one product at a time.** Ask "which product/repo do you want to
    configure first?" then follow
    [references/product-config.md](./references/product-config.md) for that product.

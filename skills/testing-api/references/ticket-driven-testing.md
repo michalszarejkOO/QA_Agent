@@ -28,7 +28,9 @@ ordering.
 
 T0. **Gather ticket context first** with the `reading-jira-tickets` skill: the
     ticket with its acceptance criteria and comments, and the linked PR or the
-    merged feature branch with its diff (Step 1 below).
+    merged feature branch with its diff (Step 1 below). Shared project: run
+    `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/sync_repo.py claim <TICKET>` and follow sharing-qa-projects, "Ticket start"
+    (it prints `not shared` otherwise).
 
 T1. **Resolve the product/client/config** as SKILL.md step 0, then resolve the *latest*
     collection specifically: download the published one (from where
