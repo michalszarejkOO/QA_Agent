@@ -35,6 +35,23 @@ def threshold():
         return 250000
 
 
+def context_tokens(window, pct, size):
+    """Tokens in the context now, the same sum the context hook reads.
+
+    used_percentage is measured against the auto-compact window when
+    autoCompactWindow is set (e.g. 350k), not against context_window_size
+    (e.g. 1M), so multiplying the two overstates the context. current_usage
+    holds the real counts; the percentage is only a fallback.
+    """
+    usage = window.get("current_usage")
+    if isinstance(usage, dict):
+        keys = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+        return sum(usage.get(key) or 0 for key in keys)
+    if pct is not None and size:
+        return int(pct * size / 100)
+    return None
+
+
 def paint(code, text):
     return f"\033[{code}m{text}{RESET}"
 
@@ -60,11 +77,11 @@ def main():
     elif size:
         model += f" {size // 1000}k"
     pct = window.get("used_percentage")
+    tokens = context_tokens(window, pct, size)
     ctx, colour = "ctx:n/a", "35"
     if pct is not None:
         ctx = f"ctx:{round(pct)}%"
-        if size:
-            tokens = int(pct * size / 100)
+        if tokens is not None:
             warn = threshold()
             ctx += f" {tokens // 1000}k"
             if tokens >= warn + 20000:
