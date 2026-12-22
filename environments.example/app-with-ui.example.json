@@ -21,9 +21,9 @@
   "ticketPrefixes": ["ACME"],
   "targetBranch": "staging",
   "basicAuth": {
-    "username": "acme",
+    "usernameEnv": "ACME_STAGING_BASIC_AUTH_USERNAME",
     "passwordEnv": "ACME_STAGING_BASIC_AUTH_PASSWORD",
-    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none. 'passwordEnv' names the variable in <workDir>/.env.local that holds the password; a password is never written in this file."
+    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none. 'usernameEnv' and 'passwordEnv' name the variables in <workDir>/.env.local that hold the username and the password; neither is ever written in this file."
   },
   "surfaces": {
     "app": {
@@ -31,9 +31,9 @@
       "repo": "~/Projects/acme-app",
       "login": {
         "method": "email_password",
-        "email": "qa@example.com",
+        "emailEnv": "ACME_STAGING_APP_EMAIL",
         "passwordEnv": "ACME_STAGING_APP_PASSWORD",
-        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form. 'passwordEnv' is the name of the variable in <workDir>/.env.local (read with env_secrets.py get NAME --workdir <workDir> right before typing it), never the password itself."
+        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form. 'emailEnv' (or 'usernameEnv' for a username login) and 'passwordEnv' are the names of variables in <workDir>/.env.local (read with env_secrets.py get NAME --workdir <workDir> right before typing them), never the login or the password itself."
       }
     },
     "backoffice": {
@@ -41,7 +41,7 @@
       "repo": "~/Projects/acme-backoffice",
       "login": {
         "method": "email_password",
-        "email": "qa@example.com",
+        "emailEnv": "ACME_STAGING_BACKOFFICE_EMAIL",
         "passwordEnv": "ACME_STAGING_BACKOFFICE_PASSWORD"
       }
     },

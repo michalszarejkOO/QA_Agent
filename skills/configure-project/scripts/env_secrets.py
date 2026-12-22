@@ -39,9 +39,10 @@ From Python (a project skill's script):
   import env_secrets
   value = env_secrets.get("ACME_STAGE_PASSWORD_PEPPER", workdir=WORK_DIR)
 
-A product config never holds a password: `login.passwordEnv` and
-`basicAuth.passwordEnv` name the variable, and runs read the value with
-`get NAME --workdir <workDir>` right before typing it.
+A product config never holds a login or a password: `login.emailEnv`,
+`login.usernameEnv`, `login.passwordEnv`, `basicAuth.usernameEnv` and
+`basicAuth.passwordEnv` name the variables, and runs read the values with
+`get NAME --workdir <workDir>` right before typing them.
 
 Stdlib only, works on macOS system Python 3.9.
 """

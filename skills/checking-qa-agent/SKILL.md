@@ -37,8 +37,8 @@ fixes it, and the user decides.
    configured".
 3. **Project secrets against 1Password, live** (only for products whose
    config has `secrets.source` `1password`; the script part already reported
-   each product's source, passwords left in a config and `passwordEnv` names
-   not set). Say first that 1Password may ask for approval, then for each such
+   each product's source, logins and passwords left in a config and login
+   variable names not set). Say first that 1Password may ask for approval, then for each such
    working directory run, in one shell command:
    `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py status --workdir <workDir>`
    It reads the item and compares it with `<workDir>/.env.local`, names only,

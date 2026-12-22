@@ -153,8 +153,9 @@ files readable only by their owner; `env_secrets.py set NAME --workdir
 it (never from the command line); `env_secrets.py missing --workdir <workDir>`
 lists the names of this table that neither file has.
 
-Test-account passwords are rows here too: a product config holds only the
-variable's name (`surfaces.<surface>.login.passwordEnv`,
+Test-account logins and passwords are rows here too: a product config holds
+only the variable's name (`surfaces.<surface>.login.emailEnv` or
+`usernameEnv`, `surfaces.<surface>.login.passwordEnv`, `basicAuth.usernameEnv`,
 `basicAuth.passwordEnv`), so every such name gets a `project` row.
 
 **A `project` name says whose it is and on which environment**:
@@ -356,7 +357,8 @@ Applying one:
 `configure-project` (product-config.md step 7) creates these files for a new
 product, filled from what the wizard already knows (repos, Jira site, the
 config files in `<workDir>/config/`, the 1Password vault), credentials by
-name only: `setup.md` gets a `project` row for every `passwordEnv` in the
+name only: `setup.md` gets a `project` row for every `emailEnv`,
+`usernameEnv` and `passwordEnv` in the
 product's config files. The project skill links to every one of them, so all are created
 even when they start almost empty. Then it runs
 `env_secrets.py init --workdir <workDir>` for the two secrets files.

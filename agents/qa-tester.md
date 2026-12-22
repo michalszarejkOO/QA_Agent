@@ -39,8 +39,9 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   resolves ambiguity in its own structure (which app a PR touches, which
   credential group to prefer): follow it instead of guessing. It's a
   deliberate, pre-approved credential store for pinned staging environments,
-  not a login you're bypassing. Passwords are in it by name only
-  (`login.passwordEnv`, `basicAuth.passwordEnv`): read the value from the
+  not a login you're bypassing. Logins and passwords are in it by name only
+  (`login.emailEnv` or `login.usernameEnv`, `login.passwordEnv`,
+  `basicAuth.usernameEnv`, `basicAuth.passwordEnv`): read each value from the
   product's `.env.local` as `testing-apps` references/execution.md, "Shared
   discipline", says, only when you type it, and never write it anywhere else.
   - A pool of interchangeable test credentials (e.g. national IDs by category):

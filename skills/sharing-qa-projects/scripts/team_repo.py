@@ -392,7 +392,9 @@ def print_secrets_next(workdir, entry):
               f"{secrets.get('onePassword', {}).get('vault')}: offer "
               f"project_secrets.py pull --workdir {workdir} (1Password asks for approval)")
     rows = env_secrets.setup_rows(workdir) or []
-    missing = [name for name, _level in rows if env_secrets.where(name, workdir) == "missing"]
+    names = [name for name, _level in rows]
+    names += [name for name in pl.login_env_names(workdir) if name not in names]
+    missing = [name for name in names if env_secrets.where(name, workdir) == "missing"]
     if missing:
         print("still missing in .env.local (where to get each: testing-knowledge/setup.md):")
         for name in missing:

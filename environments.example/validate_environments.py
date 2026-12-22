@@ -13,10 +13,11 @@ block at all) and one class of live drift: a product's `jira.connector`
 naming a connector that either isn't in atlassian-connectors.json at all, or
 is mapped there to a different site than the product's own `jira.site` says.
 
-It also rejects a password written into a config (a `password` key anywhere,
-e.g. `surfaces.<surface>.login.password` or `basicAuth.password`): the config
-names the variable instead (`passwordEnv`), and the value lives in the
-product's <workDir>/.env.local (migration 023 moves old ones). And it checks
+It also rejects login data written into a config: a `password` key anywhere,
+and an `email` or `username` in a `login` or `basicAuth` block (e.g.
+`surfaces.<surface>.login.email`, `basicAuth.username`). The config names the
+variable instead (`passwordEnv`, `emailEnv`, `usernameEnv`), and the value
+lives in the product's <workDir>/.env.local (migration 023 moves old ones). And it checks
 the product-level `secrets` block (where the project secrets come from), which
 every config of one working directory must carry the same, and the same for
 the `sharedRepo` block (the product's link to a team knowledge repo).
@@ -225,13 +226,15 @@ def check_product_config(data, connectors):
 
     if "basicAuth" in data:
         ba = data["basicAuth"]
-        if not isinstance(ba, dict) or "username" not in ba or ("passwordEnv" not in ba and "password" not in ba):
-            errors.append("'basicAuth' needs 'username' and 'passwordEnv' (the variable in <workDir>/.env.local)")
+        has_username = isinstance(ba, dict) and ("usernameEnv" in ba or "username" in ba)
+        has_password = isinstance(ba, dict) and ("passwordEnv" in ba or "password" in ba)
+        if not has_username or not has_password:
+            errors.append("'basicAuth' needs 'usernameEnv' and 'passwordEnv' (variables in <workDir>/.env.local)")
 
-    for path in plaintext_password_paths(data):
-        errors.append(f"'{path}' holds a password in the config; it belongs in <workDir>/.env.local, "
-                      f"with 'passwordEnv' naming it here. Run 'update QA_Agent' (migration 023)")
-    for path, name in password_env_fields(data):
+    for path, key in plaintext_login_paths(data):
+        errors.append(f"'{path}' holds login data in the config; it belongs in <workDir>/.env.local, "
+                      f"with '{LOGIN_KEYS[key]}' naming it here. Run 'update QA_Agent' (migration 023)")
+    for path, name in login_env_fields(data):
         if not isinstance(name, str) or not VALID_ENV_NAME.match(name):
             errors.append(f"'{path}' must be a variable name (letters, digits and _, not starting with a digit), "
                           f"got {name!r}")
@@ -269,35 +272,47 @@ def check_product_config(data, connectors):
     return errors
 
 
-def plaintext_password_paths(node, prefix=""):
-    """Dotted paths of every "password" key in the config (a value never belongs there)."""
+# Login data a config never holds as a value: key -> the key naming its variable.
+LOGIN_KEYS = {"password": "passwordEnv", "email": "emailEnv", "username": "usernameEnv"}
+# Blocks where "email" and "username" are login data ("password" is, anywhere).
+LOGIN_BLOCKS = {"login", "basicAuth"}
+
+
+def plaintext_login_paths(node, prefix="", block=""):
+    """(dotted path, key) of every login value written in the config.
+
+    A "password" key anywhere; "email" and "username" inside a login or
+    basicAuth block.
+    """
     found = []
     if isinstance(node, dict):
         for key, value in node.items():
             path = f"{prefix}.{key}" if prefix else key
             if key == "password":
-                found.append(path)
+                found.append((path, key))
+            elif key in ("email", "username") and block in LOGIN_BLOCKS and not isinstance(value, (dict, list)):
+                found.append((path, key))
             elif isinstance(value, (dict, list)):
-                found += plaintext_password_paths(value, path)
+                found += plaintext_login_paths(value, path, key)
     elif isinstance(node, list):
         for index, value in enumerate(node):
-            found += plaintext_password_paths(value, f"{prefix}[{index}]")
+            found += plaintext_login_paths(value, f"{prefix}[{index}]", block)
     return found
 
 
-def password_env_fields(node, prefix=""):
-    """(dotted path, value) of every "passwordEnv" key in the config."""
+def login_env_fields(node, prefix=""):
+    """(dotted path, value) of every passwordEnv, emailEnv and usernameEnv key in the config."""
     found = []
     if isinstance(node, dict):
         for key, value in node.items():
             path = f"{prefix}.{key}" if prefix else key
-            if key == "passwordEnv":
+            if key in LOGIN_KEYS.values():
                 found.append((path, value))
             elif isinstance(value, (dict, list)):
-                found += password_env_fields(value, path)
+                found += login_env_fields(value, path)
     elif isinstance(node, list):
         for index, value in enumerate(node):
-            found += password_env_fields(value, f"{prefix}[{index}]")
+            found += login_env_fields(value, f"{prefix}[{index}]")
     return found
 
 

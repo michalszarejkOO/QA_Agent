@@ -61,6 +61,11 @@ MACHINE_KEYS = {"workDir", "projectSkill", "sharedRepo"}
 PERSONAL_PATHS = {"jira.connector"}
 # A key whose value would be a secret (passwordEnv, a variable name, is fine).
 SECRET_KEY = re.compile(r"(password|passwd|secret|token|api_?key|cookie|otp)$", re.IGNORECASE)
+# Login data lives in <workDir>/.env.local; a config names it with these keys.
+LOGIN_ENV_KEYS = ("passwordEnv", "emailEnv", "usernameEnv")
+# A plain e-mail or username in these blocks is login data an old config still
+# holds (migration 023 moves it): never shared, listed as personal.
+LOGIN_BLOCKS = {"login", "basicAuth"}
 
 
 class LinkError(Exception):
@@ -136,6 +141,26 @@ def product_configs(workdir):
     wanted = expand(workdir).resolve()
     return [(path, data) for path, data in all_product_configs()
             if expand(data["workDir"]).resolve() == wanted]
+
+
+def login_env_names(workdir):
+    """Every passwordEnv, emailEnv and usernameEnv name in the product's configs, in order."""
+    names = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in LOGIN_ENV_KEYS and isinstance(value, str) and value not in names:
+                    names.append(value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    for _path, data in product_configs(workdir):
+        walk(data)
+    return names
 
 
 def workdirs():
@@ -362,7 +387,9 @@ def strip_value(value, workdir, personal, code_repos, at):
             here = f"{at}.{key}" if at else key
             if not at and key in MACHINE_KEYS:
                 continue
-            if here in PERSONAL_PATHS or (SECRET_KEY.search(key) and not isinstance(inner, (dict, list))):
+            plain_value = not isinstance(inner, (dict, list))
+            in_login_block = at.split(".")[-1] in LOGIN_BLOCKS and key in ("email", "username")
+            if here in PERSONAL_PATHS or (plain_value and (SECRET_KEY.search(key) or in_login_block)):
                 personal.add(here)
                 continue
             result = strip_value(inner, workdir, personal, code_repos, here)
@@ -496,6 +523,14 @@ def default_project_skill(workdir, skills):
     return None
 
 
+def is_login_value(dotted):
+    """True for a password anywhere and an e-mail or username in a login or basicAuth block."""
+    keys = dotted.split(".")
+    if keys[-1] == "password":
+        return True
+    return keys[-1] in ("email", "username") and len(keys) > 1 and keys[-2] in LOGIN_BLOCKS
+
+
 def apply_project_json(workdir, project, link, skills):
     """Writes the team's project facts into this machine's configs; personal values stay.
 
@@ -525,6 +560,10 @@ def apply_project_json(workdir, project, link, skills):
             value = get_dotted(old, dotted)
             if value is not None:
                 set_dotted(new, dotted, value)
+            elif old_path is None and is_login_value(dotted):
+                # A colleague's config still holds this login; here it goes to .env.local.
+                asks.append(f"{dotted} (login data: save it in .env.local and name it here with "
+                            f"{dotted.split('.')[-1]}Env)")
             elif old_path is None:
                 set_dotted(new, dotted, REPLACE_ME)
                 asks.append(dotted)

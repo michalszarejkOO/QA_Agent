@@ -73,17 +73,19 @@ entirely — a product needs at least one of the two, per `validate_environments
      role labels that exist (admin vs. auditor, etc.).
    - Is there a server-level Basic Auth wall in front of the whole environment,
      separate from the app's own sign-in form? If yes, capture `basicAuth`
-     (`username` and `passwordEnv`).
-   - **Passwords never go into the config.** For a fixed account write the
-     login (`email` or username) and, instead of the password,
-     `login.passwordEnv`: the name of the variable that holds it in
-     `<workDir>/.env.local`, `<PRODUCT>_<ENV>_<ROLE>_PASSWORD` in upper case
-     (e.g. `ACME_STAGING_BACKOFFICE_PASSWORD`; Basic Auth:
-     `ACME_STAGING_BASIC_AUTH_PASSWORD` in `basicAuth.passwordEnv`). Offer the
-     name and let the user change it; when one account works on every
+     (`usernameEnv` and `passwordEnv`).
+   - **Logins and passwords never go into the config.** For a fixed account
+     write, instead of the login and the password, the names of the
+     variables that hold them in `<workDir>/.env.local`: `login.emailEnv`
+     (or `login.usernameEnv` for a username login) and `login.passwordEnv`,
+     `<PRODUCT>_<ENV>_<ROLE>_<WHAT>` in upper case (e.g.
+     `ACME_STAGING_BACKOFFICE_EMAIL` and `ACME_STAGING_BACKOFFICE_PASSWORD`;
+     Basic Auth: `ACME_STAGING_BASIC_AUTH_USERNAME` in `basicAuth.usernameEnv`
+     and `ACME_STAGING_BASIC_AUTH_PASSWORD` in `basicAuth.passwordEnv`). Offer
+     the names and let the user change them; when one account works on every
      environment, one name without the environment part
-     (`ACME_BACKOFFICE_PASSWORD`) serves every file. Then ask how the value
-     gets there, in the user's language, three options:
+     (`ACME_BACKOFFICE_EMAIL`) serves every file. Then ask how the values
+     get there, in the user's language, three options:
      1. **I'll add it myself** (suggested): give them, on its own line,
         `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
         to run in their own terminal (it asks for the value without showing
@@ -265,14 +267,14 @@ entirely — a product needs at least one of the two, per `validate_environments
      readable only by the owner) and say which names from `setup.md` the
      user still has to fill in, and in which file (`env_secrets.py missing
      --workdir <workDir>`). `setup.md` gets a `project` row for every
-     `passwordEnv` from step 4. What the user
+     `emailEnv`, `usernameEnv` and `passwordEnv` from step 4. What the user
      told the wizard about environments, logins or rules (beyond the config
      fields) goes into the matching topic file with `(user, DATE)`, never
      into the project skill; credentials by name only.
    - **7b. Where project secrets come from** (asks once per working
      directory; another environment file of the same product already has a
      `secrets` block → reuse it and say so). Say in two sentences that the
-     product's secrets (every `passwordEnv` and the `project` rows of
+     product's secrets (every login variable from step 4 and the `project` rows of
      `setup.md`) live in `<workDir>/.env.local` on each tester's machine, and
      that the team can keep that file in one 1Password item so a new tester
      gets everything at once. Ask "Skąd nowa osoba w zespole bierze sekrety
@@ -285,7 +287,7 @@ entirely — a product needs at least one of the two, per `validate_environments
      - **Ręcznie / manual**: someone hands the values over; `setup.md` says
        who. → `{"source": "manual"}`.
      - **Brak / none**: the product has no secrets. → `{"source": "none"}`.
-       Don't offer it as the suggestion when the config has a `passwordEnv`.
+       Don't offer it as the suggestion when the config names a login variable.
      For **1Password**: the vault defaults to `api.publish.onePassword.vault`
      of this product (say it comes from that field), otherwise list
      `~/.claude/skills/testing-api/scripts/op.sh vault list --format json`
@@ -351,9 +353,10 @@ entirely — a product needs at least one of the two, per `validate_environments
 8. **Assemble and confirm.** Merge `workDir`, `projectSkill` and whichever of `surfaces`/`api`
    blocks apply into one JSON object shaped exactly like the example files (both together if the
    product has both), show it to the user, and only write it after they confirm.
-   It never holds a password, only `passwordEnv` names; `REPLACE_ME` is only for a
-   non-secret value the user doesn't know yet. Tell them plainly which fields
-   still need editing and which `passwordEnv` names have no value in
+   It never holds a login or a password, only `emailEnv` / `usernameEnv` /
+   `passwordEnv` names; `REPLACE_ME` is only for a non-secret value the user
+   doesn't know yet. Tell them plainly which fields still need editing and
+   which of those names have no value in
    `<workDir>/.env.local` yet (`env_secrets.py where <NAME>... --workdir <workDir>`).
    The `secrets` block is added in step 7b.
 

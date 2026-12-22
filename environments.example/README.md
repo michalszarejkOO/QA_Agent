@@ -27,7 +27,8 @@ a product that has both a UI and an API collection).
 - [`app-with-ui.example.json`](./app-with-ui.example.json) — a product `qa-tester`
   drives through a browser or a mobile app via the `testing-apps` skill: app/
   backoffice surfaces, login method, Basic Auth, pools of test credentials
-  (a password only by name: `login.passwordEnv` and `basicAuth.passwordEnv`,
+  (logins and passwords only by name: `login.emailEnv` or `login.usernameEnv`,
+  `login.passwordEnv`, `basicAuth.usernameEnv` and `basicAuth.passwordEnv`,
   see "Secrets" below), where the product's secrets come from
   (`secrets`) and, optionally, the team knowledge repo it shares its
   knowledge through (`sharedRepo`, see "Team knowledge repo" below). A
@@ -192,13 +193,20 @@ project file first, then the user file (`get`, `where`, `names`, `init`,
 `set`, `missing`). Each product's `testing-knowledge/setup.md` lists the
 names it needs, their level and where to get them.
 
-**A test-account password in a config is a name, not a value.**
-`surfaces.<surface>.login.passwordEnv` and `basicAuth.passwordEnv` hold the
-variable's name (e.g. `ACME_STAGING_BACKOFFICE_PASSWORD`); runs read the value
-with `env_secrets.py get NAME --workdir <workDir>` right before typing it, and
-never print it. The validator rejects a `password` key anywhere in a config;
-migration 023 moves old ones into `<workDir>/.env.local`
-(`skills/updating-qa-agent/scripts/config_passwords.py`).
+**A test-account login and password in a config are names, not values.**
+`surfaces.<surface>.login.emailEnv` (or `usernameEnv`),
+`surfaces.<surface>.login.passwordEnv`, `basicAuth.usernameEnv` and
+`basicAuth.passwordEnv` hold variable names (e.g.
+`ACME_STAGING_BACKOFFICE_EMAIL`, `ACME_STAGING_BACKOFFICE_PASSWORD`,
+`ACME_STAGING_BASIC_AUTH_USERNAME`); runs read each value with
+`env_secrets.py get NAME --workdir <workDir>` right before typing it, and
+never print it. The validator rejects a `password` key anywhere in a config
+and an `email` or `username` in a `login` or `basicAuth` block; migration 023
+moves old ones into `<workDir>/.env.local`
+(`skills/updating-qa-agent/scripts/config_passwords.py`). So the login data
+of a product lives in one place, `.env.local` (and the product's 1Password
+item when its `secrets.source` is `1password`), and a config can be shared
+with the team.
 
 **Where a new tester gets the project secrets: `secrets`** (top level, the same
 block in every environment file of one `workDir`):
@@ -242,7 +250,8 @@ tracked.
 `validate_environments.py` checks every `environments/*.json` file for the
 structural mistakes above (missing required fields, a bad `api.client`, a
 product with neither `api` nor `surfaces`, an incomplete `confluence` block,
-a password written into a config, a `passwordEnv` that isn't a variable name,
+a login or password written into a config, a `passwordEnv` / `emailEnv` /
+`usernameEnv` that isn't a variable name,
 a bad `secrets` or `sharedRepo` block) and two cross-file consistency checks: that a product's
 `jira.connector` names a connector that actually exists in
 `atlassian-connectors.json` and that the two files agree on which site it

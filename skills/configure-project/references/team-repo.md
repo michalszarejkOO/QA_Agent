@@ -96,7 +96,7 @@ and goes in with the product's first publish.
 | `domain-knowledge/` | `<folder>/domain-knowledge/` | yes |
 | `testing-knowledge/` | `<folder>/testing-knowledge/` | yes, `known-issues/`, `scripts/`, `sql/`, `files/` included |
 | `skills/<skill>/` | `<folder>/skills/<skill>/` | yes, for the skills in `products.json` |
-| `config/*.json` | `<folder>/project.json` | the shared part: environments, URLs, Jira prefix and site, `passwordEnv` names, publish targets, `secrets` (vault and item names), notes. Never: `workDir`, `projectSkill`, `sharedRepo`, `jira.connector`, paths outside the workDir (listed by name in `personalFields`, code repos' remotes in `codeRepos`), any secret-like key |
+| `config/*.json` | `<folder>/project.json` | the shared part: environments, URLs, Jira prefix and site, login variable names (`emailEnv`, `usernameEnv`, `passwordEnv`; the logins and passwords themselves stay in `.env.local`), publish targets, `secrets` (vault and item names), notes. Never: `workDir`, `projectSkill`, `sharedRepo`, `jira.connector`, paths outside the workDir (listed by name in `personalFields`, code repos' remotes in `codeRepos`), any secret-like key |
 | `.env.local`, `.env.*`, `*.local` | none | never |
 | `qa-evidence/`, `api-runs/`, `notes/`, `postman/`, anything else | none | never |
 

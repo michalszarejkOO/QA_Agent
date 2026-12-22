@@ -15,8 +15,8 @@ the command that fixes it, and exits 1 if anything FAILed. On top of the quick
 checks it covers the agent link, dangling skill links, git hooks, the config
 validator, every product's paths, the docs it points at (knownCaveatsFile,
 envRefreshProcedure), project skill, testing-knowledge/ and domain notes
-left in the project skill, REPLACE_ME values, passwords left in a config,
-`passwordEnv` names not set in .env.local, where each product's project
+left in the project skill, REPLACE_ME values, logins and passwords left in a
+config, `passwordEnv` / `emailEnv` / `usernameEnv` names not set in .env.local, where each product's project
 secrets come from (secrets.source) and setup.md names not set on this machine,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
 agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password or keeps its secrets there), the Postman API key
@@ -410,6 +410,31 @@ def password_fields(node, key_name, prefix=""):
     return found
 
 
+LOGIN_ENV_KEYS = ("passwordEnv", "emailEnv", "usernameEnv")
+
+
+def plaintext_login_fields(node, prefix="", block=""):
+    """Dotted paths of login values written in a config.
+
+    A "password" key anywhere; "email" and "username" in a login or basicAuth
+    block (the same rule as the validator and config_passwords.py).
+    """
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key == "password":
+                found.append(path)
+            elif key in ("email", "username") and block in ("login", "basicAuth") and isinstance(value, str):
+                found.append(path)
+            elif isinstance(value, (dict, list)):
+                found += plaintext_login_fields(value, path, key)
+    elif isinstance(node, list):
+        for value in node:
+            found += plaintext_login_fields(value, prefix, block)
+    return found
+
+
 def describe_source(block):
     """One phrase on where a product's project secrets come from."""
     if not isinstance(block, dict) or "source" not in block:
@@ -427,7 +452,7 @@ def describe_source(block):
 
 
 def secrets_check(r, products):
-    """Per product: no password in a config, every passwordEnv set, where secrets come from, setup.md names set."""
+    """Per product: no login in a config, every login variable set, where secrets come from, setup.md names set."""
     by_workdir = {}
     for path in products:
         data = load(path) or {}
@@ -435,15 +460,16 @@ def secrets_check(r, products):
         if not work_dir:
             continue
         by_workdir.setdefault(work_dir, []).append((path, data))
-        plaintext = [field for field, _value in password_fields(data, "password")]
+        plaintext = plaintext_login_fields(data)
         if plaintext:
-            r.add("WARN", f"{path.name}: a password is written in the config ({', '.join(plaintext)}); "
+            r.add("WARN", f"{path.name}: a login or password is written in the config ({', '.join(plaintext)}); "
                   "it can't be shared and sits in two places",
                   "in Claude: \"update QA_Agent\" (migration 023 moves it to <workDir>/.env.local)")
         missing = []
-        for field, name in password_fields(data, "passwordEnv"):
-            if isinstance(name, str) and env_secrets.where(name, work_dir) == "missing":
-                missing.append(f"{name} ({field})")
+        for env_key in LOGIN_ENV_KEYS:
+            for field, name in password_fields(data, env_key):
+                if isinstance(name, str) and env_secrets.where(name, work_dir) == "missing":
+                    missing.append(f"{name} ({field})")
         if missing:
             r.add("WARN", f"{path.name}: runs can't sign in, not set on this machine: {', '.join(missing)}",
                   f"add them to {Path(work_dir).expanduser() / '.env.local'}: "

@@ -167,10 +167,12 @@ refinement through `preparing-refinement-questions`.
   environment (`BITBUCKET_API_TOKEN`).
 - `testing-knowledge/setup.md` lists every name: level (`project` or
   `user`), environment, what it's for, where to get it. Never a value.
-- Environment configs hold the variable name of a password
-  (`login.passwordEnv`, `basicAuth.passwordEnv`), never the password; the
-  agent reads the value only when it types it. Migration 023 moved older
-  configs.
+- Environment configs hold only the variable names of a test account's
+  login and password (`login.emailEnv` or `login.usernameEnv`,
+  `login.passwordEnv`, `basicAuth.usernameEnv`, `basicAuth.passwordEnv`),
+  never the values; the agent reads each value only when it types it. So a
+  login lives in one place, `.env.local` (and the 1Password item below).
+  Migration 023 moved older configs.
 - The product's `.env.local` can be kept in one Secure Note item in the
   team's 1Password vault, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default
   (`project_secrets.py`). 1Password is then the source of truth, like the
@@ -194,7 +196,7 @@ refinement through `preparing-refinement-questions`.
 **What goes to the team repo**, per product: `domain-knowledge/`,
 `testing-knowledge/`, the project skills, and `project.json` (the product
 config without secrets or personal values: environment URLs, the Jira
-prefix and site, `passwordEnv` names, where the collection is published,
+prefix and site, the names of the login variables, where the collection is published,
 the 1Password item's name). Never `qa-evidence/`, `api-runs/`, `notes/`,
 `postman/`, `.env.local` or your personal paths and connector names. Jira
 already keeps the evidence.
