@@ -19,9 +19,12 @@ feature, written before the pull request, not one per commit.
   that the scenarios really test the acceptance criteria, that the test data
   is ready in every service and that the environment runs the version under
   test; before the report, the results and every bug candidate. Its findings
-  come to you as questions; it changes nothing. A product's testing
-  knowledge can hold a data-readiness checklist (services, restores, what
-  can't be undone) that these checks follow. Handoffs keep your decisions for
+  come to you as questions; it changes nothing. Every product's testing
+  knowledge now has a data-readiness checklist (services that hold state,
+  what a restore brings back, what can't be undone and how to prepare fresh
+  data, external providers) that these checks follow and that grows with
+  the data problems each ticket hits; the update creates it and offers to
+  fill it from what the testing knowledge already says. Handoffs keep your decisions for
   the ticket at the top. The update asks "Should the agent run independent
   checks before a test and before the report?" (auto, ask, never).
 - Share what the agent knows about a product with your team through a team
