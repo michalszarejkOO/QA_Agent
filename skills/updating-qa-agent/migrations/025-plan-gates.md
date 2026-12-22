@@ -18,14 +18,18 @@ default) or don't run (`never`). Docs: `writing-test-cases`
 
 ## Is it needed
 
-Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
-`$CLAUDE_CONFIG_DIR`) is missing or has no `planGates` in `actions`, or if
-`~/.claude/agents/test-plan-reviewer.md` doesn't exist.
+Needed if any holds:
+- `~/.claude/environments/qa-agent-preferences.json` (or under
+  `$CLAUDE_CONFIG_DIR`) is missing or has no `planGates` in `actions`;
+- `~/.claude/agents/test-plan-reviewer.md` doesn't exist;
+- a product file in `environments/` has a `workDir` with
+  `testing-knowledge/README.md` but without `testing-knowledge/data-readiness.md`.
 
 ## Fresh install
 
 `skip`: configure-project asks the same question in its step 5b (`planGates`,
-before step 7 marks this migration applied), and `./setup.sh` in its step 1
+before step 7 marks this migration applied), its step 7 ("Testing knowledge
+skeleton") creates `data-readiness.md`, and `./setup.sh` in its step 1
 links the `test-plan-reviewer` agent.
 
 ## Steps
@@ -50,11 +54,32 @@ links the `test-plan-reviewer` agent.
 4. **Save (runs by itself).** `python3 -I
    ~/.claude/skills/configure-project/scripts/preferences.py set planGates
    <auto|ask|never>`. Show `preferences.py show`.
-5. **Data-readiness checklist (runs by itself, information only).** Say
-   that a product's testing knowledge can add `data-readiness.md` in
-   `<workDir>/testing-knowledge/` (what the starting state means for that
-   product: services, restores, irreversible actions), which the B2 and B3
-   gates read; nothing to do now.
+5. **Data-readiness checklist (per product whose `testing-knowledge/` has
+   no `data-readiness.md`; a product without `testing-knowledge/` gets it
+   from migration 022, step 4).**
+   1. Say in two lines: every product now keeps
+      `<workDir>/testing-knowledge/data-readiness.md`, what "the starting
+      state holds" means for it (services that hold state, what a database
+      restore brings back, what can't be undone and how to prepare fresh
+      data, external providers per environment); the B2 and B3 gates go
+      through it, and runs add the data problems they hit.
+   2. Create it from the stub in configure-project
+      `references/testing-knowledge.md`, "Creating it" (runs by itself), with
+      its `README.md` index row and a `log.md` line.
+   3. Read the product's testing knowledge (`README.md`, then the topic
+      files about environments, logins and test data, the database,
+      payments, known issues, `scripts/README.md`, `sql/README.md`) and its
+      project skill, and propose the lines for the four sections, each with
+      the source of the line it comes from and a link to the topic file that
+      holds the details (one fact in one place). Ask once per product:
+      **Uzupełnij wg propozycji** / **Chcę zmienić** / **Zostaw pusty** (the
+      gates fill it over time). What nothing confirms is not guessed: it goes
+      to the file's "Open questions" section.
+   4. On the yes, write the lines, set the index date, add a `log.md` line
+      (`- DATE data-readiness.md: filled from the testing knowledge
+      (migration 025, approved by the user)`), and commit only the files
+      under `testing-knowledge/` when it is in a git repo
+      (`Testing knowledge: data-readiness checklist`). Never push.
 
 ## Verify
 
@@ -62,3 +87,5 @@ links the `test-plan-reviewer` agent.
   `qa-agent-preferences.json: ok`.
 - `preferences.py get planGates` prints `auto`, `ask` or `never`.
 - `~/.claude/agents/test-plan-reviewer.md` exists and links into this repo.
+- Every product's `workDir` with `testing-knowledge/README.md` has
+  `testing-knowledge/data-readiness.md` and an index row for it.

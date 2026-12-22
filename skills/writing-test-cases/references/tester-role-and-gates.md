@@ -130,9 +130,18 @@ raises.
 
 ### Data-readiness checklist for B2 and B3
 
-A product's testing knowledge can list what "the starting state holds" means
-for it in `<workDir>/testing-knowledge/data-readiness.md` (a topic file like
-the others, configure-project `references/testing-knowledge.md`): which
-services keep state, what a database restore brings back and what it
-doesn't, what is irreversible, external providers. The gate reads it when it
-exists; without it the gate checks the services the plan and the code touch.
+Every product's testing knowledge has
+`<workDir>/testing-knowledge/data-readiness.md`, what "the starting state
+holds" means for it (a topic file like the others, created empty by setup;
+configure-project `references/testing-knowledge.md`): which services keep
+state, what a database restore brings back and what it doesn't, what can't
+be undone and how to prepare fresh data, external providers per
+environment. The gate goes through it item by item; where a section is still
+empty (or the file is missing), it checks the services the plan and the code
+touch.
+
+The gate lists a data problem the checklist doesn't name yet under "Not in
+the data-readiness checklist". The main conversation adds those to the
+run's proposed testing-knowledge lines for `data-readiness.md`, handled last
+with the others (configure-project `references/preferences.md`, "After a
+test run", step 4), so the checklist grows with every ticket.

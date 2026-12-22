@@ -71,7 +71,8 @@ Quirks of each environment are in `testing-knowledge/environments.md`.
 
 1. Read the ticket with the `reading-jira-tickets` skill (comments, links, PR).
 2. Read `testing-knowledge/README.md` and the topic files the task touches
-   (always `rules.md` before touching test data). A regression or retest also
+   (always `rules.md` before touching test data, `data-readiness.md` before
+   preparing it). A regression or retest also
    reads `testing-knowledge/known-issues/README.md`.
 3. If `domain-knowledge/README.md` exists, read the notes on the concepts the
    ticket touches, as the `building-domain-knowledge` skill says ("Using it

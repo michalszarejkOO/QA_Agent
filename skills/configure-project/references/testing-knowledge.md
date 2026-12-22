@@ -330,6 +330,14 @@ topic file). The main conversation handles them last, per the
 means the testing knowledge), as `references/preferences.md`, "After a test
 run", step 4 says.
 
+**Data problems go to `data-readiness.md`.** When a run (or the
+`test-plan-reviewer` gates B2 and B3) hits a data problem the checklist
+doesn't name yet (state that disagreed between two services, prepared data
+a restore wiped, an action that couldn't be undone, a provider mocked on one
+environment and real on another), it proposes the line for the matching
+section of `data-readiness.md`, with how to prepare fresh data or undo it
+when the run found out. It follows the same `updateProjectSkill` preference.
+
 A run that did by hand a task of several steps that was done the same way
 before (the same steps in an earlier ticket's notes, or described in a topic
 file) also proposes a script for it: one bullet naming the script by purpose,
@@ -380,6 +388,7 @@ Read this index first, then only the files the task touches.
 | Rules | [rules.md](rules.md) | Before touching test data, before posting to Jira | DATE |
 | Scripts | [scripts/README.md](scripts/README.md) | Before writing a script, or to prepare data | DATE |
 | Known issues | [known-issues/README.md](known-issues/README.md) | Every regression or retest, before reporting a bug | DATE |
+| Data readiness | [data-readiness.md](data-readiness.md) | Preparing test data, checking it before a run (gates B2 and B3), after a restore | DATE |
 ```
 
 `log.md`:
@@ -387,7 +396,7 @@ Read this index first, then only the files the task touches.
 ```markdown
 # Log
 
-- DATE README.md, setup.md, environments.md, rules.md, scripts/, known-issues/: created by configure-project
+- DATE README.md, setup.md, environments.md, rules.md, scripts/, known-issues/, data-readiness.md: created by configure-project
 ```
 
 `setup.md`:
@@ -457,6 +466,49 @@ Only what is still broken; a fixed issue is deleted (see "known-issues/").
 
 | File | Area | Status | Found |
 | --- | --- | --- | --- |
+```
+
+`data-readiness.md` (the four sections stay even when empty; the
+`test-plan-reviewer` gates B2 and B3 go through them item by item):
+
+```markdown
+# Data readiness
+
+Read when: preparing test data, checking it before a run (gates B2 and B3), or after a database restore.
+
+What "the starting state holds" means for Acme. Each line with its source;
+a data problem a run hits goes here as a new line. What nobody has confirmed
+yet goes under a last `## Open questions` section, never as a fact.
+
+## Services that hold state
+
+Every service that keeps its own copy of test data (the app's database, the
+identity provider, other services' APIs), and what must agree across them
+for a test user or record to be usable.
+
+- (none yet)
+
+## What a database restore brings back and what it doesn't
+
+Per environment: whether and when it is restored, what comes back, and what
+is lost (data inserted by hand, users in other services, files).
+
+- (none yet)
+
+## What can't be undone
+
+Actions a test can't reverse (payments, submissions, limits, deletions), and
+for each how to work around it: fresh data, a script or SQL recipe in
+`scripts/` or `sql/`, or whom to ask.
+
+- (none yet)
+
+## External providers
+
+Each provider the product calls, real or mocked per environment, and what a
+test can and can't show there.
+
+- (none yet)
 ```
 
 For an existing install, migration `022-domain-knowledge` builds it from the

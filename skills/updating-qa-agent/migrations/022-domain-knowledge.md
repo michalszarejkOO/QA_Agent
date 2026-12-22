@@ -102,14 +102,18 @@ domain knowledge's first build in step 10.
    1. Create the skeleton as product-config.md step 7, "Testing knowledge
       skeleton", says (the stubs of testing-knowledge.md, "Creating it":
       `README.md`, `log.md`, `setup.md`, `environments.md`, `rules.md`,
-      `scripts/README.md`, `known-issues/README.md`); the next steps fill them.
+      `scripts/README.md`, `known-issues/README.md`, `data-readiness.md`
+      with its four empty sections); the next steps fill them.
       Runs by itself.
    2. Read the project skill's SKILL.md and every `references/*.md` (not
       `scripts/`), and propose a plan as one table, file by file and section
       by section: `What` (section or file) / `Goes to` (a topic file such as
       `environments.md`, `auth-and-test-data.md`, `database.md`,
       `payments.md`, `api-collection.md`, `ui-testing.md`, `setup.md`,
-      `rules.md`, `scripts/` (each script of the skill's `scripts/` moves there, renamed by purpose when its name doesn't say it, with a `scripts/README.md` row: what it does, how to run it, what it needs), `known-issues/<slug>.md`; or `domain-knowledge` for how the
+      `rules.md`, `data-readiness.md` (what the skill says about services
+      that hold state and must agree, what a database restore brings back or
+      loses, actions that can't be undone and how fresh data is prepared,
+      external providers real or mocked per environment), `scripts/` (each script of the skill's `scripts/` moves there, renamed by purpose when its name doesn't say it, with a `scripts/README.md` row: what it does, how to run it, what it needs), `known-issues/<slug>.md`; or `domain-knowledge` for how the
       product works; or `stays` for router content: the product paragraph,
       "Where things are", "Environments" with names and URLs, "Before you
       start", "Jira QA comment", the scripts list) / `Why` (one line). Keep
@@ -151,7 +155,13 @@ domain knowledge's first build in step 10.
       line gets `(project skill, DATE)`), add its index row, add the
       `setup.md` rows, write known issues one file each with their index row
       (only what is still broken: an issue the old text marks fixed is left
-      out, and listed in the plan so the user sees it go). Lines for `domain-knowledge` go
+      out, and listed in the plan so the user sees it go). `data-readiness.md`
+      gets a line in its section for each such fact; when the fact's details
+      live in another topic file (a payment rule in `payments.md`, a restore
+      in `environments.md`), the line says it in one sentence and links
+      there instead of copying it, and the preparation points to the
+      script or SQL recipe that does it. A section the skill says nothing
+      about keeps `(none yet)`. Lines for `domain-knowledge` go
       through `building-domain-knowledge`, "Applying a finding" (with no
       domain notes yet, list them for the first build in step 5 instead).
       Move the skill's scripts into `testing-knowledge/scripts/` under
@@ -215,8 +225,8 @@ domain knowledge's first build in step 10.
   prints `ok`.
 - `python3 environments.example/validate_environments.py` passes.
 - No product's project skill has `references/domain-knowledge/` any more.
-- Every product's `workDir` has `testing-knowledge/README.md`, `log.md` and
-  `known-issues/README.md`, and its project SKILL.md points to
+- Every product's `workDir` has `testing-knowledge/README.md`, `log.md`,
+  `known-issues/README.md` and `data-readiness.md`, and its project SKILL.md points to
   `testing-knowledge/README.md` (and to `domain-knowledge/` where it exists).
 - No credential values in `testing-knowledge/` or the project skill
   (`scan_secrets.py` on both prints no finding).

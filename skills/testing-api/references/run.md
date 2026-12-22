@@ -40,7 +40,9 @@ End every run with a point-list summary, after the report and drafts:
   finding (a stateful case, an environment quirk, a misleading status code, a
   known issue), worded as the line to add with its source, and the topic file
   of `<workDir>/testing-knowledge/` it belongs in (e.g. `api-collection.md`,
-  `environments.md`, `known-issues/`), or "None". Never a credential's value:
+  `environments.md`, `known-issues/`, `data-readiness.md` for a data problem
+  such as state that disagreed between services or an action that couldn't
+  be undone), or "None". Never a credential's value:
   name the variable for `setup.md`. Add them only after the user approves
   (`updateProjectSkill`), and never to this skill or Claude's memory.
 

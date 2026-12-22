@@ -55,6 +55,12 @@ scenario touches, read from the database; whether the data lasts for the
 whole scenario (a later step needing state an earlier one destroys); what is
 irreversible and how it is undone. Use the data-readiness checklist item by item.
 
+**B2 and B3: checklist gaps.** A data problem you find that
+`data-readiness.md` doesn't name yet (state that disagrees between two
+services, data a restore wiped, an action that can't be undone, a provider
+that is mocked here) goes under "Not in the data-readiness checklist", worded
+as the line to add, with its section and source.
+
 **B3 pre-run.** The version live on the environment (the served app or API,
 e.g. a bundle's content or a build's timestamp, not tags) against the
 expected versions; tables and migrations the code needs; whether a restore
@@ -76,4 +82,6 @@ the run did something other than the plan says, with its impact on results.
 3. "Decisions for the user": each ⚠️ / ❌ that needs one, as a question with
    what each option does and costs.
 4. "Not checked": what and why.
-5. "Suggestions" (optional): ideas outside the plan, clearly separate.
+5. B2 and B3: "Not in the data-readiness checklist": each line to add, with
+   its section, or "None".
+6. "Suggestions" (optional): ideas outside the plan, clearly separate.

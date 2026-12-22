@@ -203,8 +203,8 @@ at "The run", ask nothing, and return in the order of step 8 below.
    4. Collection changes ready to publish: the run folder and the version they
       are based on (`published-base.json`).
    5. Proposed additions to the testing knowledge (each line with its topic
-      file in `<workDir>/testing-knowledge/`, known issues included), or
-      "None".
+      file in `<workDir>/testing-knowledge/`, known issues included; a data
+      problem goes to `data-readiness.md`), or "None".
    6. Domain findings, in the finding format of `building-domain-knowledge`,
       "Collecting findings after a run": what the retest showed about how the
       product works, each with `concept`, `change`, `section`, `line` (ending

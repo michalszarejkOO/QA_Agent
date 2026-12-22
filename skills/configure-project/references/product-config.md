@@ -260,7 +260,8 @@ entirely — a product needs at least one of the two, per `validate_environments
      "Creating it", from its stubs: `README.md` (intro and an index with a
      row for each topic file created here), `log.md`, `setup.md`,
      `environments.md` (one section per environment from the config),
-     `rules.md`, `scripts/README.md` and `known-issues/README.md`. The project
+     `rules.md`, `scripts/README.md`, `known-issues/README.md` and
+     `data-readiness.md` (the four empty sections). The project
      skill points to all of them, so none may be missing. Then run
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py
      init --workdir <workDir>` (the product's and the user's `.env.local`,

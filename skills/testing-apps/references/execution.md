@@ -192,7 +192,8 @@ End every run with a point-list summary:
   done, with its reason. If nothing was skipped, write "Nothing skipped."
 - **Proposed additions to the testing knowledge:** each new product-specific
   finding, worded as the line to add with its source, and the topic file of
-  `<workDir>/testing-knowledge/` it belongs in, or "None".
+  `<workDir>/testing-knowledge/` it belongs in (a data problem goes to
+  `data-readiness.md`), or "None".
 
 ## Procedure
 

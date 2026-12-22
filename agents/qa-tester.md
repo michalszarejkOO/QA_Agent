@@ -268,7 +268,9 @@ Return a structured report, in this order:
    yet (an environment quirk, a test-data limit, a login detail, a misleading
    status code, a known issue): one bullet each, worded as the line to add
    with its source, with the topic file it belongs in (e.g. `environments.md`,
-   `known-issues/`, or a new file). A known issue from `known-issues/` that
+   `known-issues/`, or a new file). A data problem (state that disagreed
+   between services, data a restore wiped, an action that couldn't be
+   undone, a mocked provider) goes to `data-readiness.md`, in its section. A known issue from `known-issues/` that
    this run no longer sees goes here as a **fixed known issue** (file, what
    you checked, where): the main conversation always asks about it. Never a credential's value: name the
    variable for `setup.md`. The main conversation handles them last, per the
