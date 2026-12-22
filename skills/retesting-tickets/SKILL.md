@@ -108,9 +108,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    reads the changed status or rule is a good check around the fix.
    When `<workDir>/testing-knowledge/README.md` exists, read
    `known-issues/README.md` there: an issue in the same area is a check
-   around the fix, and a known issue this ticket fixes gets its status
-   updated in the proposed testing-knowledge lines (`Fixed DATE, TICKET`,
-   never deleted). Read the topic files the retest touches (environments,
+   around the fix, and a known issue this ticket fixes is proposed for
+   removal in the testing-knowledge lines (its file and index row; only the
+   fixed part when the issue has more than one). Read the topic files the retest touches (environments,
    test data, rules) as well.
 3. **Is it on the environment.** Map the branch where the fix was merged to an
    environment as

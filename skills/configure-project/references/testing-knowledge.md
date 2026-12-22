@@ -170,13 +170,15 @@ file (an automation repo's `.env`, a Postman environment) gets it copied, and
 | File | Area | Status | Found |
 | --- | --- | --- | --- |
 | [login-timeout.md](login-timeout.md) | Login | Open, ABC-530 | 2026-12-03 |
-| [pdf-export-arabic.md](pdf-export-arabic.md) | Reports | Fixed 2026-12-20, ABC-561 | 2026-11-14 |
+| [pdf-export-arabic.md](pdf-export-arabic.md) | Reports | Open, not filed (user 2026-11-14) | 2026-11-14 |
 ```
 
 One file per issue: what happens, where (environment, screen or endpoint),
-the ticket, how to recognise it in a run, and the workaround if any. A fixed
-issue gets the status `Fixed DATE, TICKET` and stays: it's what a regression
-check retests. Regression and retest runs read the index before they start.
+the ticket, how to recognise it in a run, and the workaround if any. The list
+holds only what is still broken: when an issue is fixed, its file and its
+index row are deleted (the ticket and the regression suite keep the history);
+when only part of it is fixed, only that part goes. Regression and retest runs
+read the index before they start.
 
 ### log.md
 

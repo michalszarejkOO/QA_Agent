@@ -145,7 +145,8 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
       lines as bullets with a source where the old text had one; an unsourced
       line gets `(project skill, DATE)`), add its index row, add the
       `setup.md` rows, write known issues one file each with their index row
-      (fixed ones as `Fixed DATE, TICKET`). Lines for `domain-knowledge` go
+      (only what is still broken: an issue the old text marks fixed is left
+      out, and listed in the plan so the user sees it go). Lines for `domain-knowledge` go
       through `building-domain-knowledge`, "Applying a finding" (with no
       domain notes yet, list them for the first build in step 5 instead).
       Then shrink the project SKILL.md to the router: rewrite it along
