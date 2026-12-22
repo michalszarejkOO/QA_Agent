@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "products": [
+    {
+      "name": "Acme",
+      "folder": "acme",
+      "jira": { "prefix": "ABC", "site": "acme.atlassian.net" },
+      "skills": ["acme"]
+    }
+  ]
+}

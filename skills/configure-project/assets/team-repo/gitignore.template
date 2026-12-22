@@ -1,0 +1,15 @@
+# Team knowledge repo: only knowledge is tracked (QA_Agent,
+# skills/configure-project/references/team-repo.md). Everything else that
+# lands here by mistake stays untracked.
+/*
+!/.gitignore
+!/README.md
+!/products.json
+!/*/
+/*/*
+!/*/domain-knowledge/
+!/*/testing-knowledge/
+!/*/skills/
+.env*
+*.local
+.DS_Store
