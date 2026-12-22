@@ -54,8 +54,8 @@ anything you save.
 | Testing knowledge (how to test) | `{workDir}/testing-knowledge/README.md` |
 | Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{workDir}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
 | Domain knowledge (how it works) | `{workDir}/domain-knowledge/README.md` (created by the first build: "zbuduj wiedzę domenową dla {{PRODUCT_TITLE}}") |
-| Environment config (URLs, logins, collection, Jira connector) | {{ENV_FILES}} |
-| Jira / Confluence | `{{JIRA_SITE}}`, connector `{{JIRA_CONNECTOR}}` |
+| Environment config (URLs, login variable names, collection; your own Jira connector in `jira.connector`) | {{ENV_FILES}} |
+| Jira / Confluence | `{{JIRA_SITE}}`; the Atlassian connector is personal, read it from `jira.connector` in your own product config |
 | This skill | `{workDir}/skills/{{PRODUCT}}/` (symlinked to `~/.claude/skills/{{PRODUCT}}`) |
 {{REPO_ROWS}}
 

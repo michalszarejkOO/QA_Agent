@@ -248,7 +248,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      `{{REPO_ROWS}}` one table row per repo (`| <name> repo | <path> |`), or
      delete that line when the product has none; `{{ENVIRONMENT_ROWS}}` one row
      per environment file (`| stage | <app URL> | <config file> |`); the Jira
-     site and connector. Leave `{workDir}` as it is: the skill is shared, so
+     site. Never the connector's name: the skill is shared through the team
+     repo and each tester's connector is personal (`jira.connector` in their
+     own config, see team-repo.md). Leave `{workDir}` as it is: the skill is shared, so
      it never gets one machine's absolute path; repo rows and config files are
      written relative to it too (`{workDir}/acme-api/`). Ask the user for the one-paragraph product description. Keep
      the frontmatter within the skill listing rules (see "Skill descriptions"
