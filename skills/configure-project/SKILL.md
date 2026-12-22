@@ -125,11 +125,25 @@ repo's `skills/` or `agents/`.
    too, exactly as [references/preferences.md](./references/preferences.md),
    "Asking about permissions" says: plain labels, read suggested, write only
    when a writing action is `auto`. Write the file with `scripts/preferences.py set`
-   per action (and `claudePermissions` / `results` by hand, following
+   for every action of the chosen option, `ask` included: the file must exist
+   after this step even when everything stays at the default, otherwise
+   migration `015-preferences` in step 7 sees no file and asks the same
+   question again (and `claudePermissions` / `results` by hand, following
    `environments.example/qa-agent-preferences.example.json`), run
    `scripts/preferences.py permissions --apply` if they picked any group, and
    say they can change any of it later by saying "zmień ustawienia QA_Agent" /
    "change my QA_Agent preferences".
+   Then ask about the open domain questions, here and not at the end, so the
+   answer is saved before step 7 marks migration `022-domain-knowledge`
+   applied: the domain notes keep what only a person can settle (spec and app
+   disagree, nothing says how it should work) in `open-questions.md`, and a
+   reminder when Claude starts can bring the ones for the user. "Czy
+   przypominać o pytaniach, które czekają na Twoją odpowiedź?": **ask**
+   (suggested: at most once a day, offer to go through them) / `auto` (start
+   asking them at the first reply) / `never` (only when you say "zadaj mi
+   pytania domenowe"). Save with `scripts/preferences.py set
+   askDomainQuestions <value>`. Ask this even when the preferences file
+   already exists but has no `askDomainQuestions` in `actions`.
    If any product has a mobile surface (a `surfaces.*.platform`), also ask how
    physical devices are reached (`mobile.connection`, see
    [references/preferences.md](./references/preferences.md), "Mobile devices"):
@@ -190,12 +204,5 @@ repo's `skills/` or `agents/`.
    phrase "zbuduj wiedzę domenową dla PRODUCT" starts it any time) /
    **Teraz**. On **Teraz**, ask which sources to read (multi-select: spec,
    code, Jira history, what QA already knows; all suggested) and follow
-   `building-domain-knowledge`, references/bootstrap.md.
-   Then, once for all products, ask about the open questions: the notes keep
-   what only a person can settle (spec and app disagree, nothing says how it
-   should work) in `open-questions.md`, and a reminder when Claude starts can
-   bring the ones for the user. "Czy przypominać o pytaniach, które czekają na
-   Twoją odpowiedź?": **ask** (suggested: at most once a day, offer to go
-   through them) / `auto` (start asking them at the first reply) / `never`
-   (only when you say "zadaj mi pytania domenowe"). Save with
-   `scripts/preferences.py set askDomainQuestions <value>`.
+   `building-domain-knowledge`, references/bootstrap.md. (The reminder about
+   open domain questions, `askDomainQuestions`, was already asked in step 5b.)

@@ -51,8 +51,9 @@ Needed if any holds:
 `skip`: a fresh install has no notes in the old place, and configure-project
 asks the rest: it creates the `testing-knowledge/` skeleton in
 product-config.md step 7, asks the preference in step 5b (the **mix**
-option, and the **auto**/**never** options set it), and offers the domain
-knowledge's first build and asks `askDomainQuestions` in step 10.
+option, and the **auto**/**never** options set it) and `askDomainQuestions`
+in step 5b, before step 7 marks this migration applied, and offers the
+domain knowledge's first build in step 10.
 
 ## Steps
 

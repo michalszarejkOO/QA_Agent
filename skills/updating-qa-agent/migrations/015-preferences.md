@@ -26,8 +26,9 @@ Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
 ## Fresh install
 
 `ask`: every user chooses how much the agent does by itself. On a first setup
-configure-project step 5b already wrote the file, so "Is it needed" is false
-and nothing is asked twice.
+configure-project step 5b always writes the file (every action of the chosen
+option, `ask` included), so "Is it needed" is false and nothing is asked
+twice.
 
 ## Steps
 
