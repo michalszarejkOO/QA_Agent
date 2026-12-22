@@ -2,7 +2,8 @@
 
 Read this when someone asks how the knowledge itself works: what the domain
 knowledge and the testing knowledge are, how they grow, what happens after a
-test, where secrets go, how a team shares it, or what to do with it. Answer
+test, where secrets go, how a team shares it, or what to do with it
+("jak działa wiedza domenowa", "jak działa udostępnianie wiedzy"). Answer
 from here in plain words, then point to the detailed file for the part they
 asked about (the table at the end). For a question about the product itself
 ("how does an order get cancelled?") use the notes, as this skill's
@@ -15,9 +16,29 @@ knowledge folders next to each other. `domain-knowledge/` says how the
 product works as a business. `testing-knowledge/` says how to test it. The
 project skill is only a short map that points to both. Each test run reads
 the parts of both folders that the ticket touches, and at the end proposes
-what it learned, so the next session starts knowing more. A team can share
-the two folders and the project skills through a git repo; everything else
-(evidence, run output, configs, secrets) stays on each tester's machine.
+what it learned, so the next session starts knowing more. Secrets stay in
+two local `.env.local` files (the product's can live in one 1Password item
+for the team). A team shares the two folders, the project skills and the
+product's secret-free config through a git repo, as pull requests; evidence,
+notes, run output and secrets never leave a tester's machine.
+
+## A new tester, step by step
+
+1. Install QA_Agent and say "zrób setup". Setup asks "Does your team have a
+   repo with project knowledge?"; paste its URL.
+2. Pick the products you work on. For each, setup creates your working
+   directory, your configs (from the team's `project.json`) and copies in
+   the domain knowledge, testing knowledge and project skill.
+3. Secrets: when the product keeps them in 1Password, setup pulls the item
+   (`QA_AGENT_<PRODUCT>_ENV_LOCAL`) after your approval; anything still
+   missing is listed with where to get it (`testing-knowledge/setup.md`).
+   Answer the few personal questions (your Atlassian connector, where your
+   code repos are).
+4. Work as usual. After a ticket, answer the questions about what the run
+   learned; then Claude offers to publish the change to the team as a pull
+   request (you say yes or no).
+5. When Claude starts, colleagues' changes arrive by themselves, and their
+   open knowledge pull requests are offered for review.
 
 ## Two folders, two kinds of knowledge
 
@@ -139,16 +160,21 @@ refinement through `preparing-refinement-questions`.
   `~/.claude/skills/configure-project/scripts/env_secrets.py`:
   `<workDir>/.env.local` for the product (test-account passwords, API keys)
   and `~/.claude/environments/.env.local` for the person (their own
-  Bitbucket, GitLab, Figma tokens).
-- `testing-knowledge/setup.md` lists every name: level, what it's for, where
-  to get it. Never a value.
+  Bitbucket, GitLab, GitHub, Figma tokens).
+- A product secret's name says whose it is and where:
+  `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGE_DB_PASSWORD`,
+  `ACME_ALL_SENTRY_TOKEN` (same on every environment). A personal one has no
+  environment (`BITBUCKET_API_TOKEN`).
+- `testing-knowledge/setup.md` lists every name: level (`project` or
+  `user`), environment, what it's for, where to get it. Never a value.
 - Environment configs hold the variable name of a password
   (`login.passwordEnv`, `basicAuth.passwordEnv`), never the password; the
   agent reads the value only when it types it. Migration 023 moved older
   configs.
-- The product's `.env.local` can be kept in one item in the team's
-  1Password vault (`project_secrets.py`), and then 1Password is the source
-  of truth, like the published Postman collection:
+- The product's `.env.local` can be kept in one Secure Note item in the
+  team's 1Password vault, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default
+  (`project_secrets.py`). 1Password is then the source of truth, like the
+  published Postman collection:
   - setup pulls it, so a new tester gets every project secret at once;
   - a value changed only in 1Password is taken on the next pull; one
     changed on this machine too waits for the user's decision (names only,
@@ -158,36 +184,76 @@ refinement through `preparing-refinement-questions`.
     nobody changed the item in the meantime;
   - only names `setup.md` marks `project` go up; the user's own file never
     does.
-- The source is a product setting: `1password`, `manual` (the agent lists
-  the names from `setup.md` and whom to ask) or `none`.
+- Where a product's secrets come from is a product setting
+  (`secrets.source`: `1password`, `manual` with the names from `setup.md`
+  and whom to ask, or `none`). The team repo's `products.json` carries the
+  same block, so a joining tester's setup takes it without asking.
 
 ## Sharing with a team
 
-What is shared, per product: `domain-knowledge/`, `testing-knowledge/` and
-the project skills. Never `qa-evidence/`, `api-runs/`, `notes/`, `postman/`,
-`config/` or `.env.local`. Jira already keeps the evidence.
+**What goes to the team repo**, per product: `domain-knowledge/`,
+`testing-knowledge/`, the project skills, and `project.json` (the product
+config without secrets or personal values: environment URLs, the Jira
+prefix and site, `passwordEnv` names, where the collection is published,
+the 1Password item's name). Never `qa-evidence/`, `api-runs/`, `notes/`,
+`postman/`, `.env.local` or your personal paths and connector names. Jira
+already keeps the evidence.
 
-How it is organised (configure-project, references/team-repo.md):
+**How it is organised** (contract: `configure-project`
+references/team-repo.md):
 
-- A team repo on any git host, with `products.json`, a `README.md`, an
-  allowlist `.gitignore` and one folder per product holding the three
-  folders.
-- The working directory is never a clone of the team repo. The repo is
-  cloned next to it and used only to send and fetch knowledge, so evidence
-  can't reach git by accident.
-- Files are copied, never git history, and a secret scan runs before every
-  commit. Pushing is always the user's call.
+- One repo on any git host (GitHub, Bitbucket, GitLab or a plain git
+  server) with `products.json` (each product's name, folder, Jira prefix,
+  project skills, and where its secrets are), a `README.md`, an allowlist
+  `.gitignore`, and one folder per product.
+- Your working directory is never the repo. The repo is cloned once, next
+  to your working directories, and used only to send and fetch; the agent
+  copies files between the two, never git history.
+- Each product's config says which repo and folder it uses (`sharedRepo`).
 
-What works now and what is planned:
+**Joining.** Setup (or "podłącz repo zespołu") clones the repo, asks which
+products you work on and sets each one up from the repo, as in "A new
+tester, step by step". A product you already had is linked instead, and the
+first sync asks about every file that differs.
 
-| Works now | Planned |
+**Publishing your changes.** Claude shows what goes out, runs a check
+(possible secrets, `.env` files, files that are too big) and, only after
+your yes, pushes a new branch and opens a pull request to the team branch.
+With your token (`gh` or `GITHUB_TOKEN`, `BITBUCKET_EMAIL` +
+`BITBUCKET_API_TOKEN`, `GITLAB_TOKEN`, all in your own `.env.local`) Claude
+opens it; without one it gives you the link to open it. The team branch
+itself is never pushed to directly.
+
+**Getting colleagues' changes.** Pulling updates the clone and copies what
+the team changed into your working directory; a change to `project.json`
+is written into your configs, and your personal values stay.
+
+**Conflicts.** After every sync Claude remembers what you and the team last
+agreed on, per file (the base). Next time it compares each file with it:
+
+- changed only by you: goes out with your next publish;
+- changed only by the team: comes in with the next pull;
+- changed on both sides: nothing is overwritten. Claude shows both changes,
+  you decide (take the team's, keep yours, or combine), and only then it
+  is merged.
+
+**The watcher.** When Claude starts, it fetches the team repo for each
+linked product, pulls or tells you about new knowledge, names any
+conflict, and offers colleagues' open knowledge pull requests for review;
+it merges one only after your yes, then pulls.
+
+**Two settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
+publishing always asks first):
+
+| Setting | Options |
 | --- | --- |
-| The repo layout, `products.json`, the templates, creating a team repo and copying a product's knowledge into it by hand ("załóż repo wiedzy zespołu") | The setup question "Does your team have a repo with project knowledge?", which clones it and fills a new tester's workDir |
-| The secret scan and the allowlist | A sync script that records the last synced commit and tells a local change from a team change; a file changed on both sides is a conflict the user decides |
-| | Publishing changed knowledge as a pull request, and a watcher that offers to review colleagues' pull requests and pulls the newest knowledge after a merge |
+| How colleagues' knowledge arrives (`sharing.pull`) | **auto**: pulled when Claude starts, you get one line; ask: Claude asks first; notify: Claude only says so; manual: only when you ask |
+| When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a ticket that changed the knowledge; next-day: at the first session of the next day; manual: only when you ask |
 
-Until the planned part exists, nothing in QA_Agent reads or writes a team
-repo on its own; knowledge changes land only in the working directory.
+**Still planned:** sharing one ticket's handoff and test cases on request
+("udostępnij IP-123") so a colleague can take it over; until then a
+ticket's notes stay on the machine where it was tested, and two testers on
+the same ticket aren't warned about each other.
 
 ## What a tester does with it
 
@@ -197,6 +263,8 @@ repo on its own; knowledge changes land only in the working directory.
 - Ask "jak działa X" or "co jest powiązane z Y" any time.
 - A missing secret: the script or the agent names it; `setup.md` says where
   to get it, and it goes into the right `.env.local`.
+- Say "udostępnij wiedzę" to publish now, "pobierz wiedzę" to pull now,
+  "przejrzyj PR-y z wiedzą" to review colleagues' pull requests.
 - Never put a password, token or a real customer's data into either folder.
 
 ## Where the details are
@@ -208,6 +276,8 @@ repo on its own; knowledge changes land only in the working directory.
 | First build of the domain knowledge | references/bootstrap.md |
 | Testing knowledge: layout, size, hard rules, writing after a run, skeleton | `configure-project` references/testing-knowledge.md |
 | Preferences after a test run | `configure-project` references/preferences.md |
-| Team repo contract | `configure-project` references/team-repo.md |
+| Team repo contract: layout, `products.json`, what is shared | `configure-project` references/team-repo.md |
+| Joining, publishing, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
+| The two sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
 | Secrets, the 1Password item, `project_secrets.py` | `configure-project` references/testing-knowledge.md, "Sharing project secrets" |
 | Moving an older project skill into the two folders | `updating-qa-agent` migrations/022-domain-knowledge.md |
