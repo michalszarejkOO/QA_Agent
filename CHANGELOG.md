@@ -140,6 +140,10 @@ feature, written before the pull request, not one per commit.
 - New users get the same setup questions as existing ones, an update shows
   this list before it starts, and the setup wizards say where every suggested
   answer comes from.
+- QA_Agent stays the same for every product: a commit to the QA_Agent repo
+  that names one of your products (its name, Jira prefix, hosts or vault) is
+  stopped with the lines to change, and the setup check lists any such name
+  already in the repo. The names come from your own configs.
 - Smaller fixes: Jira searches stay small without losing ticket fields, an
   older migration no longer adds a tests item to configs that already have a
   publish target, evidence videos are readable (recorded at the page's real
