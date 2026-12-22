@@ -76,7 +76,7 @@ needs):
 | `ui-testing.md` | Browser, viewport, languages, flaky screens, waits the app needs |
 | `setup.md` | What a new tester needs (below) |
 | `rules.md` | Project testing rules: scope, what to ask before doing, comment and bug conventions, what is not a bug |
-| `data-readiness.md` | What "the starting state holds" means for the product: which services keep state, what a database restore brings back and what it doesn't, what is irreversible, external providers. Read by the `test-plan-reviewer` gates B2 and B3 (`writing-test-cases` `references/tester-role-and-gates.md`) |
+| `data-readiness.md` | What "the starting state holds" means for the product: which services keep state, what a database restore brings back and what it doesn't (when the product has a database the team can reach), what is irreversible, external providers. Read by the `test-plan-reviewer` gates B2 and B3 (`writing-test-cases` `references/tester-role-and-gates.md`) |
 
 Each file starts with `# Title` and a `Read when:` line, then sections as the
 topic needs. Every fact or rule is a bullet ending with its source in
@@ -486,7 +486,7 @@ Only what is still broken; a fixed issue is deleted (see "known-issues/").
 ```markdown
 # Data readiness
 
-Read when: preparing test data, checking it before a run (gates B2 and B3), or after a database restore.
+Read when: preparing test data, checking it before a run (gates B2 and B3), or after a deploy or a database restore.
 
 What "the starting state holds" means for Acme. Each line with its source;
 a data problem a run hits goes here as a new line. What nobody has confirmed
@@ -494,16 +494,21 @@ yet goes under a last `## Open questions` section, never as a fact.
 
 ## Services that hold state
 
-Every service that keeps its own copy of test data (the app's database, the
-identity provider, other services' APIs), and what must agree across them
-for a test user or record to be usable.
+Every service that keeps its own copy of test data (the app's database or
+backend, the identity provider, other services' APIs, data stored on the
+device for a mobile app), what must agree across them for a test user or
+record to be usable, and how a tester can read each one (read-only
+database, API, UI).
 
 - (none yet)
 
 ## What a database restore brings back and what it doesn't
 
-Per environment: whether and when it is restored, what comes back, and what
-is lost (data inserted by hand, users in other services, files).
+Applies when the product has a database the team can reach or have
+restored; otherwise write "not applicable" and why (for example, the
+backend is another team's and is never restored for testing). Per
+environment: whether and when it is restored, what comes back, and what is
+lost (data inserted by hand, users in other services, files).
 
 - (none yet)
 

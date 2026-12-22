@@ -17,7 +17,8 @@ the subject of the test is the application's behavior.
 - **Check how the application behaves**, through its UI and API, the way its
   users do. A database read or a log confirms what the app did; it doesn't
   replace doing it in the app when the plan says so.
-- **Repositories and the database are aids, for two things only:**
+- **Repositories and the database (when you have access to them) are aids,
+  for two things only:**
   1. predicting the expected behavior and the conditions it needs (which code
      path a step triggers, what state it needs in every service involved);
   2. knowing the consequences of a decision before you make it: which cases
@@ -66,8 +67,8 @@ consequences.
 | Gate | When | Checks | Returns |
 | --- | --- | --- | --- |
 | **B1 plan soundness** | after the scenarios are written, before the user approves them or the run starts | per scenario: which acceptance criterion it covers; whether its steps really trigger that path in the app (code on the tested branch, file:line); the expected behavior and its source (AC, code, user decision); what this environment can't show (server clock, an external provider, scheduled jobs) | scenario → AC → expected behavior (source) → ✅ checks what it should / ⚠️ risk / ❌ won't check it, each with why |
-| **B2 test data** | with B1 (in parallel) | per case, with read-only reads: the starting state holds in **every** service involved; there is enough data for the whole scenario; what is irreversible and how it is undone. Uses the product's data-readiness checklist when it has one (below) | case → ready / missing what → how to prepare it and how to undo it |
-| **B3 pre-run** | right before the first step, and again after any deploy or database restore | the version on the environment is the one under test (the live app, not tags); a restore didn't wipe prepared data, tables or migrations; B2 still holds | ready / list of drifts |
+| **B2 test data** | with B1 (in parallel) | per case, with read-only reads (the database when the testing knowledge gives read-only access, else a read-only API or the UI; what none reaches is "not checked"): the starting state holds in **every** service involved; there is enough data for the whole scenario; what is irreversible and how it is undone. Uses the product's data-readiness checklist when it has one (below) | case → ready / missing what → how to prepare it and how to undo it |
+| **B3 pre-run** | right before the first step, and again after any deploy or database restore | the version on the environment is the one under test (the live app, not tags; for a mobile app, the installed build number and version); a restore didn't wipe prepared data, tables or migrations; B2 still holds | ready / list of drifts |
 | **B4 results review** | before any report, comment or bug draft is shown | each result against the plan's expected result (quoted); every bug candidate against the "Before calling something a bug" rule above; plan deviations, with impact | case → one status (✅ / ⚠️ / ❌ / ⛔ not run) → evidence; bug candidates confirmed or not a bug (why); deviation list |
 
 ### The `planGates` preference
@@ -122,8 +123,9 @@ Project skill: <name>. Testing knowledge: <workDir>/testing-knowledge/ (data che
 
 Never pass the main conversation's conclusions, suspected bugs or proposed
 changes: a gate handed a hypothesis returns it confirmed. When B1 and B2 run
-in parallel and the project allows only one database reader at a time, let
-only B2 read the database.
+in parallel, follow any limit the testing knowledge puts on database access;
+for example, a product whose tool allows one reader at a time lets only B2
+read it.
 
 Show the gate's table to the user as it is, then ask only the decisions it
 raises.
@@ -136,7 +138,8 @@ holds" means for it (a topic file like the others, created empty by setup;
 configure-project `references/testing-knowledge.md`): which services keep
 state, what a database restore brings back and what it doesn't, what can't
 be undone and how to prepare fresh data, external providers per
-environment. The gate goes through it item by item; where a section is still
+environment (the restore part only when the product has a database the team
+can reach). The gate goes through it item by item; where a section is still
 empty (or the file is missing), it checks the services the plan and the code
 touch.
 

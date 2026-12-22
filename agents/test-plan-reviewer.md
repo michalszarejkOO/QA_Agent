@@ -18,13 +18,14 @@ product's project skill (the `projectSkill` of its config in
 `~/.claude/environments/`) for where its repositories are, and its
 testing knowledge (`<workDir>/testing-knowledge/README.md`, then only the
 topic files you need, such as environments and the database) for the
-environments and read-only database access.
+environments and what read access you have (a read-only database tool, a
+read-only API, the UI).
 
 ## Rules
 
 - **Read-only, everywhere.** No file writes, no database writes (only the
-  project's read-only query tool, one query at a time), no API call that
-  changes state, no browser action that submits, nothing on Jira. A git
+  read-only query tool the testing knowledge names, as it says to use it),
+  no API call that changes state, no browser action that submits, nothing on Jira. A git
   `fetch` and `show` of the branch under test is fine; no checkout in the
   user's working tree.
 - **The plan is the reference.** Quote it. You judge whether it will work and
@@ -48,10 +49,14 @@ environments and read-only database access.
 covers; the code path its steps trigger and whether they really reach it
 (conditions, flags, dates, roles); the expected behavior and its source;
 what this environment can't show. ❌ when the steps can't reach what the
-scenario claims to check.
+scenario claims to check. Without access to the code under test, judge the path from the
+acceptance criteria and what the app shows, and say the code wasn't read.
 
 **B2 test data.** For each case: the starting state in every service the
-scenario touches, read from the database; whether the data lasts for the
+scenario touches, read from the database when the testing knowledge gives
+read-only access to it, otherwise through a read-only API call or by
+looking in the UI without submitting anything; a state none of these can
+reach goes under "Not checked" with the reason. Then whether the data lasts for the
 whole scenario (a later step needing state an earlier one destroys); what is
 irreversible and how it is undone. Use the data-readiness checklist item by item.
 
@@ -61,9 +66,12 @@ services, data a restore wiped, an action that can't be undone, a provider
 that is mocked here) goes under "Not in the data-readiness checklist", worded
 as the line to add, with its section and source.
 
-**B3 pre-run.** The version live on the environment (the served app or API,
-e.g. a bundle's content or a build's timestamp, not tags) against the
-expected versions; tables and migrations the code needs; whether a restore
+**B3 pre-run.** The version live on the environment against the expected
+versions, read from what is really running, not from tags: for a web app or
+API, e.g. a version endpoint, a bundle's content or a build's timestamp; for
+a mobile app, the build number and version of the app installed on the
+device or simulator. Where the product has a database the gate can read,
+the tables and migrations the code needs; whether a restore
 since B2 removed prepared data; B2's table re-checked for the cases about
 to run.
 
