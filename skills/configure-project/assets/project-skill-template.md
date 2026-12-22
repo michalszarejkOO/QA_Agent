@@ -76,7 +76,8 @@ Quirks of each environment are in `testing-knowledge/environments.md`.
 
 ## Scripts
 
-Use these before writing your own. What each needs (secrets by name, logins)
-and the rules for scripts: `testing-knowledge/scripts.md`.
+In `{workDir}/testing-knowledge/scripts/`; use them before writing your own.
+What each needs (secrets by name, logins) and the rules for scripts:
+`testing-knowledge/scripts/README.md`.
 
-- (none yet; list each script in `scripts/` with one line on what it does)
+- (none yet; list each script in `testing-knowledge/scripts/` with one line on what it does)

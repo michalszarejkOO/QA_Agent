@@ -9,7 +9,7 @@ directory (`workDir` from the product config), next to each other:
 | `{workDir}/testing-knowledge/` | How to test it: environments and their quirks, logins and test data, DB access, payments, the API collection, UI testing rules, what a new tester needs, project rules, what is not a bug, known issues | this file |
 
 The project skill (`projectSkill`) is only the router: what the product is,
-where things are, the steps before a task, its scripts. It points to both
+where things are, the steps before a task, a short list of the scripts. It points to both
 folders and doesn't repeat them. Both folders travel with the working
 directory when it's shared with the team (a company git repo), and the
 folder names are fixed: skills find them as `{workDir}/domain-knowledge/` and
@@ -27,13 +27,13 @@ testing-knowledge/
   README.md            intro + the index of topic files
   log.md               one line per change, oldest first
   setup.md             what a new tester needs on their machine
-  scripts.md           the project skill's scripts: what each does, how to run it, what it needs
   environments.md      one file per topic, as the product needs
   auth-and-test-data.md
   rules.md
   ...
   sql/                 SQL recipes, one per file, indexed in sql/README.md
   files/               other reusable data (request bodies, mock fixtures)
+  scripts/             reusable scripts, named by purpose; scripts/README.md says what each does, how to run it, what it needs
   known-issues/
     README.md          index of known issues
     <slug>.md          one file per issue
@@ -207,11 +207,12 @@ One line per change, oldest first:
   `~/.claude/skills/configure-project/scripts/env_secrets.py` (`get NAME
   --workdir <workDir>`): never a value in the code, never another repo's env
   file, never a variable the user has to set by hand before the run. This
-  holds for one-off ticket scripts too. A script in the project skill is
+  holds for one-off ticket scripts too. A script in `testing-knowledge/scripts/` is
   shared with the team, so it doesn't depend on one person's folders either:
-  it finds the working directory from its own location (the skill is in
-  `<workDir>/skills/<product>/`) or from the product config, not from a
-  hard-coded home path.
+  it finds the working directory from its own location
+  (`Path(__file__).resolve().parents[2]`: scripts, testing-knowledge,
+  workDir) and its sibling scripts next to itself, never from a hard-coded
+  home path.
 - Self-contained: the knowledge never points to a file only one tester has
   (`qa-evidence/`, `api-runs/`, `notes/`, a download, an archive). What a
   topic needs from such a file is copied into the testing knowledge itself:
@@ -223,10 +224,11 @@ One line per change, oldest first:
   the evidence). Paths inside the working directory are written as
   `{workDir}/...` (each tester's own, from the product config), links
   between the two knowledge folders are relative, and other repos are named,
-  not given as one machine's path. Only runnable scripts live outside, in
-  the project skill's `scripts/`, listed in `scripts.md`.
-- Every script in the project skill's `scripts/` has a row in `scripts.md`:
-  what it does, how to run it, and what it needs (secret names with their
+  not given as one machine's path.
+- Reusable scripts live in `testing-knowledge/scripts/`, not in the project
+  skill, with a name that says what it does (`prepare-assessment-data.py`,
+  `db-query.py`) and a usage docstring. Every one has a row in
+  `scripts/README.md`: what it does, how to run it, and what it needs (secret names with their
   level, a Keychain item, a login). A new reusable script gets its row and
   any new secret its `setup.md` row in the same change.
 - Personal data (your own e-mail, your own VPN profile name) only when a step
@@ -242,7 +244,17 @@ each, worded as the line to add, with the topic file it belongs in (or a new
 topic file). The main conversation handles them last, per the
 `updateProjectSkill` preference (the name stays for compatibility; it now
 means the testing knowledge), as `references/preferences.md`, "After a test
-run", step 4 says. Applying one:
+run", step 4 says.
+
+A run that did by hand a task of several steps that was done the same way
+before (the same steps in an earlier ticket's notes, or described in a topic
+file) also proposes a script for it: one bullet naming the script by purpose,
+what it would take and print, and the steps it replaces. On a yes it goes
+into `scripts/` with its `scripts/README.md` row, as "Hard rules" says. It
+follows the same `updateProjectSkill` preference; there is no separate
+setting.
+
+Applying one:
 
 1. Add or update the bullet in its topic file, with its source. A new topic
    file starts with `# Title` and `Read when:` and gets a row in `README.md`.
@@ -280,7 +292,7 @@ Read this index first, then only the files the task touches.
 | Setup | [setup.md](setup.md) | Setting up a new machine, or a secret is missing | DATE |
 | Environments | [environments.md](environments.md) | Picking or reaching an environment | DATE |
 | Rules | [rules.md](rules.md) | Before touching test data, before posting to Jira | DATE |
-| Scripts | [scripts.md](scripts.md) | Before writing a script, or to prepare data | DATE |
+| Scripts | [scripts/README.md](scripts/README.md) | Before writing a script, or to prepare data | DATE |
 | Known issues | [known-issues/README.md](known-issues/README.md) | Every regression or retest, before reporting a bug | DATE |
 ```
 
@@ -289,7 +301,7 @@ Read this index first, then only the files the task touches.
 ```markdown
 # Log
 
-- DATE README.md, setup.md, environments.md, rules.md, scripts.md, known-issues/: created by configure-project
+- DATE README.md, setup.md, environments.md, rules.md, scripts/, known-issues/: created by configure-project
 ```
 
 `setup.md`:
@@ -335,14 +347,16 @@ Read when: before touching test data, before posting to Jira or filing a bug.
 - (none yet; the user's rules for this product go here, each with its source)
 ```
 
-`scripts.md`:
+`scripts/README.md`:
 
 ```markdown
 # Scripts
 
 Read when: before writing a script, or to prepare test data.
 
-Secrets only through `env_secrets.py`; a new script gets a row here.
+Run as `python3 -I {workDir}/testing-knowledge/scripts/<name>`. Secrets only
+through `env_secrets.py`; the working directory is
+`Path(__file__).resolve().parents[2]`; a new script gets a row here.
 
 | Script | What it does | Needs |
 | --- | --- | --- |

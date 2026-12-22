@@ -101,14 +101,14 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
    1. Create the skeleton as product-config.md step 7, "Testing knowledge
       skeleton", says (the stubs of testing-knowledge.md, "Creating it":
       `README.md`, `log.md`, `setup.md`, `environments.md`, `rules.md`,
-      `scripts.md`, `known-issues/README.md`); the next steps fill them.
+      `scripts/README.md`, `known-issues/README.md`); the next steps fill them.
       Runs by itself.
    2. Read the project skill's SKILL.md and every `references/*.md` (not
       `scripts/`), and propose a plan as one table, file by file and section
       by section: `What` (section or file) / `Goes to` (a topic file such as
       `environments.md`, `auth-and-test-data.md`, `database.md`,
       `payments.md`, `api-collection.md`, `ui-testing.md`, `setup.md`,
-      `rules.md`, `scripts.md` (one row per script in the skill's `scripts/`: what it does, how to run it, what it needs), `known-issues/<slug>.md`; or `domain-knowledge` for how the
+      `rules.md`, `scripts/` (each script of the skill's `scripts/` moves there, renamed by purpose when its name doesn't say it, with a `scripts/README.md` row: what it does, how to run it, what it needs), `known-issues/<slug>.md`; or `domain-knowledge` for how the
       product works; or `stays` for router content: the product paragraph,
       "Where things are", "Environments" with names and URLs, "Before you
       start", "Jira QA comment", the scripts list) / `Why` (one line). Keep
@@ -151,6 +151,12 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
       out, and listed in the plan so the user sees it go). Lines for `domain-knowledge` go
       through `building-domain-knowledge`, "Applying a finding" (with no
       domain notes yet, list them for the first build in step 5 instead).
+      Move the skill's scripts into `testing-knowledge/scripts/` under
+      their planned names: each finds the working directory as
+      `Path(__file__).resolve().parents[2]` and its sibling scripts next to
+      itself, every mention of an old name or path (the skill, the topic
+      files, SQL headers) is updated, and each one is checked with
+      `python3 -I <script> --help` (or `bash -n` for a shell script).
       Then shrink the project SKILL.md to the router: rewrite it along
       `configure-project` `assets/project-skill-template.md` (keep its
       frontmatter, product paragraph, "Where things are" plus the two
