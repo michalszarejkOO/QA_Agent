@@ -76,7 +76,7 @@ if git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     echo "ok:      git hooks (.githooks) enabled"
   elif [ -z "$current_hooks" ]; then
     git -C "$REPO_ROOT" config core.hooksPath .githooks
-    echo "linked:  git hooks enabled (core.hooksPath=.githooks): pulls and branch switches now re-run setup.sh"
+    echo "linked:  git hooks enabled (core.hooksPath=.githooks): pulls and branch switches now re-run setup.sh, commits are checked for product names"
   else
     echo "skipped: git hooks: core.hooksPath is already '$current_hooks'; call .githooks/qa-agent-sync from your own hooks"
   fi

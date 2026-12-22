@@ -34,7 +34,12 @@ any wording ("set up QA_Agent", "zrób setup", "skonfiguruj", "update QA_Agent",
 ## Changing QA_Agent
 
 - Keep `skills/` and `agents/` product-agnostic. Product-specific rules go into
-  that product's project skill, never here.
+  that product's project skill, never here. Examples use Acme, ABC-123 and
+  acme.atlassian.net, never a real product, ticket, host or person. The
+  pre-commit hook blocks names from your own product configs; when git runs
+  with hooks off (`core.hooksPath=/dev/null`), run
+  `python3 -I skills/updating-qa-agent/scripts/product_terms.py --staged`
+  before committing.
 - **Before every commit that touches `skills/`, `agents/`, scripts, hooks,
   `setup.sh` or `environments.example/`, decide whether other users' installs
   are affected**: a config field, a user setting (`~/.claude/settings.json`),

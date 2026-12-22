@@ -24,7 +24,8 @@ reference for postman-sync when a product uses Postman, and the
 auto-compact window against the recommended 350k, and each product linked to a
 team knowledge repo (clone present and on the team branch, base recorded,
 files waiting to come in or go out as of the last fetch, the hook, products
-in the repo's products.json not linked here). Whether each Jira site is reachable through an
+in the repo's products.json not linked here), and product names from this
+machine's configs left in the QA_Agent repo (product_terms.py). Whether each Jira site is reachable through an
 Atlassian MCP server can only be checked from inside Claude; the
 checking-qa-agent skill does that part, and also compares .env.local with the
 product's 1Password item live (project_secrets.py status), which this script
@@ -48,6 +49,8 @@ WRAPPER = CLAUDE_DIR / "skills" / "testing-apps" / "scripts" / "playwright-mcp.s
 SECRETS_SCRIPTS = REPO / "skills" / "configure-project" / "scripts"
 sys.path.insert(0, str(SECRETS_SCRIPTS))
 import env_secrets  # noqa: E402
+sys.path.insert(0, str(SCRIPTS))
+import product_terms  # noqa: E402
 
 
 def product_files():
@@ -875,6 +878,23 @@ def check_stray_files(r, products):
               "moves them, asking before each move")
 
 
+def check_product_terms(r):
+    """Names from this machine's product configs found in the QA_Agent repo (product_terms.py)."""
+    if not product_files():
+        return
+    matches = product_terms.find("tree")
+    script = Path(__file__).with_name("product_terms.py")
+    if not matches:
+        r.add("OK", "QA_Agent repo holds no product names from your configs")
+        return
+    shown = ", ".join(f"{name}:{number} ({found})" for name, number, found in matches[:5])
+    more = f" and {len(matches) - 5} more" if len(matches) > 5 else ""
+    r.add("WARN", f"QA_Agent repo names a product from your configs: {shown}{more}; skills and agents must stay "
+          "product-agnostic",
+          f"list them: python3 -I {script} --tree; replace each with a neutral example (Acme, ABC-123) "
+          "or move the rule to that product's project skill")
+
+
 RECOMMENDED_COMPACT_WINDOW = 350_000
 COMPACT_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
 
@@ -935,6 +955,7 @@ def full():
     check_onepassword(r, uses_onepassword(products))
     check_postman(r, postman_products(products))
     check_stray_files(r, products)
+    check_product_terms(r)
     check_compact_window(r)
     handoff_check(r)
     knowledge_check(r, products)

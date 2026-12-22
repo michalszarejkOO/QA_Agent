@@ -50,7 +50,10 @@ yet) or `updating-qa-agent` (pending migrations) applies.
 
 The first `setup.sh` also enables the repo's git hooks (`core.hooksPath=.githooks`):
 from then on every `git pull` and branch switch re-runs `setup.sh` and prints
-whether the setup needs an update. Git never enables hooks by itself, so that
+whether the setup needs an update, and every commit is checked for product
+names from your own configs (product, Jira prefix, hostnames, vaults; see
+`skills/updating-qa-agent/scripts/product_terms.py`), so the skills stay
+product-agnostic. Git never enables hooks by itself, so that
 first run is always manual. `setup.sh` also registers a Claude Code
 SessionStart hook (`skills/updating-qa-agent/scripts/check_updates.py`): whatever
 folder you open Claude in, it fetches the QA_Agent repo and, if there are new
