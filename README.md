@@ -198,6 +198,10 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
   credentials, where the collection goes: 1Password, local, both, or Confluence) and writes the resulting
   `environments/*.json` files. Never edits any other skill or agent file — config
   only.
+- `skills/sharing-qa-projects/` — shares product working directories with the
+  team through one company repo: connect, scan and move a project in, join a
+  colleague's project, pull at session start, ticket owner, checked pushes (see
+  "Sharing a project with your team").
 - `agents/qa-tester.md` (rare cases it reads on demand in `agents/qa-tester/`; the ticket, PR and design link through `reading-jira-tickets`) —
   the subagent, on Sonnet (Opus for one run when you ask for it: "puść na
   Opusie"), that performs QA on a live application based
@@ -452,6 +456,24 @@ their link to the domain notes, secrets and the 1Password item, sharing with a
 team, what's built and what's planned) is explained in one place:
 [skills/building-domain-knowledge/references/how-knowledge-works.md](skills/building-domain-knowledge/references/how-knowledge-works.md).
 Ask Claude "jak działa wiedza domenowa" and it answers from that file.
+
+### Sharing a project with your team
+
+A team can keep these project folders in one company repo (GitHub or
+Bitbucket, plain git), so two testers' Claudes work on the same project skill,
+notes and ticket state: one branch for the QA agent (e.g. `qa-agent`), one
+top-level folder per project, each folder a product's `workDir`. The
+`sharing-qa-projects` skill connects a machine ("podłącz repo projektów"),
+moves a project in after a scan that says what is shared and why ("współdziel
+projekt"), and sets up a colleague's project asking only for personal things
+(credentials, local paths). Only text goes to git, through an allowlist
+`.gitignore`: credentials stay in each tester's `config/`, with the
+secret-free part in a shared `project.json`; the API collection stays in
+1Password; videos, screenshots and data stay local, because Jira holds the
+evidence. A SessionStart hook pulls colleagues' changes (`pull`: auto, ask,
+notify, manual), each ticket gets an `owner` file at ticket start, and every
+push asks first and warns when a colleague changed the same ticket or the
+project skill. Settings: `~/.claude/environments/project-repo.json`.
 
 ## Eval suite
 

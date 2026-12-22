@@ -82,6 +82,18 @@ a product that has both a UI and an API collection).
   says so and asks whether to see what's new and update. Nothing is ever pulled
   without a yes.
 
+- [`project-repo.example.json`](./project-repo.example.json) — one file for
+  this machine, saved as `environments/project-repo.json`, only when the team
+  shares QA projects through a company repo (`sharing-qa-projects` skill). One
+  repo, one branch for the QA agent (`branch`, e.g. `qa-agent`), one top-level
+  folder per project, each a product's `workDir`; `path` is the checkout on this
+  machine. `pull` sets how colleagues' changes arrive at session start (`auto`,
+  the suggested default, `ask`, `notify`, `manual`); `pushWhen` sets when
+  Claude offers to push yours, always asking first (`task-end`, the suggested
+  default, `next-day`, `manual`). `ignoredProjects` lists colleagues' project
+  folders you chose not to set up. Written by
+  `skills/sharing-qa-projects/scripts/project_repo.py`.
+
 - [`postman.example.json`](./postman.example.json) — one file for this machine,
   saved as `environments/postman.json`, needed once a product has
   `"client": "postman"`. `apiKeyRef` is a 1Password secret reference,

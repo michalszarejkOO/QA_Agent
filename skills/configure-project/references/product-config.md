@@ -31,6 +31,11 @@ entirely — a product needs at least one of the two, per `validate_environments
    types their own.
    - If this product already has a file for another environment, reuse its
      `workDir` and just confirm it: one product, one working directory.
+   - If this machine is connected to the shared QA projects repo
+     (`python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/project_repo.py show`
+     prints a `path`), suggest `<path>/<project folder>` instead, and say why:
+     a folder inside the checkout is what colleagues get. Products that share
+     one set of repos (e.g. two apps of one platform) share one folder.
    - Create it with `mkdir -p` once the user confirms. Skills create its
      subfolders on demand (`qa-evidence/`, `api-runs/`, `worktrees/`,
      `reports/` — see `environments.example/README.md`), so don't pre-create them.
@@ -406,3 +411,12 @@ entirely — a product needs at least one of the two, per `validate_environments
    - Point out `[SECRETS]` files on the Desktop or in Downloads: moving them into
      `workDir` (which isn't shared) or deleting them is the user's call.
    - "unassigned" lines match no product: mention them, don't move them here.
+11. **Shared project (only when `workDir` is inside the shared QA projects
+   checkout).** Run
+   `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/project_repo.py init <folder>`:
+   it writes the folder's allowlist `.gitignore` and the secret-free
+   `project.json` from this product's config files and commits them (size and
+   secret gate). Show what it wrote, then ask "Push <folder> so your
+   colleagues get it?" (**yes** / later); on a yes run
+   `sync_repo.py push <folder>`. A second product in the same folder: run
+   `init <folder> --update`.
