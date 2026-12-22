@@ -8,14 +8,18 @@ when_to_use: "Trigger on any mention of {{PRODUCT_TITLE}}, a {{TICKET_PREFIX_EXA
 
 {{ONE_PARAGRAPH_WHAT_THE_PRODUCT_DOES}}
 
+`{workDir}` below is this product's working directory: `workDir` in its
+config (`~/.claude/environments/{{PRODUCT}}-*.json`). Each tester has their
+own, so this skill never holds one machine's path.
+
 **This skill is the map, not the knowledge.** What {{PRODUCT_TITLE}} needs
 lives in two folders of its working directory, shared with the team together
 with it:
 
-- `{{WORK_DIR}}/testing-knowledge/`: how to test it (environments and their
+- `{workDir}/testing-knowledge/`: how to test it (environments and their
   quirks, logins and test data, DB access, the API collection, rules, setup,
   known issues). Start at its `README.md`.
-- `{{WORK_DIR}}/domain-knowledge/`: how it works as a business (concepts,
+- `{workDir}/domain-knowledge/`: how it works as a business (concepts,
   statuses, rules, roles), kept by the `building-domain-knowledge` skill.
 
 When you learn something new, propose it for the matching folder (after the
@@ -23,14 +27,14 @@ user approves), never for this file, the generic QA_Agent skills or Claude's
 memory. No passwords, tokens or keys here or in those folders: name the
 variable and where it comes from (`testing-knowledge/setup.md`). The values
 live on each tester's machine, never shared: the product's in
-`{{WORK_DIR}}/.env.local`, the person's own tokens (Bitbucket, GitLab, Figma)
+`{workDir}/.env.local`, the person's own tokens (Bitbucket, GitLab, Figma)
 in `~/.claude/environments/.env.local`. Read them only with
 `~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir
-{{WORK_DIR}}` (project first, then user), never from another repo's env file,
+{workDir}` (project first, then user), never from another repo's env file,
 and never print one. A new variable goes into the right file and gets a row
 in `setup.md`.
 
-**Every file you create for {{PRODUCT_TITLE}} goes into `{{WORK_DIR}}`,
+**Every file you create for {{PRODUCT_TITLE}} goes into `{workDir}`,
 wherever Claude was opened**: test output goes where the testing skills put it
 (`qa-evidence/`, `api-runs/`, `worktrees/`, `reports/`). Anything else made for
 one ticket (notes, plans, SQL, scripts, exports, data dumps, API calls made
@@ -43,13 +47,13 @@ anything you save.
 
 | What | Where |
 | --- | --- |
-| Working directory (all QA output: evidence, API runs, worktrees, reports) | `{{WORK_DIR}}` |
-| Testing knowledge (how to test) | `{{WORK_DIR}}/testing-knowledge/README.md` |
-| Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{{WORK_DIR}}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
-| Domain knowledge (how it works) | `{{WORK_DIR}}/domain-knowledge/README.md` (created by the first build: "zbuduj wiedzę domenową dla {{PRODUCT_TITLE}}") |
+| Working directory (all QA output: evidence, API runs, worktrees, reports) | `{workDir}` |
+| Testing knowledge (how to test) | `{workDir}/testing-knowledge/README.md` |
+| Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{workDir}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
+| Domain knowledge (how it works) | `{workDir}/domain-knowledge/README.md` (created by the first build: "zbuduj wiedzę domenową dla {{PRODUCT_TITLE}}") |
 | Environment config (URLs, logins, collection, Jira connector) | {{ENV_FILES}} |
 | Jira / Confluence | `{{JIRA_SITE}}`, connector `{{JIRA_CONNECTOR}}` |
-| This skill | `{{SKILL_DIR}}` (symlinked to `~/.claude/skills/{{PRODUCT}}`) |
+| This skill | `{workDir}/skills/{{PRODUCT}}/` (symlinked to `~/.claude/skills/{{PRODUCT}}`) |
 {{REPO_ROWS}}
 
 ## Environments
