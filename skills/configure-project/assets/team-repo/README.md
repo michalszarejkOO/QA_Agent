@@ -14,7 +14,9 @@ stay on each tester's machine; `.gitignore` lets nothing else in.
    this repo's URL and pick the products you work on.
 3. Fill `.env.local` in each product's working directory with the names
    listed in `testing-knowledge/setup.md`, from the places it gives. When
-   the product keeps them in 1Password, the setup pulls them all at once.
+   the product keeps them in 1Password (its `secrets` in `products.json`,
+   an item named like `QA_AGENT_<PRODUCT>_ENV_LOCAL`), the setup pulls them
+   all at once.
 
 ## Changes
 

@@ -6,7 +6,7 @@ prints a value: every report names variables only.
 Where a product's secrets come from is set in its config (every environment
 file of the product carries the same block):
 
-  "secrets": { "source": "1password", "onePassword": { "vault": "Acme QA", "item": "Acme .env.local" } }
+  "secrets": { "source": "1password", "onePassword": { "vault": "Acme QA", "item": "QA_AGENT_ACME_ENV_LOCAL" } }
 
   source  1password  one Secure Note item holds the product's .env.local as a file
           manual     a person hands the values over; testing-knowledge/setup.md says who

@@ -151,7 +151,9 @@ feature, written before the pull request, not one per commit.
   your decision. Your own tokens never go to 1Password. A project secret's
   name says which system and environment it belongs to (for example
   `ACME_STAGE_DB_PASSWORD`), and `setup.md` has an Environment column, so
-  nobody has to guess what a value is for. The update moves
+  nobody has to guess what a value is for. The 1Password item is named
+  `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default, one per product, holding every
+  variable the agent may read for it. The update moves
   each password from the config into `.env.local` (names only, values never
   shown) and asks where each product's secrets come from (1Password, handed
   over by a person, or none), whether to keep the proposed variable names,

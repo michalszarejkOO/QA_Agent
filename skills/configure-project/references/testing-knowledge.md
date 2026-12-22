@@ -195,7 +195,7 @@ How a new tester gets the `project` values is the product's `secrets.source`
 
 | `source` | What a new tester does |
 | --- | --- |
-| `1password` | One Secure Note item in the team's vault (`secrets.onePassword`) holds the product's `.env.local` as a file. `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.local`; the "Where to get it" column of project rows names that item |
+| `1password` | One Secure Note item in the team's vault (`secrets.onePassword`, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default) holds the product's `.env.local` as a file. `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.local`; the "Where to get it" column of project rows names that item |
 | `manual` | Asks the person in "Where to get it" for each name, then saves it with `env_secrets.py set` |
 | `none` | Nothing: the product has no secrets |
 

@@ -5,7 +5,11 @@
       "name": "Acme",
       "folder": "acme",
       "jira": { "prefix": "ABC", "site": "acme.atlassian.net" },
-      "skills": ["acme"]
+      "skills": ["acme"],
+      "secrets": {
+        "source": "1password",
+        "onePassword": { "vault": "Acme QA", "item": "QA_AGENT_ACME_ENV_LOCAL" }
+      }
     }
   ]
 }

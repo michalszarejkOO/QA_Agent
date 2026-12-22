@@ -7,7 +7,7 @@
     "source": "1password",
     "onePassword": {
       "vault": "Acme QA",
-      "item": "Acme .env.local"
+      "item": "QA_AGENT_ACME_ENV_LOCAL"
     },
     "notes": "Where a tester gets the product's secrets (the values behind every passwordEnv, plus what testing-knowledge/setup.md lists at level project). One block per product: every environment file of the same workDir carries the same one. 'source' is '1password' (one Secure Note item in the team's vault holds the product's .env.local; project_secrets.py pull writes it to <workDir>/.env.local, push updates it), 'manual' (a person hands the values over; setup.md says who) or 'none' (the product has no secrets). The values themselves are never in this file."
   },

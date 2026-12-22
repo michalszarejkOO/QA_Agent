@@ -60,7 +60,11 @@ changes nothing for the first.
       "name": "Acme",
       "folder": "acme",
       "jira": { "prefix": "ABC", "site": "acme.atlassian.net" },
-      "skills": ["acme"]
+      "skills": ["acme"],
+      "secrets": {
+        "source": "1password",
+        "onePassword": { "vault": "Acme QA", "item": "QA_AGENT_ACME_ENV_LOCAL" }
+      }
     }
   ]
 }
@@ -73,6 +77,12 @@ changes nothing for the first.
   to its entry (checking-qa-agent can then say it isn't linked yet).
 - `skills`: the project skill folders under `<folder>/skills/` that setup
   links into `~/.claude/skills/`.
+- `secrets` (optional): where a tester gets the product's `.env.local`, the
+  same block as the product config's `secrets` (names of the vault and item
+  only, never a value). Setup writes it into the new product's config
+  without asking and, for `1password`, offers to pull the item, so a new
+  tester gets every variable the agent needs in one step. The first tester
+  who publishes the product fills it from their config.
 
 ## What a working directory maps to
 

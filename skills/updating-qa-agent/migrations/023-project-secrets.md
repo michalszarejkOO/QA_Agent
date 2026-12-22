@@ -67,7 +67,9 @@ password. The scripts compare and move values themselves.
    is suggested), `manual`, `none` (not when step 2 found passwords for it).
    For 1Password ask the vault (default: `api.publish.onePassword.vault` from
    the product config, say so; otherwise `op.sh vault list --format json`)
-   and the item (default `<Product> .env.local`); look it up with
+   and the item (default `QA_AGENT_<PRODUCT>_ENV_LOCAL`, e.g.
+   `QA_AGENT_ACME_ENV_LOCAL`: one per product, holding every variable
+   QA_Agent may read for it); look it up with
    `~/.claude/skills/testing-api/scripts/op.sh item list --vault "<vault>" --format json`
    (say 1Password asks for approval) and remember whether it exists. If `op`
    is missing, install it as product-config.md step 5 says. Show

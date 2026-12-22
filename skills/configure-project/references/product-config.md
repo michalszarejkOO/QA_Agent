@@ -288,7 +288,11 @@ entirely — a product needs at least one of the two, per `validate_environments
      of this product (say it comes from that field), otherwise list
      `~/.claude/skills/testing-api/scripts/op.sh vault list --format json`
      and ask (one the whole team can open; install `op` first as step 5 says).
-     The item defaults to `<Product> .env.local` (e.g. `Acme .env.local`).
+     The item defaults to `QA_AGENT_<PRODUCT>_ENV_LOCAL` (e.g.
+     `QA_AGENT_ACME_ENV_LOCAL`): one item per product, and the prefix says
+     it holds every variable QA_Agent may read for that product. When the
+     product came from a team repo whose `products.json` names the item,
+     take it from there (say so) instead of asking.
      Look for it with `op.sh item list --vault "<vault>" --format json`
      (exact `title`; say 1Password will ask for approval) and remember
      whether it exists for step 9. The block goes into the JSON of step 8, the

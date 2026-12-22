@@ -7,7 +7,7 @@
     "source": "1password",
     "onePassword": {
       "vault": "Acme QA",
-      "item": "Acme .env.local"
+      "item": "QA_AGENT_ACME_ENV_LOCAL"
     }
   },
   "ticketPrefixes": [
