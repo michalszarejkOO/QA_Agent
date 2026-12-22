@@ -112,7 +112,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    removal in the testing-knowledge lines (its file and index row; only the
    fixed part when the issue has more than one), and the behaviour the fix
    settled is one of the domain findings (step 6 of the report), so a
-   domain line citing the issue as a known bug becomes the agreed fact. Read the topic files the retest touches (environments,
+   domain line citing the issue as a known bug becomes the agreed fact; a
+   workaround or warning in the topic files that existed because of the bug
+   is proposed for rewriting or removal with the fix as its source. Read the topic files the retest touches (environments,
    test data, rules) as well.
 3. **Is it on the environment.** Map the branch where the fix was merged to an
    environment as

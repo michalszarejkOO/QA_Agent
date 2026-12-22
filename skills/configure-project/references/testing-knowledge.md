@@ -181,8 +181,11 @@ when only part of it is fixed, only that part goes. The fix doesn't vanish from
 what the agent knows: the behaviour it settled goes to the domain knowledge as
 a finding (`building-domain-knowledge`, "Applying a finding"), and a domain
 line that cites the issue as a known bug (`bug: KEY` or the known-issues file)
-is rewritten as the agreed fact with a `fix` entry in its log. Regression and
-retest runs read the index before they start.
+is rewritten as the agreed fact with a `fix` entry in its log. The testing
+knowledge changes with it: a workaround, warning or test-data recipe that
+existed because of the bug is rewritten or removed, with the fix as its source
+(`(fix ABC-561, DATE)`), so the next run knows the product now behaves
+differently. Regression and retest runs read the index before they start.
 
 ### log.md
 
