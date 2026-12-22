@@ -125,15 +125,13 @@ def current_ssh_host(url):
 
 
 def browser_link_to_clone_url(url):
-    """A link copied from the browser (…/src/main/, …/tree/main) turned into a clone URL; others unchanged."""
+    """A link copied from the browser (.../src/main/, .../tree/main) turned into the HTTPS clone URL; others unchanged."""
     text = (url or "").strip()
-    match = re.match(r"^https://(bitbucket\.org|github\.com|gitlab\.com)/([^/]+)/([^/]+?)(\.git)?(/.*)?$", text)
+    match = re.match(r"^https://(bitbucket\.org|github\.com|gitlab\.com)/([^/]+)/([^/]+?)(\.git)?(/.+)$", text)
     if not match:
         return text
     host, owner, repo = match.group(1), match.group(2), match.group(3)
-    if host == "bitbucket.org":
-        return f"git@ssh.bitbucket.org:{owner}/{repo}.git"
-    return f"git@{host}:{owner}/{repo}.git"
+    return f"https://{host}/{owner}/{repo}.git"
 
 
 def normalise_url(url):
@@ -229,8 +227,8 @@ def new_pull_request_link(url, kind, source, target):
     if kind == LOCAL:
         return None
     host, path = host_and_path(url)
-    quoted_source = urllib.parse.quote(source, safe="")
-    quoted_target = urllib.parse.quote(target, safe="")
+    quoted_source = urllib.parse.quote(source, safe="/")
+    quoted_target = urllib.parse.quote(target, safe="/")
     if kind == GITHUB:
         return f"https://{host}/{path}/compare/{quoted_target}...{quoted_source}?expand=1"
     if kind == BITBUCKET_CLOUD:
