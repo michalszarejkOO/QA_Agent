@@ -164,7 +164,11 @@ refinement through `preparing-refinement-questions`.
 - A product secret's name says whose it is and where:
   `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGE_DB_PASSWORD`,
   `ACME_ALL_SENTRY_TOKEN` (same on every environment). A personal one has no
-  environment (`BITBUCKET_API_TOKEN`).
+  environment (`BITBUCKET_API_TOKEN`). A login names whose account it is,
+  not the part of the app: `ACME_STAGE_AUDITOR_EMAIL`,
+  `ACME_STAGE_AUDITOR_PASSWORD`, never `ACME_STAGE_BACKOFFICE_PASSWORD`.
+  The agent proposes every new name with its reason and asks before using
+  it.
 - `testing-knowledge/setup.md` lists every name: level (`project` or
   `user`), environment, what it's for, where to get it. Never a value.
 - Environment configs hold only the variable names of a test account's

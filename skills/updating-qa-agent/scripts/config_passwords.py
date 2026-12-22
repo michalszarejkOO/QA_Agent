@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Moves test-account logins and passwords out of the product configs into the
-product's <workDir>/.env.local (migration 023). Never prints a value: values
-are read, compared and written only inside this script.
+product's <workDir>/.env.local (migration 023), and renames login variables
+named after a part of the app to names that say whose account they are
+(migration 028). Never prints a value: values are read, compared and written
+only inside this script.
 
 A config used to hold the login itself: `password` anywhere, and `email` or
 `username` in a login or basicAuth block (`surfaces.<surface>.login.email`,
@@ -10,23 +12,47 @@ A config used to hold the login itself: `password` anywhere, and `email` or
 `passwordEnv`, `emailEnv` or `usernameEnv`, and runs read the value with
 env_secrets.py.
 
+This script only proposes names. The agent shows every proposal with its
+reason and asks the user; `apply` and `rename` write only after the user said
+yes, which the agent passes as --confirmed (and a changed name as --name).
+
 Usage:
   config_passwords.py scan [--product NAME]
-      every login field in the product configs: file, field, whether it holds
-      a value or a placeholder, the proposed variable name, and a name already
-      holding the same value in that product's .env.local (reused)
-  config_passwords.py apply --product NAME [--name FILE:FIELD=VARIABLE]... [--where TEXT] [--dry-run]
+      every login field holding a value in the product configs: file, field,
+      whether it holds a value or a placeholder, the proposed variable name
+      and why (reused from .env.local or setup.md, or the account it is for)
+  config_passwords.py apply --product NAME --confirmed [--name FILE:FIELD=VARIABLE]... [--where TEXT] [--dry-run]
       for each field of that product: saves the value in <workDir>/.env.local
       (unless it is a placeholder or the variable already holds it), checks it
       reads back the same, replaces `email` / `username` / `password` with
       `emailEnv` / `usernameEnv` / `passwordEnv`, and adds a row to
       <workDir>/testing-knowledge/setup.md when that file exists (--where
       fills its "Where to get it" column). --name overrides one proposed
-      name, e.g. --name acme-staging.json:basicAuth.password=ACME_BASIC_AUTH_PASSWORD
+      name, e.g. --name acme-staging.json:basicAuth.password=ACME_STAGING_BASIC_AUTH_PASSWORD
+  config_passwords.py surface-names [--product NAME]
+      every login variable name (emailEnv, usernameEnv, passwordEnv in a
+      `login` block) that names a part of the app (ACME_STAGING_BACKOFFICE_EMAIL)
+      instead of an account, with the proposed account name and why
+  config_passwords.py rename --product NAME --confirmed [--name OLD=NEW]... [--keep-existing OLD]... [--dry-run]
+      renames those names (the proposals, or the ones given with --name) in
+      <workDir>/.env.local, every product config of the working directory,
+      testing-knowledge/setup.md and every other text file of the working
+      directory that mentions them. When the new name already holds a
+      different value, nothing changes (exit 3) until the user decides:
+      --keep-existing OLD keeps the new name's value and drops OLD's
 
-Proposed names follow PRODUCT_ENVIRONMENT_ROLE_WHAT: the surface name for a
-login (ACME_STAGING_BACKOFFICE_EMAIL, ACME_STAGING_BACKOFFICE_PASSWORD),
-BASIC_AUTH for Basic Auth (ACME_STAGING_BASIC_AUTH_USERNAME).
+Names follow PRODUCT_ENVIRONMENT_ACCOUNT_WHAT, where the account is whose
+login it is, never the part of the app it is used in:
+  1. a name already holding the same value in .env.local is reused;
+  2. a setup.md row describing the same account (the same e-mail or username
+     in its text, or the same role in its name) is reused;
+  3. otherwise the account is the login's role (`login.role`, or "Role
+     AUDITOR" in `login.notes`), else the role the e-mail's local part or the
+     username names (auditor@..., admin@...): ACME_STAGING_AUDITOR_EMAIL,
+     ACME_STAGING_AUDITOR_PASSWORD;
+  4. only when none of these says whose account it is, the surface name
+     (ACME_STAGING_BACKOFFICE_PASSWORD), marked "ask the user".
+Basic Auth isn't a person's account: ACME_STAGING_BASIC_AUTH_USERNAME.
 Placeholders (REPLACE_ME, empty) get a name too, with no value: the user
 fills it in later. Exit codes: 0 done, 1 usage or config problem, 3 a
 variable already holds a different value (nothing changed for that product).
@@ -52,16 +78,55 @@ META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "pos
 PLACEHOLDERS = {"", "REPLACE_ME"}
 # Login data a config never holds as a value: key -> the key naming its variable.
 LOGIN_KEYS = {"password": "passwordEnv", "email": "emailEnv", "username": "usernameEnv"}
+# The other way round: passwordEnv -> password.
+ENV_KEYS = {env_key: key for key, env_key in LOGIN_KEYS.items()}
+# The last part of a variable name for each login key.
+WHAT_PARTS = {"password": "PASSWORD", "email": "EMAIL", "username": "USERNAME"}
 # Blocks where "email" and "username" are login data ("password" is, anywhere).
 LOGIN_BLOCKS = {"login", "basicAuth"}
+# Words that name a role when they appear in an e-mail's local part or a username.
+ROLE_WORDS = {"admin", "administrator", "superadmin", "auditor", "inspector", "manager", "owner",
+              "operator", "reviewer", "approver", "viewer", "editor", "supervisor", "support",
+              "employee", "employer", "customer", "client", "agent", "officer", "accountant",
+              "moderator", "tester", "user", "guest", "member", "partner", "vendor", "teacher",
+              "student", "doctor", "patient", "driver", "courier", "merchant", "seller", "buyer"}
+# "Role AUDITOR", "role: auditor", "role=AUDITOR" in a login's notes.
+ROLE_IN_NOTES = re.compile(r"\brole\b\s*[:=]?\s*[`'\"]?([A-Za-z][A-Za-z0-9_-]*)", re.IGNORECASE)
+# Folders of a working directory never searched when renaming a variable.
+SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
+LARGEST_TEXT_FILE = 2 * 1024 * 1024
 EXIT_OK = 0
 EXIT_USAGE = 1
 EXIT_CONFLICT = 3
 
 
 @dataclass
+class Proposal:
+    """A proposed variable name and why it was chosen (never holding a value)."""
+    name: str
+    reason: str
+    ask_whose: bool = False          # no account found: the user must say whose login it is
+
+
+@dataclass
+class Account:
+    """Whose login a login block holds, as far as the config and .env.local tell."""
+    role: Optional[str]              # e.g. AUDITOR
+    role_source: str                 # where the role came from, for the reason text
+    identity: Optional[str]          # the e-mail or username (a value: never printed)
+
+
+@dataclass
+class SetupRow:
+    """One row of the Secrets table in testing-knowledge/setup.md."""
+    name: str
+    environment: str
+    text: str                        # every cell of the row, for finding an e-mail or a role
+
+
+@dataclass
 class Finding:
-    """One login field (password, email or username) in one config file."""
+    """One login field (password, email or username) holding a value in one config file."""
     config: Path
     data: dict
     product: str
@@ -70,6 +135,8 @@ class Finding:
     path: List[str]          # keys from the top of the file down to the login key
     value: str
     proposed: str
+    reason: str = ""
+    account: Optional[Account] = None
     reuse: Optional[str] = None      # a name in .env.local that already holds this value
     same_as: Optional[str] = None    # an earlier finding of this product with the same value
 
@@ -96,21 +163,172 @@ class Finding:
         return f"{self.config.name}:{self.field}"
 
 
+@dataclass
+class SurfaceName:
+    """A login variable name in a config that names a part of the app, not an account."""
+    config: Path
+    product: str
+    environment: str
+    workdir: Optional[Path]
+    field: str               # e.g. surfaces.backoffice.login.passwordEnv
+    old: str
+    proposal: Proposal
+
+
 def variable_part(text):
     """Upper case with every run of other characters as one underscore: 'acme-api' -> 'ACME_API'."""
     return re.sub(r"[^A-Z0-9]+", "_", text.upper()).strip("_")
 
 
-def proposed_name(product, environment, path):
-    """PRODUCT_ENVIRONMENT_ROLE_WHAT for one login field (WHAT: PASSWORD, EMAIL or USERNAME)."""
-    if path[:1] == ["basicAuth"]:
-        role = "BASIC_AUTH"
-    elif len(path) >= 2 and path[0] == "surfaces":
-        role = variable_part(path[1])
-    else:
-        role = variable_part("_".join(path[:-1]))
-    parts = [variable_part(product), variable_part(environment), role, variable_part(path[-1])]
+def join_name(*parts):
     return "_".join(part for part in parts if part)
+
+
+def is_basic_auth(path):
+    return path[:1] == ["basicAuth"]
+
+
+def surface_of(path):
+    """The surface name for surfaces.<surface>.login..., else None."""
+    if len(path) >= 2 and path[0] == "surfaces":
+        return path[1]
+    return None
+
+
+# --- whose account a login is ----------------------------------------------
+
+def role_from_login_block(block):
+    """(ROLE, where it came from) from `role` or the notes of a login block, or None."""
+    role = block.get("role")
+    if isinstance(role, str) and role.strip():
+        return variable_part(role), "login.role"
+    notes = block.get("notes")
+    if isinstance(notes, str):
+        for match in ROLE_IN_NOTES.finditer(notes):
+            word = match.group(1)
+            if word.isupper() or word.lower() in ROLE_WORDS:
+                return variable_part(word), "login.notes"
+    return None
+
+
+def role_from_identity(identity):
+    """The role an e-mail's local part or a username names (auditor@..., qa-admin), or None."""
+    if not identity:
+        return None
+    local_part = identity.split("@", 1)[0].split("+", 1)[0]
+    words = [word for word in re.split(r"[^a-z]+", local_part.lower()) if word]
+    roles = [word for word in words if word in ROLE_WORDS]
+    if not roles:
+        return None
+    return variable_part("_".join(roles))
+
+
+def login_identity(block, workdir):
+    """The e-mail or username of a login block: written in it, or read through its emailEnv/usernameEnv."""
+    for key in ("email", "username"):
+        value = block.get(key)
+        if isinstance(value, str) and value.strip() not in PLACEHOLDERS:
+            return value.strip()
+    if workdir is None:
+        return None
+    project_values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+    for env_key in ("emailEnv", "usernameEnv"):
+        name = block.get(env_key)
+        if isinstance(name, str):
+            value = project_values.get(name, "")
+            if value.strip() not in PLACEHOLDERS:
+                return value.strip()
+    return None
+
+
+def account_of(block, workdir):
+    """Whose login this block holds: its role and its e-mail or username."""
+    identity = login_identity(block, workdir)
+    from_block = role_from_login_block(block)
+    if from_block:
+        role, source = from_block
+        return Account(role=role, role_source=source, identity=identity)
+    role = role_from_identity(identity)
+    if role:
+        return Account(role=role, role_source="the e-mail or username", identity=identity)
+    return Account(role=None, role_source="", identity=identity)
+
+
+# --- setup.md ---------------------------------------------------------------
+
+def setup_table(workdir):
+    """Every row of the Secrets table in <workdir>/testing-knowledge/setup.md (empty when there is none)."""
+    if workdir is None:
+        return []
+    path = workdir / env_secrets.SETUP_FILE
+    if not path.is_file():
+        return []
+    rows = []
+    for line in env_secrets.secrets_section(path.read_text(encoding="utf-8").splitlines()):
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        first = cells[0] if cells else ""
+        if len(first) <= 2 or not (first.startswith("`") and first.endswith("`")):
+            continue
+        name = first[1:-1]
+        if not env_secrets.VALID_NAME.match(name):
+            continue
+        environment = cells[2].lower() if len(cells) > 2 else ""
+        rows.append(SetupRow(name=name, environment=environment, text=" ".join(cells[1:])))
+    return rows
+
+
+def same_account_in_setup(rows, what, environment, account, exclude):
+    """(name, how it matched) of a setup.md row for the same account and the same WHAT, or None.
+
+    The same e-mail or username in the row's text wins over the same role in
+    the row's name. Rows of another environment are skipped (`all` fits every
+    environment).
+    """
+    fitting = []
+    for row in rows:
+        if row.name in exclude or not row.name.endswith("_" + what):
+            continue
+        if row.environment not in (environment.lower(), "all", "-", ""):
+            continue
+        fitting.append(row)
+    if account.identity:
+        for row in fitting:
+            if account.identity.lower() in row.text.lower():
+                return row.name, "the same e-mail or username"
+    if account.role:
+        for row in fitting:
+            if f"_{account.role}_" in f"_{row.name}":
+                return row.name, f"the same role {account.role}"
+    return None
+
+
+# --- the proposal -----------------------------------------------------------
+
+def propose(product, environment, path, account, setup_rows, exclude=(), with_environment=True):
+    """The name for one login field and why: setup.md reuse, the account, or the surface as a last resort."""
+    key = path[-1] if path[-1] in LOGIN_KEYS else ENV_KEYS[path[-1]]
+    what = WHAT_PARTS[key]
+    environment_part = variable_part(environment) if with_environment else ""
+    prefix = join_name(variable_part(product), environment_part)
+    if is_basic_auth(path):
+        return Proposal(join_name(prefix, "BASIC_AUTH", what),
+                        "Basic Auth in front of the environment, not a person's account")
+    if account is not None:
+        reused = same_account_in_setup(setup_rows, what, environment, account, exclude)
+        if reused:
+            name, how = reused
+            return Proposal(name, f"setup.md already names this account ({how}): reused")
+        if account.role:
+            return Proposal(join_name(prefix, account.role, what),
+                            f"account role {account.role} from {account.role_source}")
+    surface = surface_of(path)
+    if surface:
+        fallback = variable_part(surface)
+    else:
+        fallback = variable_part("_".join(path[:-1]))
+    return Proposal(join_name(prefix, fallback, what),
+                    "no role in the config or the login: ask whose account it is "
+                    "(the part of the app is only a fallback)", ask_whose=True)
 
 
 def login_paths(node, prefix=None, block=""):
@@ -132,6 +350,22 @@ def login_paths(node, prefix=None, block=""):
     elif isinstance(node, list):
         for index, value in enumerate(node):
             found += login_paths(value, prefix + [str(index)], block)
+    return found
+
+
+def env_name_paths(node, prefix=None, block=""):
+    """Key paths of every emailEnv, usernameEnv and passwordEnv inside a `login` block."""
+    prefix = prefix or []
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in ENV_KEYS and block == "login" and isinstance(value, str):
+                found.append(prefix + [key])
+            elif isinstance(value, (dict, list)):
+                found += env_name_paths(value, prefix + [key], key)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += env_name_paths(value, prefix + [str(index)], block)
     return found
 
 
@@ -167,23 +401,35 @@ def product_configs(product=None):
     return configs
 
 
+def config_identity(path, data):
+    """(product, environment, workdir) of one config."""
+    name = str(data.get("product") or path.stem)
+    environment = str(data.get("environment") or path.stem.replace(f"{name}-", "", 1))
+    work_dir = data.get("workDir")
+    workdir = Path(work_dir).expanduser() if isinstance(work_dir, str) and work_dir else None
+    return name, environment, workdir
+
+
 def find_logins(product=None):
     """Every login value in the configs, with a proposed name and reuse hints, never printing a value."""
     findings = []
     seen_values: Dict[str, Dict[str, str]] = {}
     for path, data in product_configs(product):
-        name = str(data.get("product") or path.stem)
-        environment = str(data.get("environment") or path.stem.replace(f"{name}-", "", 1))
-        work_dir = data.get("workDir")
-        workdir = Path(work_dir).expanduser() if isinstance(work_dir, str) and work_dir else None
+        name, environment, workdir = config_identity(path, data)
         project_values = {}
         if workdir is not None:
             project_values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+        rows = setup_table(workdir)
+        surface_style = surface_style_names(rows, data)
         for key_path in login_paths(data):
             value = lookup(data, key_path)
+            account = None
+            if not is_basic_auth(key_path):
+                account = account_of(lookup(data, key_path[:-1]), workdir)
+            proposal = propose(name, environment, key_path, account, rows, exclude=surface_style)
             finding = Finding(config=path, data=data, product=name, environment=environment,
                               workdir=workdir, path=key_path, value=value,
-                              proposed=proposed_name(name, environment, key_path))
+                              proposed=proposal.name, reason=proposal.reason, account=account)
             if not finding.is_placeholder:
                 holders = sorted(n for n, v in project_values.items() if v == value)
                 if finding.proposed in holders:
@@ -223,27 +469,29 @@ def command_scan(product):
         notes = []
         if finding.reuse:
             notes.append(f"same value already in .env.local as {finding.reuse}, reused")
-        elif not finding.is_placeholder and taken_with_other_value(finding, name):
-            notes.append(f"{name} already in .env.local with a different value: pick another name")
+        else:
+            notes.append(finding.reason)
+            if not finding.is_placeholder and taken_with_other_value(finding, name):
+                notes.append(f"{name} already in .env.local with a different value: pick another name")
         if finding.same_as:
             notes.append(f"same value as {finding.same_as}")
         if finding.workdir is None:
             notes.append("config has no workDir")
         line = f"{finding.product}  {finding.config.name}  {finding.field}  {state_of(finding)}  -> {name}"
-        if notes:
-            line += "  (" + "; ".join(notes) + ")"
+        line += "  (" + "; ".join(notes) + ")"
         print(line)
+    print("proposals only: show them with their reasons and ask before apply --confirmed")
     return EXIT_OK
 
 
 def parse_overrides(arguments):
-    """{FILE:FIELD: VARIABLE} from --name FILE:FIELD=VARIABLE."""
+    """{LABEL: VARIABLE} from --name LABEL=VARIABLE (LABEL is FILE:FIELD for apply, OLD for rename)."""
     overrides = {}
     position = 0
     while position < len(arguments):
         if arguments[position] == "--name":
             if position + 1 >= len(arguments) or "=" not in arguments[position + 1]:
-                sys.exit("--name needs FILE:FIELD=VARIABLE")
+                sys.exit("--name needs LABEL=VARIABLE")
             label, name = arguments[position + 1].split("=", 1)
             if not env_secrets.VALID_NAME.match(name):
                 sys.exit(f"{name!r} is not a valid variable name")
@@ -288,14 +536,26 @@ def write_config(path, data):
     os.replace(temporary, real)
 
 
+def whose_account(account, surface):
+    """'the AUDITOR test account auditor@acme.test' for a setup.md row."""
+    identity = ""
+    if account is not None and account.identity:
+        identity = f" {account.identity}"
+    if account is not None and account.role:
+        return f"the {account.role} test account{identity}"
+    return f"the test account{identity} used on {surface} (role not known yet)"
+
+
 def setup_row(finding, name, where):
-    """The setup.md row for one moved login field (names only)."""
+    """The setup.md row for one moved login field: whose account it is and where the config uses it."""
     kind = {"password": "Password", "email": "E-mail", "username": "Username"}[finding.key]
-    if finding.path[:1] == ["basicAuth"]:
-        what = f"Basic Auth {kind.lower()} in front of {finding.environment} (config `basicAuth`)"
+    if is_basic_auth(finding.path):
+        what = f"Basic Auth {kind.lower()} in front of {finding.environment} (config `basicAuth.{finding.env_key}`)"
     else:
-        surface = finding.path[1] if len(finding.path) > 1 else "app"
-        what = f"{kind} of the {surface} test account on {finding.environment} (config `surfaces.{surface}.login`)"
+        surface = surface_of(finding.path) or "app"
+        config_field = ".".join(finding.path[:-1] + [finding.env_key])
+        what = (f"{kind} of {whose_account(finding.account, surface)} on {finding.environment}, "
+                f"used in config `{config_field}`")
     return f"| `{name}` | project | {finding.environment} | {what} | {where} | - |"
 
 
@@ -336,20 +596,27 @@ def table_end(lines):
     return position
 
 
-def add_log_line(workdir, names):
+def add_log_line(workdir, text):
     """One line in testing-knowledge/log.md, when it exists."""
     path = workdir / "testing-knowledge" / "log.md"
-    if not path.is_file() or not names:
+    if not path.is_file() or not text:
         return
-    text = path.read_text(encoding="utf-8").rstrip("\n")
-    line = (f"- {date.today().isoformat()} setup.md: {', '.join(names)} added, test-account logins moved "
-            "from the product config to .env.local (migration 023)")
-    path.write_text(text + "\n" + line + "\n", encoding="utf-8")
+    current = path.read_text(encoding="utf-8").rstrip("\n")
+    path.write_text(current + "\n" + f"- {date.today().isoformat()} {text}" + "\n", encoding="utf-8")
 
 
-def command_apply(product, overrides, where, dry_run):
+def not_confirmed(command):
+    print(f"{command} writes only names the user confirmed: show the proposals with their reasons, ask "
+          f"(use them / change them), then run it again with --confirmed (and --name for each changed one)",
+          file=sys.stderr)
+    return EXIT_USAGE
+
+
+def command_apply(product, overrides, where, dry_run, confirmed):
     if not product:
         sys.exit("apply needs --product NAME")
+    if not dry_run and not confirmed:
+        return not_confirmed("apply")
     findings = find_logins(product)
     if not findings:
         print(f"{product}: no logins or passwords in its configs")
@@ -414,11 +681,233 @@ def command_apply(product, overrides, where, dry_run):
                   "testing knowledge is built (the configs keep listing them by name)")
             continue
         added = add_setup_rows(workdir, unique_rows)
-        add_log_line(workdir, added)
         if added:
+            add_log_line(workdir, f"setup.md: {', '.join(added)} added, test-account logins moved "
+                                  "from the product config to .env.local (migration 023)")
             print(f"setup.md: added {', '.join(added)}")
         else:
             print("setup.md: every name already has a row")
+    return EXIT_OK
+
+
+# --- migration 028: names of a part of the app -> names of an account -------
+
+def names_a_surface(old, surfaces):
+    """True when the part right before EMAIL/PASSWORD/USERNAME is a surface name (BACKOFFICE, APP)."""
+    surface_parts = {variable_part(surface) for surface in surfaces} | {"APP", "BACKOFFICE"}
+    for surface_part in surface_parts:
+        for what in WHAT_PARTS.values():
+            if old == f"{surface_part}_{what}" or old.endswith(f"_{surface_part}_{what}"):
+                return True
+    return False
+
+
+def surface_style_names(rows, data):
+    """setup.md names that name a part of the app: never proposed for reuse."""
+    surfaces = data.get("surfaces") if isinstance(data.get("surfaces"), dict) else {}
+    return {row.name for row in rows if names_a_surface(row.name, surfaces)}
+
+
+def find_surface_names(product=None):
+    """Every login variable name that names a part of the app, with the proposed account name."""
+    found = []
+    for path, data in product_configs(product):
+        name, environment, workdir = config_identity(path, data)
+        surfaces = data.get("surfaces") if isinstance(data.get("surfaces"), dict) else {}
+        rows = setup_table(workdir)
+        surface_style = surface_style_names(rows, data)
+        for key_path in env_name_paths(data):
+            old = lookup(data, key_path)
+            if not names_a_surface(old, surfaces):
+                continue
+            account = account_of(lookup(data, key_path[:-1]), workdir)
+            environment_prefix = join_name(variable_part(name), variable_part(environment)) + "_"
+            proposal = propose(name, environment, key_path, account, rows, exclude=surface_style | {old},
+                               with_environment=old.startswith(environment_prefix))
+            if proposal.name == old:
+                continue
+            found.append(SurfaceName(config=path, product=name, environment=environment, workdir=workdir,
+                                     field=".".join(key_path), old=old, proposal=proposal))
+    return found
+
+
+def command_surface_names(product):
+    found = find_surface_names(product)
+    if not found:
+        print("no login variable names a part of the app instead of an account")
+        return EXIT_OK
+    for item in found:
+        print(f"{item.product}  {item.config.name}  {item.field}  {item.old}  -> {item.proposal.name}  "
+              f"({item.proposal.reason})")
+    print("proposals only: show them with their reasons and ask before rename --confirmed")
+    return EXIT_OK
+
+
+def renaming_plan(found, overrides):
+    """{workdir: {OLD: NEW}} from the findings, with the user's --name OLD=NEW changes."""
+    plan: Dict[str, Dict[str, str]] = {}
+    for item in found:
+        if item.workdir is None:
+            continue
+        new = overrides.get(item.old) or item.proposal.name
+        renames = plan.setdefault(str(item.workdir), {})
+        if renames.get(item.old, new) != new:
+            print(f"note: {item.old} gets different proposals in different files; {renames[item.old]} is used "
+                  f"(pass --name {item.old}=NAME to choose)")
+            continue
+        renames[item.old] = new
+    return plan
+
+
+def env_local_changes(workdir, renames, keep_existing):
+    """(changes for env_secrets.replace_values, conflicts) for renaming names in .env.local.
+
+    When the new name already holds a different value, the rename needs a
+    decision: --keep-existing OLD keeps the new name's value and drops OLD's,
+    --name OLD=ANOTHER_NAME picks another name.
+    """
+    values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+    target: Dict[str, Optional[str]] = {}
+    conflicts = []
+    for old, new in renames.items():
+        if old not in values:
+            continue
+        value = values[old]
+        already = target.get(new, values.get(new))
+        if already is not None and already != value:
+            if old in keep_existing:
+                target[old] = None
+                continue
+            conflicts.append(f"{new} already holds a different value than {old} in "
+                             f"{workdir / env_secrets.FILE_NAME}: ask which one works, then pass "
+                             f"--keep-existing {old} (keep {new}'s value) or --name {old}=ANOTHER_NAME")
+            continue
+        target[new] = value
+        target[old] = None
+    return target, conflicts
+
+
+def rename_in_node(node, renames):
+    """The config with every string equal to an old name replaced by its new name."""
+    if isinstance(node, dict):
+        return {key: rename_in_node(value, renames) for key, value in node.items()}
+    if isinstance(node, list):
+        return [rename_in_node(value, renames) for value in node]
+    if isinstance(node, str) and node in renames:
+        return renames[node]
+    return node
+
+
+def word_pattern(name):
+    return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])")
+
+
+def rename_in_text(text, renames):
+    for old, new in renames.items():
+        text = word_pattern(old).sub(new, text)
+    return text
+
+
+def without_repeated_setup_rows(text):
+    """setup.md with a second Secrets row of the same name dropped (after a rename onto an existing name)."""
+    seen = set()
+    lines = []
+    for line in text.split("\n"):
+        match = re.match(r"\s*\|\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*\|", line)
+        if match:
+            if match.group(1) in seen:
+                continue
+            seen.add(match.group(1))
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def text_files(workdir):
+    """Text files of the working directory (no .git, node_modules, .env.local or config/)."""
+    for root, folders, files in os.walk(workdir):
+        folders[:] = [folder for folder in folders if folder not in SKIPPED_FOLDERS]
+        root_path = Path(root)
+        if root_path == workdir / "config":
+            folders[:] = []
+            continue
+        for file_name in files:
+            path = root_path / file_name
+            if path.name.startswith(env_secrets.FILE_NAME) or path.is_symlink():
+                continue
+            try:
+                if path.stat().st_size > LARGEST_TEXT_FILE:
+                    continue
+                yield path, path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+
+
+def command_rename(product, overrides, keep_existing, dry_run, confirmed):
+    if not product:
+        sys.exit("rename needs --product NAME")
+    if not dry_run and not confirmed:
+        return not_confirmed("rename")
+    found = find_surface_names(product)
+    if not found:
+        print(f"{product}: no login variable names a part of the app")
+        return EXIT_OK
+    plan = renaming_plan(found, overrides)
+
+    conflicts = []
+    env_changes = {}
+    for work_dir, renames in plan.items():
+        changes, problems = env_local_changes(Path(work_dir), renames, keep_existing)
+        env_changes[work_dir] = changes
+        conflicts += problems
+    if conflicts:
+        for line in conflicts:
+            print(f"conflict: {line}")
+        print(f"{product}: nothing changed")
+        return EXIT_CONFLICT
+
+    configs = [(path, data) for path, data in product_configs()
+               if str(config_identity(path, data)[2]) in plan]
+    for work_dir, renames in plan.items():
+        workdir = Path(work_dir)
+        for old, new in renames.items():
+            print(f"{old} -> {new}")
+        renamed_in_env = sorted(name for name, value in env_changes[work_dir].items() if value is None)
+        missing = sorted(set(renames) - set(renamed_in_env))
+        print(f"  .env.local: {len(renamed_in_env)} renamed"
+              + (f"; not there (no value on this machine): {', '.join(missing)}" if missing else ""))
+        for path, data in configs:
+            if str(config_identity(path, data)[2]) == work_dir and rename_in_node(data, renames) != data:
+                print(f"  config: {path.name}")
+        for path, text in text_files(workdir):
+            if rename_in_text(text, renames) != text:
+                print(f"  file: {path.relative_to(workdir)}")
+    if dry_run:
+        print("dry run: nothing written")
+        return EXIT_OK
+
+    for work_dir, renames in plan.items():
+        workdir = Path(work_dir)
+        env_file = workdir / env_secrets.FILE_NAME
+        if env_changes[work_dir]:
+            env_secrets.write_private(env_file, env_secrets.replace_values(env_file.read_text(encoding="utf-8"),
+                                                                           env_changes[work_dir]))
+        for path, data in configs:
+            if str(config_identity(path, data)[2]) != work_dir:
+                continue
+            renamed = rename_in_node(data, renames)
+            if renamed != data:
+                write_config(path, renamed)
+        setup_path = workdir / env_secrets.SETUP_FILE
+        for path, text in list(text_files(workdir)):
+            renamed = rename_in_text(text, renames)
+            if path == setup_path:
+                renamed = without_repeated_setup_rows(renamed)
+            if renamed != text:
+                path.write_text(renamed, encoding="utf-8")
+        pairs = ", ".join(f"{old} to {new}" for old, new in renames.items())
+        add_log_line(workdir, f"setup.md: renamed {pairs}, login names now say whose account they are "
+                              "(migration 028)")
+    print("renamed")
     return EXIT_OK
 
 
@@ -431,18 +920,34 @@ def option(arguments, flag):
     return arguments[position + 1]
 
 
+def repeated_option(arguments, flag):
+    """Every value given after this flag (it may be given several times)."""
+    values = set()
+    for position, argument in enumerate(arguments[:-1]):
+        if argument == flag:
+            values.add(arguments[position + 1])
+    return values
+
+
 def main(arguments):
     if not arguments or arguments[0] in ("-h", "--help"):
         print(__doc__)
         return EXIT_OK
     command = arguments[0]
     product = option(arguments, "--product")
+    dry_run = "--dry-run" in arguments
+    confirmed = "--confirmed" in arguments
     if command == "scan":
         return command_scan(product)
     if command == "apply":
         where = option(arguments, "--where") or "ask the team"
-        return command_apply(product, parse_overrides(arguments), where, "--dry-run" in arguments)
-    print(f"unknown command: {command} (scan, apply)", file=sys.stderr)
+        return command_apply(product, parse_overrides(arguments), where, dry_run, confirmed)
+    if command == "surface-names":
+        return command_surface_names(product)
+    if command == "rename":
+        return command_rename(product, parse_overrides(arguments), repeated_option(arguments, "--keep-existing"),
+                              dry_run, confirmed)
+    print(f"unknown command: {command} (scan, apply, surface-names, rename)", file=sys.stderr)
     return EXIT_USAGE
 
 

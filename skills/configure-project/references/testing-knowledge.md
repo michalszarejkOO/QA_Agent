@@ -176,10 +176,42 @@ environment uses `ALL` (`ACME_ALL_SENTRY_TOKEN`). The same value under
 another tool's name (the app's own `PASSWORD_PEPPER`, an automation repo's
 `DB_PASSWORD`) still gets the full name here, and "Also in" names the other
 file. `user` names are personal and not tied to an environment
-(`BITBUCKET_API_TOKEN`). Before adding a new secret, the agent proposes a
-name in this form; an existing name without its environment is renamed
+(`BITBUCKET_API_TOKEN`). An existing name without its environment is renamed
 before it is first pushed to 1Password, since a pushed name reaches every
 teammate.
+
+**A login's WHAT names the account, not the part of the app**: whose login
+it is, `<SYSTEM>_<ENVIRONMENT>_<ACCOUNT>_EMAIL` / `_USERNAME` / `_PASSWORD`,
+e.g. `ACME_STAGE_AUDITOR_EMAIL` and `ACME_STAGE_AUDITOR_PASSWORD`,
+`ACME_STAGE_ADMIN_PASSWORD`; never `ACME_STAGE_BACKOFFICE_PASSWORD`, which
+says where it's typed but not whose it is, and so ends up as a second name
+for an account that already has one. Basic Auth in front of an environment
+isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
+`_PASSWORD`. The account comes, in this order, from:
+
+1. an existing name: a name in `.env.local` already holding the same value,
+   or a row in this table for the same account (the same e-mail or username
+   in its text, or the same role in its name) is reused, never duplicated;
+2. the login's role in the config (`login.role`, or "Role AUDITOR" in
+   `login.notes`);
+3. the e-mail's local part or the username when it names a role
+   (`auditor@...`, `admin@...`);
+4. the user: ask whose account it is. The surface name (`backoffice`,
+   `app`) only when they can't say.
+
+The "What for" of a login row says whose account it is (role and e-mail or
+username) and where it's used (the config field), e.g. "Password of the
+AUDITOR test account auditor@acme.test on stage, used in config
+`surfaces.backoffice.login.passwordEnv`".
+
+**Every new name is asked, never picked silently.** Whenever a secret needs
+a new name (configure-project, a migration, `config_passwords.py`, a secret
+added during a run, a new row here), show each proposed name with its reason
+(the role or e-mail it comes from, or the existing row it reuses for the
+same account) and ask, in the user's language: **Użyj tej nazwy**
+(suggested) / **Zmień**. Scripts only propose; nothing writes a name the
+user hasn't confirmed (`config_passwords.py apply` and `rename` refuse to
+write without `--confirmed`).
 
 `setup.md` is what tells a colleague which names to put where; the
 "Level" column says `user` or `project`, so they know a `user` one may already
@@ -283,7 +315,9 @@ One line per change, oldest first:
   where it comes from (`setup.md`) instead. Found one while writing or moving?
   Stop, say so, and propose the `setup.md` entry that replaces it.
 - **Adding or changing a project secret** (a new variable, a rotated
-  password): save the value with `env_secrets.py set NAME --workdir
+  password): a new name is proposed with its reason and asked first
+  (setup.md above: a login names the account, never the part of the
+  app), then save the value with `env_secrets.py set NAME --workdir
   <workDir>` (the user types it, or pipes it from where it already is; never
   echo it), add or update its `setup.md` row in the same change, and log it.
   Then, when the product's `secrets.source` is `1password`, read the

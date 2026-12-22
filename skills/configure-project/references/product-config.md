@@ -70,7 +70,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      credentials (e.g. multiple valid test IDs grouped by category)? Either is fine —
      `qa-tester` already knows to pick randomly from a pool vs. use a fixed
      role-labeled account; just capture which shape this product actually has and any
-     role labels that exist (admin vs. auditor, etc.).
+     role labels that exist (admin vs. auditor, etc.). For a fixed account ask
+     whose it is (its role, e.g. auditor) and write it to `login.role`
+     (`"role": "auditor"`): the variable names come from it.
    - Is there a server-level Basic Auth wall in front of the whole environment,
      separate from the app's own sign-in form? If yes, capture `basicAuth`
      (`usernameEnv` and `passwordEnv`).
@@ -78,13 +80,24 @@ entirely — a product needs at least one of the two, per `validate_environments
      write, instead of the login and the password, the names of the
      variables that hold them in `<workDir>/.env.local`: `login.emailEnv`
      (or `login.usernameEnv` for a username login) and `login.passwordEnv`,
-     `<PRODUCT>_<ENV>_<ROLE>_<WHAT>` in upper case (e.g.
-     `ACME_STAGING_BACKOFFICE_EMAIL` and `ACME_STAGING_BACKOFFICE_PASSWORD`;
-     Basic Auth: `ACME_STAGING_BASIC_AUTH_USERNAME` in `basicAuth.usernameEnv`
-     and `ACME_STAGING_BASIC_AUTH_PASSWORD` in `basicAuth.passwordEnv`). Offer
-     the names and let the user change them; when one account works on every
+     `<PRODUCT>_<ENV>_<ACCOUNT>_<WHAT>` in upper case, where the account says
+     whose login it is, never the surface it's typed into (e.g.
+     `ACME_STAGING_AUDITOR_EMAIL` and `ACME_STAGING_AUDITOR_PASSWORD` for the
+     auditor account used on `backoffice`, not `ACME_STAGING_BACKOFFICE_*`;
+     Basic Auth isn't a person's account: `ACME_STAGING_BASIC_AUTH_USERNAME`
+     in `basicAuth.usernameEnv` and `ACME_STAGING_BASIC_AUTH_PASSWORD` in
+     `basicAuth.passwordEnv`). Take the account, in this order, from a row of
+     `testing-knowledge/setup.md` that already names the same account (the
+     same e-mail or username, or the same role: reuse that name), the role
+     from `login.role`, the role the e-mail or username names
+     (`auditor@...`), and otherwise ask whose account it is; the surface name
+     only when the user can't say (testing-knowledge.md, setup.md). **Always
+     ask, never pick silently**: show each proposed name with its reason
+     ("role auditor from login.role", "setup.md already has it for
+     auditor@acme.test") and ask **Użyj tych nazw** (suggested) / **Chcę
+     zmienić** (in the user's language). When one account works on every
      environment, one name without the environment part
-     (`ACME_BACKOFFICE_EMAIL`) serves every file. Then ask how the values
+     (`ACME_AUDITOR_EMAIL`) serves every file. Then ask how the values
      get there, in the user's language, three options (before the first
      value lands in `<workDir>/.env.local`, gitignore it when the workDir
      is inside a git repo, as SKILL.md's rule says):
@@ -272,7 +285,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      readable only by the owner) and say which names from `setup.md` the
      user still has to fill in, and in which file (`env_secrets.py missing
      --workdir <workDir>`). `setup.md` gets a `project` row for every
-     `emailEnv`, `usernameEnv` and `passwordEnv` from step 4. What the user
+     `emailEnv`, `usernameEnv` and `passwordEnv` from step 4, whose "What
+     for" says whose account it is (role and e-mail or username) and the
+     config field that uses it. What the user
      told the wizard about environments, logins or rules (beyond the config
      fields) goes into the matching topic file with `(user, DATE)`, never
      into the project skill; credentials by name only.

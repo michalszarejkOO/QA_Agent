@@ -204,7 +204,7 @@ names it needs, their level and where to get them.
 `surfaces.<surface>.login.emailEnv` (or `usernameEnv`),
 `surfaces.<surface>.login.passwordEnv`, `basicAuth.usernameEnv` and
 `basicAuth.passwordEnv` hold variable names (e.g.
-`ACME_STAGING_BACKOFFICE_EMAIL`, `ACME_STAGING_BACKOFFICE_PASSWORD`,
+`ACME_STAGING_AUDITOR_EMAIL`, `ACME_STAGING_AUDITOR_PASSWORD`,
 `ACME_STAGING_BASIC_AUTH_USERNAME`); runs read each value with
 `env_secrets.py get NAME --workdir <workDir>` right before typing it, and
 never print it. The validator rejects a `password` key anywhere in a config
@@ -213,7 +213,11 @@ moves old ones into `<workDir>/.env.local`
 (`skills/updating-qa-agent/scripts/config_passwords.py`). So the login data
 of a product lives in one place, `.env.local` (and the product's 1Password
 item when its `secrets.source` is `1password`), and a config can be shared
-with the team.
+with the team. A login's name says whose account it is, never the surface it
+is typed into (`ACME_STAGING_AUDITOR_PASSWORD`, not
+`ACME_STAGING_BACKOFFICE_PASSWORD`); the optional `login.role` (e.g.
+`"auditor"`) records it, and the agent proposes every name with its reason
+and asks before writing it. Migration 028 renames older surface names.
 
 **Where a new tester gets the project secrets: `secrets`** (top level, the same
 block in every environment file of one `workDir`):

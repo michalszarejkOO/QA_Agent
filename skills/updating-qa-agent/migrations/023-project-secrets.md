@@ -8,8 +8,9 @@ Test-account logins and passwords sat in plain text in the product configs
 `basicAuth.password`), so login data lived in two places (the config and
 `<workDir>/.env.local`) and the config could never be shared. Now a config
 holds only the variables' names, `emailEnv` / `usernameEnv` / `passwordEnv`
-(e.g. `"emailEnv": "ACME_STAGING_BACKOFFICE_EMAIL"`,
-`"passwordEnv": "ACME_STAGING_BACKOFFICE_PASSWORD"`), the values live only in
+(e.g. `"emailEnv": "ACME_STAGING_AUDITOR_EMAIL"`,
+`"passwordEnv": "ACME_STAGING_AUDITOR_PASSWORD"`: the name says whose
+account it is, see migration 028), the values live only in
 `<workDir>/.env.local` (and the product's 1Password item, below), and runs
 read them with `env_secrets.py get NAME --workdir <workDir>` right before
 typing them. The validator rejects a `password` left anywhere in a config
@@ -60,9 +61,12 @@ login or a password. The scripts compare and move values themselves.
 2. **Find the logins and passwords (runs by itself).** Run
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py scan`
    and show its findings as one table per product: file, field, `value` or
-   `placeholder (no value yet)`, proposed variable name, and its note (a name
-   already holding the same value in `.env.local` is reused, a name taken by
-   a different value needs another one, "same value as" another field).
+   `placeholder (no value yet)`, proposed variable name, and its reason (a
+   name already holding the same value in `.env.local` or a `setup.md` row
+   for the same account is reused; otherwise the account's role from the
+   config or the e-mail; "ask whose account it is" when nothing says, with
+   the surface name only as a fallback), plus a name taken by a different
+   value, "same value as" another field.
    Never a value. No findings: say so and go to step 3 for products without
    a `secrets` block.
 3. **Where project secrets come from (asks once per working directory;
@@ -83,11 +87,16 @@ login or a password. The scripts compare and move values themselves.
    `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py configure --workdir <workDir> --source <source> [--vault "<vault>" --item "<item>"] --dry-run`,
    then run it without `--dry-run`.
 4. **Variable names (asks once per product; default: the proposed names).**
-   Show the product's rows from step 2 and ask: **Użyj tych nazw** / **Chcę
-   zmienić** (take the new names, e.g. one name for an account shared by
-   every environment, and show the list again). Then show
+   Always ask, never apply names silently. Show the product's rows from
+   step 2 with each name's reason; for a row marked "ask whose account it
+   is", ask whose login it is first and propose `<PRODUCT>_<ENV>_<ROLE>_...`
+   from the answer (a login names the account, never the part of the app;
+   configure-project testing-knowledge.md, setup.md). Then ask: **Użyj tych
+   nazw** / **Chcę zmienić** (take the new names, e.g. one name for an
+   account shared by every environment, and show the list again). Then show
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py apply --product <product> [--name <file>:<field>=<NAME>]... --where "<where to get it>" --dry-run`
-   and run it without `--dry-run`. `--where` is the "Where to get it" text
+   and, after the yes, run it with `--confirmed` instead of `--dry-run`
+   (without it the script refuses to write). `--where` is the "Where to get it" text
    for the new `setup.md` rows: with 1Password `1Password, item "<item>"
    (vault <vault>)`; with `manual` ask whom (one question, default "ask the
    QA lead", a guess). The script saves each value in `<workDir>/.env.local`
