@@ -724,7 +724,8 @@ def find_surface_names(product=None):
             environment_prefix = join_name(variable_part(name), variable_part(environment)) + "_"
             proposal = propose(name, environment, key_path, account, rows, exclude=surface_style | {old},
                                with_environment=old.startswith(environment_prefix))
-            if proposal.name == old:
+            account_unknown = account.role is None and account.identity is None
+            if proposal.name == old and not account_unknown:
                 continue
             found.append(SurfaceName(config=path, product=name, environment=environment, workdir=workdir,
                                      field=".".join(key_path), old=old, proposal=proposal))
