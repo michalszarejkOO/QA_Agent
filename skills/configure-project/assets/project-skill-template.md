@@ -46,15 +46,17 @@ anything you save.
 | Working directory (all QA output: evidence, API runs, worktrees, reports) | `{{WORK_DIR}}` |
 | Testing knowledge (how to test) | `{{WORK_DIR}}/testing-knowledge/README.md` |
 | Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{{WORK_DIR}}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
-| Domain knowledge (how it works) | `{{WORK_DIR}}/domain-knowledge/README.md` |
+| Domain knowledge (how it works) | `{{WORK_DIR}}/domain-knowledge/README.md` (created by the first build: "zbuduj wiedzę domenową dla {{PRODUCT_TITLE}}") |
 | Environment config (URLs, logins, collection, Jira connector) | {{ENV_FILES}} |
-{{REPO_ROWS}}
 | Jira / Confluence | `{{JIRA_SITE}}`, connector `{{JIRA_CONNECTOR}}` |
 | This skill | `{{SKILL_DIR}}` (symlinked to `~/.claude/skills/{{PRODUCT}}`) |
+{{REPO_ROWS}}
 
 ## Environments
 
-{{ENVIRONMENTS_TABLE}}
+| Environment | URL | Config file |
+| --- | --- | --- |
+{{ENVIRONMENT_ROWS}}
 
 Quirks of each environment are in `testing-knowledge/environments.md`.
 

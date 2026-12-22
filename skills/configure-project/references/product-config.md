@@ -216,9 +216,11 @@ entirely — a product needs at least one of the two, per `validate_environments
      it after this product is written.
    - **It doesn't:** offer to create `<workDir>/skills/<product>/SKILL.md` from
      [../assets/project-skill-template.md](../assets/project-skill-template.md).
-     Fill every `{{…}}` placeholder from the answers already collected (repos as
-     table rows, one environments table row per environment file, Jira site and
-     connector). Ask the user for the one-paragraph product description. Keep
+     Fill every `{{…}}` placeholder from the answers already collected:
+     `{{REPO_ROWS}}` one table row per repo (`| <name> repo | <path> |`), or
+     delete that line when the product has none; `{{ENVIRONMENT_ROWS}}` one row
+     per environment file (`| stage | <app URL> | <config file> |`); the Jira
+     site and connector. Ask the user for the one-paragraph product description. Keep
      the frontmatter within the skill listing rules (see "Skill descriptions"
      in this repo's `CLAUDE.md`): `description` plus `when_to_use` at most 1536
      characters, no `<` or `>`. Show the result before writing. Offer
@@ -226,11 +228,12 @@ entirely — a product needs at least one of the two, per `validate_environments
      are tracked.
    - **Testing knowledge skeleton** (runs by itself when
      `<workDir>/testing-knowledge/README.md` is missing; show the files
-     after): create `README.md` (one-paragraph intro and the empty index
-     table), `log.md` (first line: `- DATE README.md: created by
-     configure-project`), `known-issues/README.md` (empty index) and
-     `setup.md` (the stub from testing-knowledge.md, "Creating it"), all as
-     [testing-knowledge.md](./testing-knowledge.md) shows. Then run
+     after): create the files of [testing-knowledge.md](./testing-knowledge.md),
+     "Creating it", from its stubs: `README.md` (intro and an index with a
+     row for each topic file created here), `log.md`, `setup.md`,
+     `environments.md` (one section per environment from the config),
+     `rules.md`, `scripts.md` and `known-issues/README.md`. The project
+     skill points to all of them, so none may be missing. Then run
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py
      init --workdir <workDir>` (the product's and the user's `.env.local`,
      readable only by the owner) and say which names from `setup.md` the

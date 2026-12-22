@@ -244,12 +244,105 @@ run", step 4 says. Applying one:
 
 ## Creating it
 
-`configure-project` (product-config.md step 7) creates the skeleton for a
-new product: `README.md` with the intro and an empty index, `log.md` with its
-first line, `known-issues/README.md` with an empty index, and a `setup.md`
-stub with what the wizard already knows (the repos to clone, the Jira site,
-the 1Password vault, the config file in `<workDir>/config/` that holds the
-logins), credentials by name only, and the two secrets files the user fills
-in (`env_secrets.py init --workdir <workDir>`).
+`configure-project` (product-config.md step 7) creates these files for a new
+product, filled from what the wizard already knows (repos, Jira site, the
+config files in `<workDir>/config/`, the 1Password vault), credentials by
+name only. The project skill links to every one of them, so all are created
+even when they start almost empty. Then it runs
+`env_secrets.py init --workdir <workDir>` for the two secrets files.
+
+`README.md`:
+
+```markdown
+# Testing knowledge: Acme
+
+How to test Acme: environments, logins and test data, tools, rules and known
+issues. How the product works as a business is in ../domain-knowledge/.
+Read this index first, then only the files the task touches.
+
+| Topic | File | Read when | Updated |
+| --- | --- | --- | --- |
+| Setup | [setup.md](setup.md) | Setting up a new machine, or a secret is missing | DATE |
+| Environments | [environments.md](environments.md) | Picking or reaching an environment | DATE |
+| Rules | [rules.md](rules.md) | Before touching test data, before posting to Jira | DATE |
+| Scripts | [scripts.md](scripts.md) | Before writing a script, or to prepare data | DATE |
+| Known issues | [known-issues/README.md](known-issues/README.md) | Every regression or retest, before reporting a bug | DATE |
+```
+
+`log.md`:
+
+```markdown
+# Log
+
+- DATE README.md, setup.md, environments.md, rules.md, scripts.md, known-issues/: created by configure-project
+```
+
+`setup.md`:
+
+```markdown
+# Setup
+
+Read when: setting up a new machine for Acme, or a script says a secret is missing.
+
+## Accesses
+
+- Jira and Confluence on acme.atlassian.net (configure-project, DATE)
+- Repos: acme-api, acme-web (configure-project, DATE)
+
+## Secrets
+
+Values go into `<workDir>/.env.local` (project) or
+`~/.claude/environments/.env.local` (user), never here.
+
+| Name | Level | What for | Where to get it | Also in |
+| --- | --- | --- | --- | --- |
+```
+
+`environments.md` (one section per environment config file):
+
+```markdown
+# Environments
+
+Read when: picking an environment or when one doesn't respond.
+
+## stage
+
+- App https://stage.acme.example, config `config/acme-stage.json` (configure-project, DATE)
+```
+
+`rules.md`:
+
+```markdown
+# Rules
+
+Read when: before touching test data, before posting to Jira or filing a bug.
+
+- (none yet; the user's rules for this product go here, each with its source)
+```
+
+`scripts.md`:
+
+```markdown
+# Scripts
+
+Read when: before writing a script, or to prepare test data.
+
+Secrets only through `env_secrets.py`; a new script gets a row here.
+
+| Script | What it does | Needs |
+| --- | --- | --- |
+```
+
+`known-issues/README.md`:
+
+```markdown
+# Known issues
+
+Only what is still broken; a fixed issue is deleted (see "known-issues/").
+
+| File | Area | Status | Found |
+| --- | --- | --- | --- |
+```
+
 For an existing install, migration `022-domain-knowledge` builds it from the
 project skill.

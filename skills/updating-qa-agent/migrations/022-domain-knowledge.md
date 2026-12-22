@@ -99,8 +99,10 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
 4. **Build the testing knowledge from the project skill (asks; per product
    without `<workDir>/testing-knowledge/README.md`).**
    1. Create the skeleton as product-config.md step 7, "Testing knowledge
-      skeleton", says (`README.md` with the empty index, `log.md`,
-      `known-issues/README.md`, `setup.md` stub). Runs by itself.
+      skeleton", says (the stubs of testing-knowledge.md, "Creating it":
+      `README.md`, `log.md`, `setup.md`, `environments.md`, `rules.md`,
+      `scripts.md`, `known-issues/README.md`); the next steps fill them.
+      Runs by itself.
    2. Read the project skill's SKILL.md and every `references/*.md` (not
       `scripts/`), and propose a plan as one table, file by file and section
       by section: `What` (section or file) / `Goes to` (a topic file such as
