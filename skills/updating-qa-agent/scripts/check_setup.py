@@ -21,7 +21,10 @@ secrets come from (secrets.source) and setup.md names not set on this machine,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
 agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password or keeps its secrets there), the Postman API key
 reference for postman-sync when a product uses Postman, and the
-auto-compact window against the recommended 350k. Whether each Jira site is reachable through an
+auto-compact window against the recommended 350k, and each product linked to a
+team knowledge repo (clone present and on the team branch, base recorded,
+files waiting to come in or go out as of the last fetch, the hook, products
+in the repo's products.json not linked here). Whether each Jira site is reachable through an
 Atlassian MCP server can only be checked from inside Claude; the
 checking-qa-agent skill does that part, and also compares .env.local with the
 product's 1Password item live (project_secrets.py status), which this script
@@ -465,64 +468,112 @@ def secrets_check(r, products):
             r.add("INFO", f"{product}: listed in setup.md but not set on this machine: {names}", fix)
 
 
-def shared_repo_check(r, products):
-    """The shared QA projects repo (sharing-qa-projects): read-only, no fetch."""
-    folder = REPO / "skills/sharing-qa-projects/scripts"
-    settings = load(ENV_DIR / "project-repo.json")
-    if not settings:
-        r.add("INFO", "no shared QA projects repo on this machine (projects stay local)",
-              "to share them with your team: \"podłącz repo projektów\" / \"connect the QA projects repo\"")
-        return
-    checkout = Path(os.path.expanduser(str(settings.get("path", ""))))
-    if not (checkout / ".git").exists():
-        r.add("FAIL", f"shared QA projects repo: {checkout} is not a checkout",
-              f"python3 -I {folder / 'project_repo.py'} connect --remote {settings.get('remote')} "
-              f"--branch {settings.get('branch')} --path {settings.get('path')}")
-        return
-    out = subprocess.run([sys.executable, "-I", str(folder / "project_repo.py"), "status", "--json"],
-                         capture_output=True, text=True)
+SHARING = REPO / "skills" / "sharing-qa-projects" / "scripts"
+
+
+def sharing_settings_line():
+    """sharing.pull and sharing.publishWhen from the preferences file, defaults auto and task-end."""
+    prefs = load(ENV_DIR / "qa-agent-preferences.json") or {}
+    sharing = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
+    pull = sharing.get("pull") or "auto"
+    publish_when = sharing.get("publishWhen") or "task-end"
+    return f"colleagues' knowledge arrives: {pull}; publishing offered: {publish_when}"
+
+
+def linked_workdirs(products):
+    """{workDir: sharedRepo block} for products linked to a team knowledge repo."""
+    linked = {}
+    for path in products:
+        data = load(path) or {}
+        block = data.get("sharedRepo")
+        if data.get("workDir") and isinstance(block, dict):
+            linked[data["workDir"]] = block
+    return linked
+
+
+def knowledge_status(work_dir):
+    """knowledge_sync.py status --no-fetch --json for one product, or None when it fails."""
+    out = subprocess.run([sys.executable, "-I", str(SHARING / "knowledge_sync.py"), "status", "--workdir",
+                          work_dir, "--no-fetch", "--json"], capture_output=True, text=True)
+    if out.returncode != 0:
+        return None
     try:
-        st = json.loads(out.stdout)
+        return json.loads(out.stdout)
     except ValueError:
-        st = {}
-    line = (f"shared QA projects repo: {settings.get('remote')} ({settings.get('branch')}) in {checkout}; "
-            f"pull {settings.get('pull', 'auto')}, push offered {settings.get('pushWhen', 'task-end')}")
-    r.add("OK", line)
-    if st.get("branch") and st["branch"] != settings.get("branch"):
-        r.add("WARN", f"shared QA projects checkout is on {st['branch']}, not {settings.get('branch')}",
-              f"git -C {checkout} switch {settings.get('branch')}")
-    if not st.get("upstream"):
-        r.add("WARN", "shared QA projects branch isn't on the company repo yet: colleagues don't see it",
-              f"python3 -I {folder / 'project_repo.py'} publish-branch (after your yes)")
-    elif st.get("ahead") or st.get("uncommitted"):
-        r.add("INFO", f"shared QA projects: {st.get('ahead') or 0} unpushed commit(s), "
-                      f"{len(st.get('uncommitted') or [])} uncommitted path(s) (as of the last fetch)",
-              "\"wypchnij notatki\" / \"push the QA notes\"")
-    reg = subprocess.run([sys.executable, "-I", str(folder / "register_sync_hook.py"), "--check"],
+        return None
+
+
+def team_products_not_linked(r, products, clones):
+    """Products in a connected team repo's products.json that this machine has but didn't link, or lacks."""
+    for clone in sorted(clones):
+        out = subprocess.run([sys.executable, "-I", str(SHARING / "team_repo.py"), "products", "--clone", clone,
+                              "--json"], capture_output=True, text=True)
+        try:
+            rows = json.loads(out.stdout)
+        except ValueError:
+            continue
+        for row in rows:
+            if row.get("here") == "configured":
+                r.add("INFO", f"{row['name']} is in the team repo {clone} but not linked here "
+                              f"({row['workDir']} keeps its knowledge to itself)",
+                      f"python3 -I {SHARING / 'team_repo.py'} link --workdir {row['workDir']} --clone {clone} "
+                      f"--folder {row['folder']} (or \"podłącz repo zespołu\")")
+            elif row.get("here") == "none":
+                r.add("INFO", f"{row['name']} is in the team repo {clone}, not on this machine",
+                      f"if you work on it: \"dołącz do {row['name']} z repo zespołu\"")
+
+
+def shared_repo_check(r, products):
+    """Team knowledge repo (sharing-qa-projects): read-only, no fetch, nothing pushed or pulled."""
+    if (ENV_DIR / "project-repo.json").exists():
+        r.add("WARN", "project-repo.json is from the older sharing version (workDir inside a company checkout)",
+              "in Claude: \"update QA_Agent\" (migration 024)")
+    linked = linked_workdirs(products)
+    if not linked:
+        r.add("INFO", "no product is linked to a team knowledge repo (knowledge stays on this machine)",
+              "to share it: \"podłącz repo zespołu\" / \"connect the team knowledge repo\"")
+        return
+    r.add("INFO", f"team knowledge: {sharing_settings_line()}",
+          "python3 -I " + str(REPO / "skills/configure-project/scripts/preferences.py")
+          + " sharing --pull MODE --publish-when WHEN")
+    clones = set()
+    for work_dir, block in sorted(linked.items()):
+        clone = Path(os.path.expanduser(str(block.get("clone", ""))))
+        clones.add(str(clone))
+        label = f"{work_dir} <-> {block.get('url')} ({block.get('branch')}, folder {block.get('path')})"
+        if not (clone / ".git").exists():
+            r.add("FAIL", f"team knowledge: {label}: the clone {clone} is missing",
+                  f"python3 -I {SHARING / 'team_repo.py'} clone --url {block.get('url')} --dir {clone}")
+            continue
+        branch = run("git", "-C", str(clone), "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        if branch and branch != block.get("branch"):
+            r.add("WARN", f"team knowledge: {clone} is on {branch}, not the team branch {block.get('branch')}",
+                  f"git -C {clone} switch {block.get('branch')}")
+            continue
+        status = knowledge_status(work_dir)
+        if status is None:
+            r.add("WARN", f"team knowledge: {label}: status failed",
+                  f"python3 -I {SHARING / 'knowledge_sync.py'} status --workdir {work_dir}")
+            continue
+        record = list((ENV_DIR / "knowledge-sync").glob(f"{Path(os.path.expanduser(work_dir)).name}-*.json"))
+        counts = status.get("counts") or {}
+        if not record:
+            r.add("INFO", f"team knowledge: {label}: never synced on this machine",
+                  f"python3 -I {SHARING / 'knowledge_sync.py'} status --workdir {work_dir}, then pull or publish")
+        elif counts:
+            summary = ", ".join(f"{count} {state}" for state, count in sorted(counts.items()))
+            r.add("INFO", f"team knowledge: {label}: {summary} (as of the last fetch)",
+                  "\"pobierz wiedzę\" / \"udostępnij wiedzę\"")
+        else:
+            r.add("OK", f"team knowledge: {label}: in step (as of the last fetch)")
+    reg = subprocess.run([sys.executable, "-I", str(SHARING / "register_sync_hook.py"), "--check"],
                          capture_output=True, text=True)
     if reg.returncode == 0:
-        r.add("OK", "shared QA projects sync runs when Claude starts (SessionStart hook)")
+        r.add("OK", "team knowledge sync runs when Claude starts (SessionStart hook)")
     else:
-        r.add("WARN", "shared QA projects hook not registered: colleagues' changes don't arrive by themselves",
-              f"python3 -I {folder / 'register_sync_hook.py'} (or run setup.sh)")
-    root = checkout.resolve()
-    outside = sorted({(load(p) or {}).get("workDir") for p in products
-                      if (load(p) or {}).get("workDir")
-                      and root not in Path(os.path.expanduser((load(p) or {})["workDir"])).resolve().parents})
-    for wd in outside:
-        r.add("INFO", f"{wd} is not in the shared QA projects repo (only on this machine)",
-              "to share it: \"współdziel projekt\" / \"share this project with my team\"")
-    pj = subprocess.run([sys.executable, "-I", str(folder / "project_repo.py"), "projects", "--json"],
-                        capture_output=True, text=True)
-    try:
-        listed = json.loads(pj.stdout)
-    except ValueError:
-        listed = []
-    for p in listed:
-        if not p.get("configured") and not p.get("ignored"):
-            r.add("INFO", f"colleague's project {p['folder']} ({', '.join(filter(None, p.get('products') or []))}) "
-                          f"is in the shared repo but not set up here",
-                  f"\"set up {p['folder']}\", or never ask: python3 -I {folder / 'project_repo.py'} set --ignore {p['folder']}")
+        r.add("WARN", "team knowledge hook not registered: colleagues' knowledge doesn't arrive by itself",
+              f"python3 -I {SHARING / 'register_sync_hook.py'} (or run setup.sh)")
+    team_products_not_linked(r, products, clones)
 
 
 def check_configs(r, products):
