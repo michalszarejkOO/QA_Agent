@@ -47,9 +47,9 @@ evidence and notes.
    Ticket: https://example.atlassian.net/browse/IP-123 · PR: https://...
 
    ## Decisions
-   - The user's standing decisions for this ticket, one line each, kept in
-     every save until the user changes one: how it is tested (API or UI,
-     headless or headed), which data and answers, what the plan assumes,
+   - The user's decisions for this ticket, one line each with the reason,
+     kept in every save until the user changes one: how it is tested (API or
+     UI, headless or headed), which data and answers, what the plan assumes,
      what must not be done. Read before every step after loading.
 
    ## Goal
@@ -58,8 +58,9 @@ evidence and notes.
    ## Done
    - What was checked or changed, with the result and where the evidence is (path).
 
-   ## Findings and decisions
-   - Facts learned, causes found, choices the user made and why.
+   ## Findings
+   - Facts learned and causes found, with where they come from. A choice the
+     user made goes under "Decisions", with its reason.
 
    ## Drafts
    - Jira comment / bug report / test cases: path, and posted or not posted.
