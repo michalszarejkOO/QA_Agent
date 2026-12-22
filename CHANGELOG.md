@@ -106,7 +106,7 @@ feature, written before the pull request, not one per commit.
   moves your checkout, every skill's triggers fit in Claude Code's
   listing, and updating the collection in the Postman app no longer fails
   when a request or saved response has a number or true/false as a header
-  value.
+  value, and a new install's setup asks each preference only once.
 - The agent learns how each product works. Domain knowledge (concepts, their
   states, rules, roles, integrations and how they connect, every fact with its
   source) lives in `domain-knowledge/` in the product's working directory. It
@@ -122,14 +122,39 @@ feature, written before the pull request, not one per commit.
   data, rules, gotchas, known issues, the scripts and what a new tester needs
   (`setup.md`). The project skill becomes a short map. Files are kept short
   enough for Claude to read them whole, and long data lists are searched
-  instead. The update shows a file-by-file plan for each product and moves
-  everything after one yes.
+  instead. The knowledge is self-contained, so a teammate can use it as is:
+  no paths of one machine and no pointers to your own evidence; reusable SQL
+  sits in `sql/` (each recipe with its revert), test files in `files/` and
+  scripts in `scripts/`, each with a catalog. When a run repeats a
+  multi-step manual task seen before, the agent proposes a script for it.
+  The update shows a file-by-file plan for each product and moves
+  everything, scripts included, after one yes.
+- Known issues and domain notes point to each other: a rule that only holds
+  because of a known bug names its known-issue file, and the file names the
+  concept back. Known issues keep only what is still broken. When one looks
+  fixed, the agent always asks before removing it, whatever your settings,
+  and then turns the fixed behaviour into a domain fact and updates the
+  workarounds that existed because of the bug. "Jak działa wiedza domenowa"
+  or "how does the knowledge work" explains both folders, secrets and
+  sharing in one place.
 - Secrets have two fixed places: the product's in `.env.local` in its working
   directory, your own tokens (Bitbucket, GitLab) in
   `~/.claude/environments/.env.local`. Scripts read them through one helper
   and never hold a value; `setup.md` lists every name, whether it is the
   product's or yours, and where to get it. The update offers to move secrets
   kept in another repo's env file.
+- Test-account passwords leave the product configs: a config names the
+  variable, the value lives only in the product's `.env.local`. A product's
+  `.env.local` can be kept in one 1Password item in the team's vault, so a
+  new tester pulls all its secrets at once; 1Password is the source of
+  truth, and a value that differs on both sides is never overwritten without
+  your decision. Your own tokens never go to 1Password. The update moves
+  each password from the config into `.env.local` (names only, values never
+  shown) and asks where each product's secrets come from (1Password, handed
+  over by a person, or none), whether to keep the proposed variable names,
+  what to do after you add or change a project secret (ask, auto, never),
+  and whether to pull from or send to 1Password now (sending always needs
+  your yes).
 
 ## 1.1.0
 
