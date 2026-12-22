@@ -68,6 +68,7 @@ domain folder):
 | Severity | Rule |
 | --- | --- |
 | MUST | Every fact carries its source in braces at the end of the line. A fact you can't source is `{inferred: why}`, never a bare claim |
+| MUST | A known defect is linked both ways: the `bug:` source names its `known-issues/` file (and the bug key when one is filed), and that file has a `Domain:` line naming the concept. Not filed in Jira is fine; no file is not (`lint` warns) |
 | MUST | One fact in one place: update the existing line (add a source, change the text) instead of adding a second line that says the same or the opposite |
 | MUST | Anything doubtful is asked, always, in every mode (see "Always ask"). Nothing becomes agreed knowledge without an intended source or the user's answer |
 | MUST | A contradiction never overwrites a fact. It goes to `open-questions.md` with both sides and their sources, and to the user as a question |
@@ -119,7 +120,8 @@ and `find`, read the notes they point to, answer, and give each statement its
 source and status ("agreed: the spec says so and it works so on stage",
 "only in the spec", "the app does it, nothing confirms it should",
 "known bug ABC-530"). Never present an actual-only fact as how the product
-should work. When the notes don't cover it, say so, check the source that
+should work. For a known bug, say where it is described (its `known-issues/`
+file in the testing knowledge) and whether a fix is on the way. When the notes don't cover it, say so, check the source that
 would (the code on the current branch, the Confluence spec), answer from there,
 and offer to add what you found.
 
@@ -185,6 +187,16 @@ for a bug. Never resolve them yourself.
 3. **The intended side changes**: a new spec version or a ticket says
    something different from an agreed fact.
 4. **Resolving an open question**, also when a run looks like it answers one.
+5. **A known issue looks fixed**: a retest confirmed the fix, or a run no
+   longer sees the defect a `known-issues/` file describes (also when
+   `domain.py lint` says a cited file is gone). One question shows what goes
+   together: the known-issues file and its index row that are deleted, the
+   workarounds and warnings in the testing knowledge that change, and the
+   domain line that becomes the agreed fact (the `bug:` line removed, the fix
+   as the source). Options: **Tak, zaktualizuj** / **Jeszcze nie** (e.g.
+   fixed on one environment only; nothing changes) / **Poprawione
+   częściowo** (only the fixed part goes). This question has no setting:
+   `updateProjectSkill` and `updateDomainKnowledge` never skip it.
 
 Ask one question per item, at most four at a time (more → in batches, and
 say how many are left), each standing on its own: the concept, what the notes

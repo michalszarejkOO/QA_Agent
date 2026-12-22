@@ -195,7 +195,9 @@ generic procedure. Two of its rules, because nothing may slip past them:
      (`api-collection.md`, `rules.md`, ... whichever exist), and follow them
      for this product's collection and test data. A regression run of the
      whole collection also reads `testing-knowledge/known-issues/README.md`,
-     so a known failure is reported as known, not as new.
+     so a known failure is reported as known, not as new, and a known
+     issue that now passes is returned as a **fixed known issue** (always
+     asked, `building-domain-knowledge`, "Always ask", item 5).
    - **Not found, but the current directory has a recognizable collection** (a
      `bruno/`-style folder, a `*.postman_collection.json`, or an Insomnia export) →
      infer the client from whichever of those is present, use the cwd as repo root,

@@ -109,7 +109,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    When `<workDir>/testing-knowledge/README.md` exists, read
    `known-issues/README.md` there: an issue in the same area is a check
    around the fix, and a known issue this ticket fixes is proposed for
-   removal in the testing-knowledge lines (its file and index row; only the
+   removal in the testing-knowledge lines, marked **fixed known issue** (the
+   main conversation always asks about it, whatever the preferences say:
+   `building-domain-knowledge`, "Always ask", item 5) (its file and index row; only the
    fixed part when the issue has more than one), and the behaviour the fix
    settled is one of the domain findings (step 6 of the report), so a
    domain line citing the issue as a known bug becomes the agreed fact; a

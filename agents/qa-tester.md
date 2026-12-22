@@ -253,7 +253,9 @@ Return a structured report, in this order:
    yet (an environment quirk, a test-data limit, a login detail, a misleading
    status code, a known issue): one bullet each, worded as the line to add
    with its source, with the topic file it belongs in (e.g. `environments.md`,
-   `known-issues/`, or a new file). Never a credential's value: name the
+   `known-issues/`, or a new file). A known issue from `known-issues/` that
+   this run no longer sees goes here as a **fixed known issue** (file, what
+   you checked, where): the main conversation always asks about it. Never a credential's value: name the
    variable for `setup.md`. The main conversation handles them last, per the
    `updateProjectSkill` preference; never suggest them for this agent or the
    generic skills. No `testing-knowledge/` yet → list them anyway and say so.

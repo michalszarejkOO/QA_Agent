@@ -49,6 +49,7 @@ INDEX_END = "<!-- index:end -->"
 
 LINK = re.compile(r"\[\[([a-z0-9][a-z0-9-]*)\]\]")
 SOURCE_TAG = re.compile(r"\{([^{}]+)\}\s*$")
+KNOWN_ISSUE_FILE = re.compile(r"known-issues/([A-Za-z0-9._-]+\.md)")
 RELATION_LINE = re.compile(r"^-\s+(?P<verb>[^\[\]]+?)\s+\[\[(?P<target>[a-z0-9][a-z0-9-]*)\]\](?P<rest>.*)$")
 OPEN_QUESTION_HEADING = re.compile(r"^###\s+(?P<id>Q-\d+)\b(?P<title>.*)$")
 OPEN_QUESTION_STATUS = re.compile(r"^-\s+Status:\s*(?P<status>\w+)", re.IGNORECASE)
@@ -57,7 +58,8 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HOW_TO_USE_FACTS = """How to use these facts (building-domain-knowledge, note-format.md):
   [agreed] [intended-only]   may be an expected result; name the note as the source
   [actual-only]              the app does it, nothing says it should: NOT an expected result, ask about it
-  [known-bug]                a known defect, the intended line next to it is the expected result
+  [known-bug]                a known defect, the intended line next to it is the expected result;
+                             its known-issues/ file (in ../testing-knowledge/) says how to recognise it
   [inferred] [none]          a guess: NOT an expected result
   Report anything that disagrees with these as a domain finding, never settle it yourself.
 """
@@ -74,7 +76,11 @@ SECTIONS_WITHOUT_SOURCES = ("tested in", "open questions")
 # Only an intended source makes a fact usable as an expected result; see note-format.md.
 INTENDED_KINDS = ("spec", "ticket", "user")
 ACTUAL_KINDS = ("code", "observed", "bug")
-SOURCE_KINDS = INTENDED_KINDS + ACTUAL_KINDS + ("inferred",)
+# `issue` points to a known-issues file for a gap that is not a defect (work planned for later,
+# agreed with the team); it is neither side, so the fact's status comes from its other sources.
+SOURCE_KINDS = INTENDED_KINDS + ACTUAL_KINDS + ("inferred", "issue")
+# Source kinds that must name their file in ../testing-knowledge/known-issues/.
+KNOWN_ISSUE_KINDS = ("bug", "issue")
 STATUSES = ("agreed", "intended-only", "actual-only", "known-bug", "inferred", "none")
 
 NOTE_TEMPLATE = """---
@@ -112,6 +118,9 @@ skill. Testing logistics (environments, logins, test data) are in
 - One note per concept in `concepts/`, linked with `[[slug]]`.
 - Every fact ends with its source in braces, see the skill's note-format.md.
 - Contradictions and gaps: [open-questions.md](open-questions.md).
+- Known defects: a fact with a `bug:` source names its file in
+  [../testing-knowledge/known-issues/](../testing-knowledge/known-issues/README.md),
+  where the testing knowledge says how to recognise it.
 - What was added, from where and why, and the user's decisions: [log.md](log.md).
 
 {start}
@@ -444,6 +453,31 @@ def cmd_index(args):
     print(f"{readme}: {len(domain.concepts)} concepts")
 
 
+def known_issue_warnings(root, concept, fact):
+    """Warnings for a `bug:` or `issue:` source that names no known-issues file, or one that is gone.
+
+    The file lives in the testing knowledge next to this folder. A file that is gone usually
+    means the issue was fixed and removed, so the fact should become the agreed one.
+    """
+    warnings = []
+    known_issues_dir = root.parent / "testing-knowledge" / "known-issues"
+    for source in fact.sources:
+        kind = source_kind(source)
+        if kind not in KNOWN_ISSUE_KINDS:
+            continue
+        match = KNOWN_ISSUE_FILE.search(source)
+        if match is None:
+            warnings.append(f"{concept.path.name}: '{source}' names no known-issues/<file>.md; "
+                            "add the file in ../testing-knowledge/known-issues/ and name it here")
+            continue
+        if not known_issues_dir.is_dir():
+            continue
+        if not (known_issues_dir / match.group(1)).is_file():
+            warnings.append(f"{concept.path.name}: known-issues/{match.group(1)} is gone (fixed?) but "
+                            f"'{shorten(fact.text)}' still cites it; ask the user before rewriting the fact")
+    return warnings
+
+
 def cmd_lint(args):
     if not args:
         sys.exit("usage: lint DIR [--stale-days 180]")
@@ -476,6 +510,7 @@ def cmd_lint(args):
             for source in fact.sources:
                 if source_kind(source) not in SOURCE_KINDS:
                     warnings.append(f"{name}: unknown source kind in '{source}' (use {', '.join(SOURCE_KINDS)})")
+            warnings.extend(known_issue_warnings(root, concept, fact))
         unconfirmed = status_counts(concept).get("actual-only", 0)
         if unconfirmed:
             warnings.append(f"{name}: {unconfirmed} actual-only facts (code or behaviour, nothing says it should be so); "

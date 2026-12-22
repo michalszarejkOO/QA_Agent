@@ -219,8 +219,18 @@ report, never a value):
 ```
 
 One file per issue: what happens, where (environment, screen or endpoint),
-the ticket, how to recognise it in a run, and the workaround if any. The list
-holds only what is still broken: when an issue is fixed, its file and its
+the ticket (or why there is none: "not filed yet", "not filed on purpose:
+very low risk", "expected: planned for later"), how to recognise it in a run,
+the workaround if any, and a `Domain:` line naming the concept it touches
+(`- **Domain:** [order](../../domain-knowledge/concepts/order.md)`) when the
+product has domain knowledge. The domain line that describes the defect
+cites this file back (`bug: ABC-530 known-issues/<slug>.md`; `building-domain-knowledge`,
+note-format.md), so either side leads to the other. The list
+holds only what is still broken: when an issue is fixed (a retest confirms
+it, or a run no longer sees it), the user is **always asked**, whatever
+`updateProjectSkill` says, in one question that shows the file and index row
+to delete, the workarounds that change and the domain line that becomes the
+agreed fact (`building-domain-knowledge`, "Always ask", item 5). On the yes, its file and its
 index row are deleted (the ticket and the regression suite keep the history);
 when only part of it is fixed, only that part goes. The fix doesn't vanish from
 what the agent knows: the behaviour it settled goes to the domain knowledge as
