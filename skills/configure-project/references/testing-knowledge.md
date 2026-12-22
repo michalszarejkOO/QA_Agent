@@ -109,7 +109,7 @@ ticket itself. Keep each file small enough to be read whole, every time:
 
 - **A topic file stays under about 300 lines.** When an addition takes it
   past that, propose splitting it by sub-topic (for example `payments.md` into
-  `payments-sadad.md` and `payments-invoices.md`), each with its own
+  `payments-gateway.md` and `payments-invoices.md`), each with its own
   `Read when:` and index row, and nothing lost or duplicated.
 - **Over 100 lines: a contents list at the top**, one line per `##` section,
   so a partial read still shows what the file covers.
@@ -273,7 +273,7 @@ differently. Regression and retest runs read the index before they start.
 One line per change, oldest first:
 
 ```markdown
-- 2026-12-22 rules.md: never delete SADAD payment records, archive them instead (ABC-530, approved by the user)
+- 2026-12-22 rules.md: never delete payment records, archive them instead (ABC-530, approved by the user)
 ```
 
 ## Hard rules
