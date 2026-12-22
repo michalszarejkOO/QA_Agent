@@ -87,10 +87,6 @@ evidence and notes.
    is still working, and that once it reports you'll update the handoff and
    then `/clear` is safe. When its result arrives, add it to the file (Done,
    Findings, Drafts) before offering `/clear`.
-6. **Shared project** (the product's `workDir` is in the shared QA projects
-   repo): the handoff is what a colleague's Claude continues from, but it stays
-   on this machine until pushed. When the user hands the ticket to someone
-   else, offer the push (sharing-qa-projects, "Pulling and pushing").
 
 ## Loading
 

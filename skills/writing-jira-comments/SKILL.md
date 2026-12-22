@@ -73,8 +73,11 @@ Say in one line which one you used ("Format: Emtethal project skill",
   says: Atlassian's own server (`uploadAttachmentToJiraIssue`), straight from
   the run folder. Never through `mcp-atlassian`, never via a copy in another
   folder.
-- Shared project (the product's `workDir` is in the shared QA projects repo)
-  with `pushWhen: task-end` in `~/.claude/environments/project-repo.json`:
+- Team knowledge (the product's config has a `sharedRepo`) with
+  `sharing.publishWhen` `task-end` (`preferences.py sharing`, the default):
   once the comment is posted or the draft is final, the ticket's work is
-  done; offer to push its notes (sharing-qa-projects, "Pulling and pushing":
-  `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/sync_repo.py check-push`, then the question, then `push`).
+  done. When the run changed the product's knowledge
+  (`python3 -I ~/.claude/skills/sharing-qa-projects/scripts/knowledge_sync.py status --workdir <workDir>`
+  lists files under "goes out with publish"), offer to publish them as a
+  pull request (sharing-qa-projects, "Publishing"); nothing goes out
+  without a yes.

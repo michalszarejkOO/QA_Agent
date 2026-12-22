@@ -32,9 +32,6 @@ conversation keeps the decisions and everything that goes to other people.
    the run stops after reading the tickets with the question and where each
    fix was merged. Say in one line what the run will do (keys, product,
    environment or "asks after reading", model).
-   Shared project: run `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/sync_repo.py claim <TICKET>` for each key and follow
-   sharing-qa-projects, "Ticket start" (someone else's ticket → ask before
-   retesting it).
 2. **Start a subagent** (`general-purpose`, model `sonnet`; `opus` for this run
    only when the user asks for it) with the brief and this instruction: "Load
    the retesting-tickets skill and follow 'The run' inside a subagent. You

@@ -45,7 +45,7 @@ repo's `skills/` or `agents/`.
 | [references/connectors.md](./references/connectors.md) | Every run, before asking about products | Discovering which Atlassian MCP connectors are available this session, resolving each one's site live, writing `atlassian-connectors.json` |
 | [references/product-config.md](./references/product-config.md) | For each product the user wants to configure | The question flow for one product (working directory, UI surfaces, API collection, credentials by variable name, where collections and environments are published, project skill and testing knowledge, where project secrets come from and pulling them) and how to assemble it into one `environments/<product>-<env>.json` file matching the example shapes exactly |
 | [references/testing-knowledge.md](./references/testing-knowledge.md) | Creating a product's testing knowledge, or writing a run's proposed lines into it | The `testing-knowledge/` format (index, topic files, setup.md, known-issues/, log.md), the no-credentials rule, how lines are added and committed |
-| [references/team-repo.md](./references/team-repo.md) | Creating a team knowledge repo, or before any change to how knowledge is shared | The team repo contract: layout, `products.json`, what a working directory maps to and what is never shared, the allowlist `.gitignore` and README templates in `assets/team-repo/` |
+| [references/team-repo.md](./references/team-repo.md) | Step 2b (a team knowledge repo), or before any change to how knowledge is shared | The team repo contract: layout, `products.json`, what a working directory maps to and what is never shared, the allowlist `.gitignore` and README templates in `assets/team-repo/` |
 | [references/local-settings.md](./references/local-settings.md) | After all products are configured, if the user wants it | Adding each product's working directory and repos to `additionalDirectories` in the user settings (`~/.claude/settings.json`), so runs can write there from any folder; an optional starter allowlist |
 
 ## Procedure
@@ -65,13 +65,29 @@ repo's `skills/` or `agents/`.
    says this project has no Jira/Confluence integration — later steps then omit the
    `jira` field and `api.confluence` block for every product.
 
-2b. **Shared QA projects repo.** Skip if the user's team doesn't share
-   projects, or if `project_repo.py show` (in
-   `skills/sharing-qa-projects/scripts/`) already prints a connected repo (say
-   which). Otherwise ask "Do you share QA projects with your team through a
-   company repo?" (**no** / yes). On a yes, follow the `sharing-qa-projects`
-   skill, "Connecting this machine". Colleagues' projects it lists can be set
-   up right there; products of this machine are added in step 3.
+2b. **Team knowledge repo.** Always ask, never force (someone has to be
+   first, and a product may have none): "Does your team have a repo with
+   project knowledge?" (tappable; say in one line what it is: the domain and
+   testing knowledge, project skills and secret-free config of each
+   product, shared through git, your working folders stay separate):
+   - **no** (suggested when unsure): go on with step 3 as usual; say
+     "podłącz repo zespołu" connects one later and "załóż repo wiedzy
+     zespołu" creates one;
+   - yes: follow `sharing-qa-projects`, "Connecting to a team repo": paste
+     the URL, clone it once (default `~/Projects/<repo name>`), read its
+     `products.json`, ask which products the user works on and join each
+     ("Joining a product": a workDir per product, default
+     `~/Projects/<Product>`, configs from `project.json`, the knowledge and
+     project skills copied in, `secrets` taken from `products.json` without
+     asking and `project_secrets.py pull` offered, the base recorded, then
+     the `.env.local` names from `setup.md` still missing), then the two
+     settings (`sharing.pull`, `sharing.publishWhen`). A joined product
+     needs no step 3; ask only what joining listed as `ask:`, then go on
+     with step 3 for products the repo doesn't have;
+   - we want one, nobody made it yet: follow "Creating a team repo" in
+     the same skill after the products are configured (end of step 3).
+   Step 7 then marks migration `024-project-repository` applied (its
+   "Fresh install" is skip: this step asks the same).
 
 3. **Configure one product at a time.** Ask "which product/repo do you want to
    configure first?" then follow
