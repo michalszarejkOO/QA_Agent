@@ -11,6 +11,16 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Login secret names now say whose account they are, not which part of the
+  app uses them: `ACME_STAGING_AUDITOR_PASSWORD` instead of
+  `ACME_STAGING_BACKOFFICE_PASSWORD`. The agent takes the account from an
+  existing `setup.md` row for it, the login's role or its e-mail, and
+  always shows each proposed name with the reason and asks before using it.
+  `setup.md` rows say whose account it is and where the config uses it.
+  The update lists old names like `..._BACKOFFICE_PASSWORD`, proposes the
+  new ones and asks "Rename to the proposed names?"; on yes it renames them
+  in `.env.local`, the configs, `setup.md` and other project files, and
+  offers to update the 1Password item.
 - At the start of a ticket test or retest the agent checks who the ticket
   is assigned to. When it's someone else, it asks before any work: work on
   it anyway, take it over after agreeing with that person, or stop. When
