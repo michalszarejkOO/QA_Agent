@@ -163,6 +163,15 @@ def login_env_names(workdir):
     return names
 
 
+def environment_config_files(workdir, environment):
+    """[(link in environments/ or the file itself, the real file)] of one environment's configs."""
+    found = []
+    for path, data in product_configs(workdir):
+        if environment_name(path, data) == environment:
+            found.append((Path(path), Path(path).resolve()))
+    return found
+
+
 def workdirs():
     """Every product workDir on this machine, each once, resolved."""
     seen = []
@@ -440,12 +449,33 @@ def environment_name(path, data):
     return stem
 
 
-def build_project_json(workdir, team_version=None):
+def shared_part(workdir, data):
+    """(shared body, personal dotted paths, code repo remotes) of one config, before the team's union."""
+    personal = set()
+    code_repos = {}
+    body = {key: value for key, value in data.items() if key not in ("product", "environment")}
+    shared = strip_value(body, workdir, personal, code_repos, "")
+    return shared, personal, code_repos
+
+
+def environment_fingerprints(workdir):
+    """{environment: hash of what this machine would share of it}; changes when its config changes."""
+    fingerprints = {}
+    for path, data in product_configs(workdir):
+        shared, personal, code_repos = shared_part(workdir, data)
+        fingerprints[environment_name(path, data)] = sha_of(canonical_json(
+            {"shared": shared, "personal": sorted(personal), "codeRepos": code_repos}))
+    return fingerprints
+
+
+def build_project_json(workdir, team_version=None, leave_out=None):
     """The product's secret-free config as shared in the repo.
 
     `team_version` is the repo's current project.json: its personalFields and
     codeRepos are kept (a union), so testers with different personal fields
-    don't keep rewriting each other's file.
+    don't keep rewriting each other's file. `leave_out` ({environment:
+    fingerprint}) names environments kept only on this machine: one is left
+    out while its fingerprint is unchanged.
     """
     configs = product_configs(workdir)
     if not configs:
@@ -453,13 +483,14 @@ def build_project_json(workdir, team_version=None):
     team_environments = {}
     if isinstance(team_version, dict):
         team_environments = team_version.get("environments") or {}
+    leave_out = leave_out or {}
+    fingerprints = environment_fingerprints(workdir) if leave_out else {}
     environments = {}
     for path, data in configs:
         name = environment_name(path, data)
-        personal = set()
-        code_repos = {}
-        body = {key: value for key, value in data.items() if key not in ("product", "environment")}
-        shared = strip_value(body, workdir, personal, code_repos, "")
+        if name in leave_out and leave_out[name] == fingerprints.get(name):
+            continue
+        shared, personal, code_repos = shared_part(workdir, data)
         team_entry = team_environments.get(name) or {}
         personal |= set(team_entry.get("personalFields") or [])
         merged_repos = dict(team_entry.get("codeRepos") or {})
@@ -600,6 +631,19 @@ class SyncRecord:
     published: List[dict] = field(default_factory=list)
     offered_on: Optional[str] = None
     pending_entry: Optional[dict] = None
+    # Environments a colleague removed from the team repo that stay on this
+    # machine: {name: {"fingerprint": ..., "decided": bool}}. Undecided ones
+    # wait for the user's answer; both are left out of project.json while
+    # their config is unchanged.
+    local_only: Dict[str, dict] = field(default_factory=dict)
+
+    def leave_out(self):
+        """{environment: fingerprint} for build_project_json."""
+        return {name: entry.get("fingerprint") for name, entry in self.local_only.items()}
+
+    def undecided_environments(self):
+        """Environments removed in the team repo that still wait for the user's answer."""
+        return sorted(name for name, entry in self.local_only.items() if not entry.get("decided"))
 
     def knows(self):
         """True after a first sync on this machine."""
@@ -649,7 +693,8 @@ def load_record(workdir, link):
     return SyncRecord(workdir=expand(workdir), url=data.get("url", ""), path=data.get("path", ""),
                       branch=data.get("branch", ""), commit=data.get("commit"), synced_at=data.get("syncedAt"),
                       files=data.get("files") or {}, published=data.get("published") or [],
-                      offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"))
+                      offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"),
+                      local_only=data.get("localOnly") or {})
 
 
 def save_record(record, link):
@@ -666,10 +711,13 @@ def save_record(record, link):
         "published": record.published,
         "offeredOn": record.offered_on,
         "pendingEntry": record.pending_entry,
+        "localOnly": record.local_only,
         "notes": "What this machine last agreed with the team knowledge repo (knowledge_sync.py). "
                  "files: the agreed sha256 of each shared file and the team commit it came from. "
                  "published: this machine's pull requests still waiting. pendingEntry: this product's "
-                 "products.json entry, sent with the next publish until the team repo has it.",
+                 "products.json entry, sent with the next publish until the team repo has it. "
+                 "localOnly: environments a colleague removed from the team repo that stay here "
+                 "(decided false: the user wasn't asked yet), left out of project.json while unchanged.",
     }
     path = record_path(record.workdir)
     temporary = path.with_name(path.name + ".tmp")

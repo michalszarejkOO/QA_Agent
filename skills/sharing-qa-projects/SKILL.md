@@ -41,7 +41,7 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 | Script | Does |
 | --- | --- |
 | `team_repo.py` | `branches URL`, `clone`, `products`, `create`, `push-branch`, `join`, `link`, `add-product`, `unlink`, `project-json` (see its docstring) |
-| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `offered`, `hook` |
+| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `hook` |
 | `register_sync_hook.py` | Registers `knowledge_sync.py hook` as a SessionStart hook (`setup.sh` runs it) |
 
 Settings: the product config's `sharedRepo` block (one per product), the
@@ -157,6 +157,21 @@ branch and every file changed only there is copied into the workDir;
 `project.json` changes are written into the configs (personal values stay).
 It lists what came in, created configs and their `ask:` lines.
 
+**An environment a colleague removed.** When the team's `project.json` no
+longer has an environment this machine still has (and hasn't changed since
+the last sync), pull lists it under "removed in the team repo by a
+colleague" and ends with exit 3; publish doesn't send it back meanwhile.
+For each one, show its config paths and ask "Kolega usunął środowisko X z
+repo zespołu. Usunąć je też tutaj?" (in the user's language, no default):
+
+- **yes**: `knowledge_sync.py environment --workdir W --name X --delete
+  --dry-run` lists the files (the link in `~/.claude/environments/` and the
+  real file), then the same without `--dry-run` removes them;
+- **no, keep it only here**: `--keep`. It stays on this machine, out of
+  `project.json`, and isn't asked about again. Once its config changes
+  here, it counts as this machine's change and goes out with the next
+  publish.
+
 ## Conflicts
 
 A file changed here and in the team since the last sync. Nothing was
@@ -195,6 +210,7 @@ minutes, per `sharing.pull`:
 - `ask`: asks the user whether to pull now;
 - `notify`: one line only; `manual`: nothing (no fetch, no pull requests).
 
-It also names conflicts (go through "Conflicts"), colleagues' open pull
+It also names conflicts (go through "Conflicts"), environments a colleague
+removed ("Pulling"), colleagues' open pull
 requests ("Colleagues' pull requests") and, with `publishWhen` next-day,
 knowledge of this machine not yet published ("Publishing").

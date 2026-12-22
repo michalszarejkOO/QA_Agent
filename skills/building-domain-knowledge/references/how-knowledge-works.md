@@ -228,7 +228,9 @@ itself is never pushed to directly.
 
 **Getting colleagues' changes.** Pulling updates the clone and copies what
 the team changed into your working directory; a change to `project.json`
-is written into your configs, and your personal values stay.
+is written into your configs, and your personal values stay. When a
+colleague removed an environment, Claude asks whether to delete it here
+too; if you keep it, it stays only on your machine and isn't sent back.
 
 **Conflicts.** After every sync Claude remembers what you and the team last
 agreed on, per file (the base). Next time it compares each file with it:

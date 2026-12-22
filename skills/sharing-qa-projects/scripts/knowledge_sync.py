@@ -32,6 +32,11 @@ Usage:
       merges one pull request (after the user's yes), then pulls.
       --via-git merges the branch with git and pushes the team branch: only
       for a repo with no pull requests (a plain or local git remote).
+  knowledge_sync.py environment --workdir DIR --name ENV (--delete [--dry-run] | --keep)
+      answers "a colleague removed environment ENV from the team repo":
+      --delete removes its config here (the file and its environments/ link;
+      --dry-run only lists them), --keep keeps it on this machine only, left
+      out of project.json and not asked about again until its config changes.
   knowledge_sync.py hook                               SessionStart hook (every linked product)
   knowledge_sync.py offered --workdir DIR              records that publishing was offered today
 
@@ -224,7 +229,7 @@ def collect_sides(product):
             team_path = team_files.get(relative, root.repo / relative)
             sides[key] = (Side(read_bytes(local_path), local_path), Side(read_bytes(team_path), team_path), team_path)
     parsed, team_bytes = team_project_json(product)
-    local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed))
+    local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed, product.record.leave_out()))
     team_path = product.link.product_root() / pl.PROJECT_JSON
     sides[pl.PROJECT_JSON] = (Side(local_bytes, None), Side(team_bytes, team_path), team_path)
     return sides
@@ -261,8 +266,64 @@ def compare_one(local_sha, team_sha, base_sha, sent_sha):
     return CONFLICT
 
 
+def note_removed_environments(product):
+    """Finds environments a colleague removed from the team's project.json that this machine still has.
+
+    One that is unchanged here since the base becomes local-only and
+    undecided: left out of project.json (so publish doesn't send it back)
+    until the user answers. One changed here stays in project.json (the
+    change goes out as usual). An environment the team has again, or one
+    whose config changed here, stops being local-only. Saves the record when
+    anything changed.
+    """
+    team, _team_bytes = team_project_json(product)
+    if not isinstance(team, dict):
+        return
+    team_names = set((team.get("environments") or {}).keys())
+    changed = False
+    current = pl.environment_fingerprints(product.workdir)
+    for name, entry in list(product.record.local_only.items()):
+        # Back in the team repo, or changed here (the change is this machine's to publish).
+        if name in team_names or current.get(name) != entry.get("fingerprint"):
+            del product.record.local_only[name]
+            changed = True
+    base_bytes = base_content(product, pl.PROJECT_JSON, product.link.product_root() / pl.PROJECT_JSON)
+    base = None
+    if base_bytes is not None:
+        try:
+            base = json.loads(base_bytes.decode("utf-8"))
+        except ValueError:
+            base = None
+    if isinstance(base, dict):
+        base_environments = base.get("environments") or {}
+        removed = [name for name in base_environments if name not in team_names
+                   and name not in product.record.local_only]
+        if removed:
+            local = pl.build_project_json(product.workdir, base).get("environments") or {}
+            fingerprints = pl.environment_fingerprints(product.workdir)
+            for name in removed:
+                if name not in local:
+                    continue
+                if pl.canonical_json(local[name]) != pl.canonical_json(base_environments[name]):
+                    continue
+                product.record.local_only[name] = {"fingerprint": fingerprints.get(name), "decided": False}
+                changed = True
+    if changed:
+        pl.save_record(product.record, product.link)
+
+
+def removed_environment_lines(product):
+    """One line per environment a colleague removed that waits for the user's answer."""
+    lines = []
+    for name in product.record.undecided_environments():
+        paths = ", ".join(str(link) for link, _real in pl.environment_config_files(product.workdir, name))
+        lines.append(f"{name} (config here: {paths or 'none'})")
+    return lines
+
+
 def compare(product):
     """One FileState per shared file that exists on either side, sorted by key."""
+    note_removed_environments(product)
     states = []
     for key, (local, team, repo_path) in sorted(collect_sides(product).items()):
         state = compare_one(local.sha(), team.sha(), product.record.base_sha(key),
@@ -313,11 +374,25 @@ def command_status(workdir, no_fetch, as_json):
     states = compare(product)
     if as_json:
         print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
+                          "removedByColleague": product.record.undecided_environments(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
     else:
         print_states(states, product)
+        print_removed_environments(product)
     return EXIT_OK
+
+
+def print_removed_environments(product):
+    """Asks for a decision on environments a colleague removed from the team repo."""
+    lines = removed_environment_lines(product)
+    if not lines:
+        return False
+    print("removed in the team repo by a colleague, still here (ask the user: delete here too, or keep "
+          "only on this machine; environment --name ENV --delete or --keep):")
+    for line in lines:
+        print(f"  {line}")
+    return True
 
 
 def text_lines(data):
@@ -403,7 +478,8 @@ def current_local_sha(product, entry):
         team_version = None
         if entry.team.data is not None:
             team_version = json.loads(entry.team.data.decode("utf-8"))
-        return pl.sha_of(pl.canonical_json(pl.build_project_json(product.workdir, team_version)))
+        return pl.sha_of(pl.canonical_json(pl.build_project_json(product.workdir, team_version,
+                                                                 product.record.leave_out())))
     if entry.local.path is None or not entry.local.path.is_file():
         return None
     return pl.sha_of(entry.local.path.read_bytes())
@@ -510,6 +586,41 @@ def command_pull(workdir, decided_team, decided_mine):
     outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
     if outgoing:
         print(f"yours, not published yet: {len(outgoing)} file(s) (publish after the user's yes)")
+    if print_removed_environments(product):
+        return EXIT_DECISION
+    return EXIT_OK
+
+
+def command_environment(workdir, name, delete, keep, dry_run):
+    product = load_product(workdir)
+    if delete == keep:
+        raise SyncError("pass --delete or --keep")
+    files = pl.environment_config_files(product.workdir, name)
+    if keep:
+        fingerprint = pl.environment_fingerprints(product.workdir).get(name)
+        if fingerprint is None:
+            raise SyncError(f"no config of environment {name} on this machine")
+        product.record.local_only[name] = {"fingerprint": fingerprint, "decided": True}
+        pl.save_record(product.record, product.link)
+        print(f"kept on this machine only: {name} (left out of project.json until its config changes)")
+        return EXIT_OK
+    if not files:
+        print(f"no config of environment {name} on this machine")
+    for link, real in files:
+        print(f"remove: {link}")
+        if real != link:
+            print(f"remove: {real}")
+    if dry_run:
+        print("dry run: nothing removed")
+        return EXIT_OK
+    for link, real in files:
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        if real != link and real.exists():
+            real.unlink()
+    product.record.local_only.pop(name, None)
+    pl.save_record(product.record, product.link)
+    print(f"removed here: {name}")
     return EXIT_OK
 
 
@@ -836,6 +947,13 @@ def hook_one(product, pull_mode, publish_when, user, context):
         elif incoming:
             user.append(f"{name}: {len(incoming)} knowledge file(s) from the team wait; say \"pobierz wiedzę\" "
                         "/ \"pull the knowledge\" to get them")
+        removed = removed_environment_lines(product)
+        if removed:
+            context.append(f"{name}: a colleague removed these environments from the team repo, this machine "
+                           f"still has them: {'; '.join(removed)}. Ask the user per environment: \"A colleague "
+                           "removed environment X from the team repo. Delete it here too?\" Show the paths; "
+                           f"yes: {script} environment --workdir {product.workdir} --name X --delete; no: "
+                           "the same with --keep (kept only here, not asked again).")
         if conflicts:
             keys = ", ".join(entry.key for entry in conflicts)
             context.append(f"{name}: these knowledge files changed both here and in the team repo, nothing was "
@@ -927,6 +1045,12 @@ def parse_arguments(argv):
     merge.add_argument("--workdir", required=True)
     merge.add_argument("--request", required=True)
     merge.add_argument("--via-git", action="store_true")
+    environment = commands.add_parser("environment")
+    environment.add_argument("--workdir", required=True)
+    environment.add_argument("--name", required=True)
+    environment.add_argument("--delete", action="store_true")
+    environment.add_argument("--keep", action="store_true")
+    environment.add_argument("--dry-run", action="store_true")
     commands.add_parser("hook")
     offered = commands.add_parser("offered")
     offered.add_argument("--workdir", required=True)
@@ -946,6 +1070,9 @@ def run(arguments):
         return command_requests(arguments.workdir, arguments.json)
     if arguments.command == "merge":
         return command_merge(arguments.workdir, arguments.request, arguments.via_git)
+    if arguments.command == "environment":
+        return command_environment(arguments.workdir, arguments.name, arguments.delete, arguments.keep,
+                                   arguments.dry_run)
     if arguments.command == "offered":
         return command_offered(arguments.workdir)
     return command_hook()

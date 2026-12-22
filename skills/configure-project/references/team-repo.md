@@ -103,7 +103,11 @@ and goes in with the product's first publish.
 `project.json` is written by the scripts, never by hand: publishing builds it
 from the configs, pulling writes the team's version back into the configs
 and keeps each tester's personal values. A joining tester gets one config
-per environment from it, with `REPLACE_ME` in the personal fields.
+per environment from it, with `REPLACE_ME` in the personal fields. An
+environment a colleague removed from it isn't deleted here silently: pull
+asks, and one kept stays only on this machine (the sync record's
+`localOnly`), left out of what this machine publishes until its config
+changes.
 
 ## The product's link and the base
 

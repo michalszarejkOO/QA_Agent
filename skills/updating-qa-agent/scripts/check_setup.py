@@ -583,6 +583,11 @@ def shared_repo_check(r, products):
             continue
         record = list((ENV_DIR / "knowledge-sync").glob(f"{Path(os.path.expanduser(work_dir)).name}-*.json"))
         counts = status.get("counts") or {}
+        removed = status.get("removedByColleague") or []
+        if removed:
+            r.add("INFO", f"team knowledge: {label}: a colleague removed environment(s) {', '.join(removed)} "
+                  "from the team repo, still here",
+                  "in Claude: \"pobierz wiedzę\" (asks whether to delete them here or keep them only here)")
         if not record:
             r.add("INFO", f"team knowledge: {label}: never synced on this machine",
                   f"python3 -I {SHARING / 'knowledge_sync.py'} status --workdir {work_dir}, then pull or publish")
