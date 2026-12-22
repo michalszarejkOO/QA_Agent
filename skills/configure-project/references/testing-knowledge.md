@@ -210,6 +210,16 @@ One line per change, oldest first:
   it finds the working directory from its own location (the skill is in
   `<workDir>/skills/<product>/`) or from the product config, not from a
   hard-coded home path.
+- Self-contained: the knowledge never points to a file only one tester has
+  (`qa-evidence/`, `api-runs/`, `notes/`, a download, an archive). What a
+  topic needs from such a file (an SQL with its revert, a request body, a
+  recipe) is copied into the topic file as a code block, with its source
+  ticket; a one-off pointer is dropped and the ticket key kept (Jira holds
+  the evidence). Paths inside the working directory are written as
+  `{workDir}/...` (each tester's own, from the product config), links
+  between the two knowledge folders are relative, and other repos are named,
+  not given as one machine's path. Only runnable scripts live outside, in
+  the project skill's `scripts/`, listed in `scripts.md`.
 - Every script in the project skill's `scripts/` has a row in `scripts.md`:
   what it does, how to run it, and what it needs (secret names with their
   level, a Keychain item, a login). A new reusable script gets its row and
