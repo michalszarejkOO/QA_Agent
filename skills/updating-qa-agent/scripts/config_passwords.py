@@ -269,7 +269,7 @@ def setup_row(finding, name, where):
     else:
         surface = finding.path[1] if len(finding.path) > 1 else "app"
         what = f"Password of the {surface} test account on {finding.environment} (config `surfaces.{surface}.login`)"
-    return f"| `{name}` | project | {what} | {where} | - |"
+    return f"| `{name}` | project | {finding.environment} | {what} | {where} | - |"
 
 
 def add_setup_rows(workdir, rows):
@@ -286,8 +286,8 @@ def add_setup_rows(workdir, rows):
         lines += ["", "## Secrets", "",
                   "Values go into `<workDir>/.env.local` (project) or",
                   "`~/.claude/environments/.env.local` (user), never here.", "",
-                  "| Name | Level | What for | Where to get it | Also in |",
-                  "| --- | --- | --- | --- | --- |"] + added
+                  "| Name | Level | Environment | What for | Where to get it | Also in |",
+                  "| --- | --- | --- | --- | --- | --- |"] + added
     else:
         lines = lines[:insert_at] + added + lines[insert_at:]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

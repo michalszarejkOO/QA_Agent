@@ -157,18 +157,35 @@ Test-account passwords are rows here too: a product config holds only the
 variable's name (`surfaces.<surface>.login.passwordEnv`,
 `basicAuth.passwordEnv`), so every such name gets a `project` row.
 
+**A `project` name says whose it is and on which environment**:
+`<SYSTEM>_<ENVIRONMENT>_<WHAT>`, upper case, e.g. `ACME_STAGE_DB_PASSWORD`,
+`ACME_UAT_PASSWORD_PEPPER`, `PAYMENTS_STAGE_API_KEY`. The system is the one
+the value opens (the product itself, or another system it talks to); the
+environment is its name in the product's configs (`stage`, `uat`, `demo`, or
+a name the team uses such as `reh`). A value that is truly the same on every
+environment uses `ALL` (`ACME_ALL_SENTRY_TOKEN`). The same value under
+another tool's name (the app's own `PASSWORD_PEPPER`, an automation repo's
+`DB_PASSWORD`) still gets the full name here, and "Also in" names the other
+file. `user` names are personal and not tied to an environment
+(`BITBUCKET_API_TOKEN`). Before adding a new secret, the agent proposes a
+name in this form; an existing name without its environment is renamed
+before it is first pushed to 1Password, since a pushed name reaches every
+teammate.
+
 `setup.md` is what tells a colleague which names to put where; the
 "Level" column says `user` or `project`, so they know a `user` one may already
-be there from another project. A tool that needs the same value in its own
+be there from another project. "Environment" repeats the environment from the
+name (`stage`, `uat`, `all`; `-` for a `user` name), and "What for" says in
+plain words what the value is used for, so nobody has to guess from the name. A tool that needs the same value in its own
 file (an automation repo's `.env`, a Postman environment) gets it copied, and
 "Also in" says so.
 
 ```markdown
-| Name | Level | What for | Where to get it | Also in |
-| --- | --- | --- | --- | --- |
-| `STAGE_DB_PASSWORD` | project | Read-only DB access on stage | 1Password, item "Acme stage DB" | - |
-| `PASSWORD_PEPPER` | project | Hashing passwords of test users made in the DB | Vault, `stage/apps/acme` | `acme-automation/.env` |
-| `BITBUCKET_API_TOKEN` | user | Bitbucket API (repos, pipelines) | Bitbucket, Personal settings, API tokens | - |
+| Name | Level | Environment | What for | Where to get it | Also in |
+| --- | --- | --- | --- | --- | --- |
+| `ACME_STAGE_DB_PASSWORD` | project | stage | Read-only DB access on stage | 1Password, item "Acme stage DB" | - |
+| `ACME_STAGE_PASSWORD_PEPPER` | project | stage | Hashing passwords of test users inserted into the stage DB by hand; the app reads it as `PASSWORD_PEPPER` | Vault, `stage/apps/acme` | `acme-automation/.env` (as `PASSWORD_PEPPER`) |
+| `BITBUCKET_API_TOKEN` | user | - | Bitbucket API (repos, pipelines) | Bitbucket, Personal settings, API tokens | - |
 ```
 
 ### Sharing project secrets
@@ -387,8 +404,8 @@ Read when: setting up a new machine for Acme, or a script says a secret is missi
 Values go into `<workDir>/.env.local` (project) or
 `~/.claude/environments/.env.local` (user), never here.
 
-| Name | Level | What for | Where to get it | Also in |
-| --- | --- | --- | --- | --- |
+| Name | Level | Environment | What for | Where to get it | Also in |
+| --- | --- | --- | --- | --- | --- |
 ```
 
 `environments.md` (one section per environment config file):

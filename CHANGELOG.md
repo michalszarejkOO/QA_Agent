@@ -148,7 +148,10 @@ feature, written before the pull request, not one per commit.
   `.env.local` can be kept in one 1Password item in the team's vault, so a
   new tester pulls all its secrets at once; 1Password is the source of
   truth, and a value that differs on both sides is never overwritten without
-  your decision. Your own tokens never go to 1Password. The update moves
+  your decision. Your own tokens never go to 1Password. A project secret's
+  name says which system and environment it belongs to (for example
+  `ACME_STAGE_DB_PASSWORD`), and `setup.md` has an Environment column, so
+  nobody has to guess what a value is for. The update moves
   each password from the config into `.env.local` (names only, values never
   shown) and asks where each product's secrets come from (1Password, handed
   over by a person, or none), whether to keep the proposed variable names,

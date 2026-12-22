@@ -37,7 +37,7 @@ folder or above it.
 From Python (a project skill's script):
   sys.path.insert(0, str(Path.home() / ".claude/skills/configure-project/scripts"))
   import env_secrets
-  value = env_secrets.get("PASSWORD_PEPPER", workdir=WORK_DIR)
+  value = env_secrets.get("ACME_STAGE_PASSWORD_PEPPER", workdir=WORK_DIR)
 
 A product config never holds a password: `login.passwordEnv` and
 `basicAuth.passwordEnv` name the variable, and runs read the value with
@@ -222,7 +222,7 @@ def setup_rows(workdir):
     """(name, level) for each row of the Secrets table in <workdir>/testing-knowledge/setup.md.
 
     A row is one whose first cell is a name in backticks, e.g.
-    | `STAGE_DB_PASSWORD` | project | ... |. None when the file doesn't exist.
+    | `ACME_STAGE_DB_PASSWORD` | project | stage | ... |. None when the file doesn't exist.
     """
     path = Path(str(workdir)).expanduser() / SETUP_FILE
     if not path.is_file():
