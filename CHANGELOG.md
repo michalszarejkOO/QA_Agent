@@ -11,6 +11,15 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- At the start of a ticket test or retest the agent checks who the ticket
+  is assigned to. When it's someone else, it asks before any work: work on
+  it anyway, take it over after agreeing with that person, or stop. When
+  it isn't yours, by default it gives you the link to assign yourself and
+  changes nothing in Jira; you can instead let it assign the ticket after
+  your yes, through the Atlassian connector or through the Jira API with
+  your own API token (then the history shows only you). The update asks
+  "How should a ticket be assigned to you at the start of a test?" (link,
+  connector, api, never).
 - The agent now works as a tester: it follows the agreed test cases, asks
   before doing anything differently (other data, a skipped step, a
   workaround), announces each step against the plan, and treats code and the
