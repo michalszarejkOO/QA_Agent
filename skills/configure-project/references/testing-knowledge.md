@@ -27,6 +27,7 @@ testing-knowledge/
   README.md            intro + the index of topic files
   log.md               one line per change, oldest first
   setup.md             what a new tester needs on their machine
+  scripts.md           the project skill's scripts: what each does, how to run it, what it needs
   environments.md      one file per topic, as the product needs
   auth-and-test-data.md
   rules.md
@@ -191,6 +192,19 @@ One line per change, oldest first:
   anywhere in `testing-knowledge/` or the project skill. Name the variable and
   where it comes from (`setup.md`) instead. Found one while writing or moving?
   Stop, say so, and propose the `setup.md` entry that replaces it.
+- Scripts read secrets only through
+  `~/.claude/skills/configure-project/scripts/env_secrets.py` (`get NAME
+  --workdir <workDir>`): never a value in the code, never another repo's env
+  file, never a variable the user has to set by hand before the run. This
+  holds for one-off ticket scripts too. A script in the project skill is
+  shared with the team, so it doesn't depend on one person's folders either:
+  it finds the working directory from its own location (the skill is in
+  `<workDir>/skills/<product>/`) or from the product config, not from a
+  hard-coded home path.
+- Every script in the project skill's `scripts/` has a row in `scripts.md`:
+  what it does, how to run it, and what it needs (secret names with their
+  level, a Keychain item, a login). A new reusable script gets its row and
+  any new secret its `setup.md` row in the same change.
 - Personal data (your own e-mail, your own VPN profile name) only when a step
   needs it, marked as personal: the folder is shared with the team.
 - How the product works as a business goes to `domain-knowledge/`, not here.

@@ -106,7 +106,7 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
       by section: `What` (section or file) / `Goes to` (a topic file such as
       `environments.md`, `auth-and-test-data.md`, `database.md`,
       `payments.md`, `api-collection.md`, `ui-testing.md`, `setup.md`,
-      `rules.md`, `known-issues/<slug>.md`; or `domain-knowledge` for how the
+      `rules.md`, `scripts.md` (one row per script in the skill's `scripts/`: what it does, how to run it, what it needs), `known-issues/<slug>.md`; or `domain-knowledge` for how the
       product works; or `stays` for router content: the product paragraph,
       "Where things are", "Environments" with names and URLs, "Before you
       start", "Jira QA comment", the scripts list) / `Why` (one line). Keep
@@ -115,7 +115,7 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
       topic file over about 300 lines (split a big reference by sub-topic),
       a contents list over 100 lines, and long data lists as
       "search, don't read whole" files.
-   3. **Credentials.** Scan what would move and what stays (passwords, tokens,
+   3. **Credentials.** Scan the skill's `scripts/` too: a script that holds a value, reads another repo's env file or needs a variable set by hand is switched to `env_secrets.py` (testing-knowledge.md, "Hard rules"). Scan what would move and what stays (passwords, tokens,
       API keys, peppers, JWT secrets, private keys; also run
       `python3 -I ~/.claude/skills/testing-api/scripts/scan_secrets.py` on the
       skill folder when it's there). List each finding by file and line,
