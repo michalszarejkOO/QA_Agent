@@ -252,7 +252,7 @@ publishing always asks first):
 | Setting | Options |
 | --- | --- |
 | How colleagues' knowledge arrives (`sharing.pull`) | **auto**: pulled when Claude starts, you get one line; ask: Claude asks first; notify: Claude only says so; manual: only when you ask |
-| When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a ticket that changed the knowledge; next-day: at the first session of the next day; manual: only when you ask |
+| When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a task that changed the knowledge (a ticket run, test cases, domain notes); next-day: at the first session of the next day; manual: only when you ask |
 
 **Still planned:** sharing one ticket's handoff and test cases on request
 ("udostępnij ABC-123") so a colleague can take it over; until then a

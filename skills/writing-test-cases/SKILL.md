@@ -119,6 +119,12 @@ case:
    case numbers and earlier runs) and give its full path. When `qa-tester`
    uses this method inside its run it can't write files; it returns the
    cases and the conversation that started it saves them.
+8. **Knowledge last** (only when this is the whole task, not a step inside a
+   ticket run): lines the gates proposed for `data-readiness.md` are handled
+   per `updateProjectSkill`, as configure-project
+   `references/preferences.md`, "After a test run", step 4 says; when they
+   changed the knowledge, end with "Offering to publish the knowledge" from
+   the same file.
 
 ### Output
 

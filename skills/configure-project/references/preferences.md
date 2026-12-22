@@ -154,7 +154,7 @@ with `preferences.py sharing [--pull MODE] [--publish-when WHEN]`.
 | | `ask` | Claude asks before pulling |
 | | `notify` | Claude only says there is something new |
 | | `manual` | Nothing at session start; you pull by asking |
-| `sharing.publishWhen` | `task-end` (default) | After a ticket, when its run changed the knowledge, Claude offers to publish it as a pull request |
+| `sharing.publishWhen` | `task-end` (default) | At the end of a task that changed the knowledge (a ticket run, test cases, domain findings), Claude offers to publish it as a pull request ("Offering to publish the knowledge" below) |
 | | `next-day` | At the first session of a day, Claude offers what wasn't published before |
 | | `manual` | Only when you ask |
 
@@ -199,7 +199,30 @@ This is the end of every ticket run, web, mobile or API (`qa-tester` via
    `building-domain-knowledge`, "Collecting findings after a run", says. When
    both are `ask`, ask the two questions together. This comes after every other
    action and question, so the user answers it with the whole run in view.
-5. Close with one line per action: what was done (with link), or "kept as draft".
+5. **Offer to publish**, once the knowledge is written: "Offering to publish
+   the knowledge" below. It doesn't depend on the Jira comment; a run without
+   one gets the offer too.
+6. Close with one line per action: what was done (with link), or "kept as draft".
+
+## Offering to publish the knowledge
+
+The last step of every task that wrote to a product's knowledge: a ticket run
+(step 5 above), test cases (`writing-test-cases`), an answered question about
+the product, domain findings or answers to open questions
+(`building-domain-knowledge`), a first domain build, a testing-knowledge line
+added on request. It comes after the files are written and committed, so the
+check sees this task's changes.
+
+1. Only for a product whose config has a `sharedRepo` and whose
+   `sharing.publishWhen` (`preferences.py sharing`) is `task-end`, the
+   default. `next-day` and `manual`: say nothing here.
+2. Run
+   `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/knowledge_sync.py status --workdir <workDir>`.
+   Nothing under "goes out with publish": say nothing.
+3. Otherwise offer to publish those files as a pull request
+   (`sharing-qa-projects`, "Publishing"). Nothing goes out without a yes;
+   a no is recorded there (`knowledge_sync.py offered`), so the next-day
+   reminder doesn't repeat it today.
 
 ## Claude Code permissions
 

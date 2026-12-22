@@ -252,6 +252,12 @@ decisions, not the agent's findings.
    `domain-knowledge/`. Never push on your own (a push to a shared repo is the
    user's call). No git repo →
    say the change is saved but not versioned.
+7. When this write ends the task (no other step of a ticket run comes
+   after it), offer to publish: configure-project `references/preferences.md`,
+   "Offering to publish the knowledge" (only with a team repo and
+   `sharing.publishWhen` `task-end`). The same closes a batch of answered
+   questions, a first build and a refresh. Inside a ticket run, the run's own
+   last step makes the offer once, for everything it wrote.
 
 ## Asking the open questions
 
@@ -273,7 +279,8 @@ or `team` (note-format.md). The ones for the user are asked in batches:
   note-format.md: resolved with `Answer`, or `Ask:` moved on), log a
   `decision` line per answer, `index`, `lint`, and commit in the repo that
   contains the folder (`Domain: answers to Q-002, Q-003`). Then say how many are left
-  and ask whether to continue; stop at the first no.
+  and ask whether to continue; stop at the first no. After the last batch,
+  offer to publish ("Applying a finding", step 7).
 - **For the PO or the team**: `domain.py questions DIR --for po` gives the list
   to take to refinement (`preparing-refinement-questions` can use it); their
   answers come back through the user and are written the same way.
@@ -285,8 +292,9 @@ the migration that offers it. It reads a lot, so it runs in subagents and only
 findings reach the main conversation. Follow
 [references/bootstrap.md](./references/bootstrap.md): skeleton, a concept list
 the user approves, one read-only subagent per source (spec, code, Jira history,
-what QA already knows), merge, lint, the summary with the open questions, and a
-commit after the user's yes.
+what QA already knows), merge, lint, the summary with the open questions, a
+commit after the user's yes, and then the offer to publish ("Applying a
+finding", step 7).
 
 ## Keeping it current
 

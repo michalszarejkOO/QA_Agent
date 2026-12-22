@@ -73,11 +73,7 @@ Say in one line which one you used ("Format: Acme project skill",
   says: Atlassian's own server (`uploadAttachmentToJiraIssue`), straight from
   the run folder. Never through `mcp-atlassian`, never via a copy in another
   folder.
-- Team knowledge (the product's config has a `sharedRepo`) with
-  `sharing.publishWhen` `task-end` (`preferences.py sharing`, the default):
-  once the comment is posted or the draft is final, the ticket's work is
-  done. When the run changed the product's knowledge
-  (`python3 -I ~/.claude/skills/sharing-qa-projects/scripts/knowledge_sync.py status --workdir <workDir>`
-  lists files under "goes out with publish"), offer to publish them as a
-  pull request (sharing-qa-projects, "Publishing"); nothing goes out
-  without a yes.
+- Team knowledge: the offer to publish the run's knowledge doesn't come
+  here. It comes after the knowledge is written, as the run's last step
+  (configure-project `references/preferences.md`, "Offering to publish the
+  knowledge").

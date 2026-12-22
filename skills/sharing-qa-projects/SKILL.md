@@ -91,7 +91,7 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
 7. **The two settings**, when not set yet (`preferences.py sharing` prints
    the current values): ask how colleagues' knowledge arrives (**auto**
    pulled at session start, you get one line / ask / notify / manual) and
-   when Claude offers to publish yours (**task-end** after a ticket that
+   when Claude offers to publish yours (**task-end** after a task that
    changed the knowledge / next-day / manual; publishing always asks). Save
    with `preferences.py sharing --pull MODE --publish-when WHEN`.
 
@@ -131,8 +131,9 @@ output:
 
 ## Publishing
 
-When `sharing.publishWhen` says so (task-end: the run changed the
-knowledge; next-day: the session-start note) or when the user asks:
+When `sharing.publishWhen` says so (task-end: a task changed the
+knowledge, offered as configure-project `references/preferences.md`,
+"Offering to publish the knowledge", says; next-day: the session-start note) or when the user asks:
 
 1. `knowledge_sync.py publish --workdir W --dry-run`. Show the list: each
    file and whether it's new, changed or removed, the products.json entry

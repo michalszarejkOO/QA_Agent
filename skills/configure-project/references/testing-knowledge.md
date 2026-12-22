@@ -360,6 +360,9 @@ Applying one:
    files under `testing-knowledge/`, message
    `Testing knowledge: <what> (<TICKET>)`. Never push on your own: a push
    to a shared repo is the user's call. No repo → say it's saved but not versioned.
+5. When this write ends the task, offer to publish it
+   ([preferences.md](./preferences.md), "Offering to publish the knowledge");
+   inside a ticket run, the run's last step does it once.
 
 ## Creating it
 
