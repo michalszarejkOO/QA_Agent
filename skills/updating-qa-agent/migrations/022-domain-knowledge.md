@@ -30,8 +30,9 @@ directory (`workDir`), next to each other, instead of inside the project skill:
 
 The project skill becomes a short router: what the product is, where things
 are, the steps before a task (pointing to both folders), its scripts. Both
-folders travel with the working directory when it's shared with the team
-(a company git repo), and the skill stays small. The folder names are
+folders and the project skill are what the team shares (copied to the team
+knowledge repo by `sharing-qa-projects`; the working directory itself is
+never that repo), and the skill stays small. The folder names are
 fixed. Notes built earlier in `<projectSkill>/references/domain-knowledge/`
 move to `{workDir}/domain-knowledge/`.
 
@@ -59,8 +60,8 @@ domain knowledge's first build in step 10.
 
 1. **Explain (runs by itself).** Say in three or four lines: each product now
    keeps how it works (`domain-knowledge/`) and how to test it
-   (`testing-knowledge/`) as two folders in its working directory, shared with
-   the team along with it; the project skill becomes a short map that points
+   (`testing-knowledge/`) as two folders in its working directory, which the
+   team knowledge repo shares; the project skill becomes a short map that points
    to them; ticket runs, test cases and refinement questions read both, and
    add to them after every ticket (with your yes, per the preferences).
    Secrets never go into either: they live in two local files, the product's

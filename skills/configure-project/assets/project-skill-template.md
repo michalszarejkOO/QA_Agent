@@ -14,7 +14,7 @@ own, so this skill never holds one machine's path.
 
 **This skill is the map, not the knowledge.** What {{PRODUCT_TITLE}} needs
 lives in two folders of its working directory, shared with the team together
-with it:
+with this skill through the team knowledge repo (`sharing-qa-projects`):
 
 - `{workDir}/testing-knowledge/`: how to test it (environments and their
   quirks, logins and test data, DB access, the API collection, rules, setup,

@@ -10,9 +10,11 @@ directory (`workDir` from the product config), next to each other:
 
 The project skill (`projectSkill`) is only the router: what the product is,
 where things are, the steps before a task, a short list of the scripts. It points to both
-folders and doesn't repeat them. Both folders travel with the working
-directory when it's shared with the team (a company git repo), and the
-folder names are fixed: skills find them as `{workDir}/domain-knowledge/` and
+folders and doesn't repeat them. Both folders, the project skill and the
+product's `project.json` are shared with the team by copying them to the
+team knowledge repo (`sharing-qa-projects`, [team-repo.md](./team-repo.md));
+the working directory itself is never that repo. The folder names are
+fixed: skills find them as `{workDir}/domain-knowledge/` and
 `{workDir}/testing-knowledge/`.
 
 A fact about how the product should behave ("an audit request can't be

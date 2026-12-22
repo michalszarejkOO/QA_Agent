@@ -28,9 +28,9 @@ sharing with the team, and says what is built and what is only planned.
 `<workDir>/domain-knowledge/`, next to `<workDir>/testing-knowledge/`.
 `workDir` comes from the product file in `~/.claude/environments/` (or
 `$CLAUDE_CONFIG_DIR/environments/`) whose `ticketPrefixes` or name match. The
-name is fixed. The folder travels with the working directory when it's shared
-with the team (a company git repo), and its git history is the history of
-what was learned.
+name is fixed. It is shared with the team by copying it to the team knowledge
+repo (`sharing-qa-projects`; the working directory itself is never that
+repo), and `log.md` keeps the history of what was learned.
 
 ```
 domain-knowledge/
@@ -82,7 +82,7 @@ domain folder):
 | MUST | Anything doubtful is asked, always, in every mode (see "Always ask"). Nothing becomes agreed knowledge without an intended source or the user's answer |
 | MUST | A contradiction never overwrites a fact. It goes to `open-questions.md` with both sides and their sources, and to the user as a question |
 | NEVER | Code or observed behaviour as the expected result of a test, or as a rule in an answer, without an intended source. Quote it as "the app does X; nothing confirms it should" |
-| MUST | Present tense, the current state of the product. When a fix changes behaviour, rewrite the fact and cite the ticket; the old state lives in git history |
+| MUST | Present tense, the current state of the product. When a fix changes behaviour, rewrite the fact and cite the ticket; the old state lives in `log.md` and the team repo's history |
 | MUST | Run `index` and `lint` after every change, fix every ERROR before committing |
 | MUST | Every change to the notes gets a line in `log.md` (`domain.py log`), in the same commit: what changed, which notes (`[[slug]]`), where it came from (ticket, commit, page). Every answer to an "Always ask" question gets a `decision` line with the question and the answer. The log is how anyone later sees why a fact is believed |
 | MUST | Writes follow `updateDomainKnowledge` (`preferences.py get updateDomainKnowledge --product PRODUCT`) only for changes that need no decision (see "Collecting findings"); `auto` never skips a question from "Always ask" |
