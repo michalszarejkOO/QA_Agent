@@ -206,8 +206,9 @@ block in every environment file of one `workDir`):
 
 Only the product file goes to 1Password, never your own
 `~/.claude/environments/.env.local`; with a `setup.md`, only its `project`
-names are pushed. Pull never overwrites a value that differs on this machine
-without your decision, and push stops when the item changed since this
+names are pushed. 1Password is the source of truth: pull takes a value
+changed only there, and never overwrites one that also changed on this
+machine without your decision, and push stops when the item changed since this
 machine last synced it (a small record per product in
 `~/.claude/environments/secrets-sync/`, hashes only). After a project secret
 is added or changed, the `publishProjectSecrets` preference (`ask`, `auto`,

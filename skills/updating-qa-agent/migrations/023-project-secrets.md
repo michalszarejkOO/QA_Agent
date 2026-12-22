@@ -111,8 +111,8 @@ password. The scripts compare and move values themselves.
    - **The item exists** (a teammate migrated first): offer **Pobierz
      teraz** (suggested) / **Nie teraz**. On yes run `project_secrets.py pull
      --workdir <workDir>`; for each name it lists (exit 3), ask whether to
-     keep 1Password's value or this machine's, suggesting 1Password's for
-     "changed in 1Password", and run it again with `--onepassword NAME` /
+     keep 1Password's value (suggested: it's the source of truth) or this
+     machine's, and run it again with `--onepassword NAME` /
      `--local NAME`. Then, if `status` still shows names "not in 1Password
      yet", offer the push below.
    - **No item yet, or names only here:** show `project_secrets.py push

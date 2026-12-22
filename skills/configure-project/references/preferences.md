@@ -76,7 +76,7 @@ connected" until the key is set.
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or
 environment changed in the Postman app after the check (`updateLocalApp`), a
-project secret changed in 1Password since this machine last synced it, or a
+project secret changed both in 1Password and on this machine since the last sync, or a
 first upload that creates the product's secrets item (`publishProjectSecrets`), a
 production environment in an upload, secret-scan findings for Confluence, a likely duplicate found by
 `find-duplicates` before filing a bug, a required Jira field with no value, data

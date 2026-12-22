@@ -186,11 +186,13 @@ How a new tester gets the `project` values is the product's `secrets.source`
 report, never a value):
 
 - `status` compares `<workDir>/.env.local` with the item and changes nothing.
-- `pull` adds what the machine lacks and never overwrites a value that
-  differs here: it lists those names and exits 3, and runs again with
-  `--onepassword NAME` (take 1Password's) or `--local NAME` (keep this
-  machine's) per name, after the user decides. For a name only changed in
-  1Password since this machine last synced, suggest 1Password's.
+- `pull` treats 1Password as the source of truth: it adds what the machine
+  lacks and takes a value changed only in 1Password since this machine last
+  synced, and says which names it updated. A value changed here too (or any
+  difference before the first sync) is never overwritten: it lists those
+  names and exits 3, and runs again with `--onepassword NAME` (take
+  1Password's, suggested) or `--local NAME` (keep this machine's) per name,
+  after the user decides.
 - `push` writes this machine's project values into the item (creates it the
   first time). Only names `setup.md` lists at level `project` go up; `user`
   names and names without a row stay on this machine and are listed. A name

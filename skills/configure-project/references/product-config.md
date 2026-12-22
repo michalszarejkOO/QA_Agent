@@ -368,9 +368,10 @@ entirely — a product needs at least one of the two, per `validate_environments
      are linked, since the script finds the product through them):
      - **The item exists** (a teammate set it up): run
        `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>`.
-       It writes `.env.local` (mode 600) and never overwrites a value that
-       differs here: for each name it lists (exit 3), ask which to keep,
-       1Password's or this machine's, and run it again with
+       It writes `.env.local` (mode 600). 1Password is the source of truth:
+       a value changed only there is taken; one that also changed here is
+       never overwritten: for each name it lists (exit 3), ask which to keep,
+       1Password's (suggested) or this machine's, and run it again with
        `--onepassword NAME` / `--local NAME`.
      - **No item yet** (first on the team): say the first push creates it,
        run `project_secrets.py push --workdir <workDir> --dry-run`, show the

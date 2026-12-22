@@ -23,8 +23,10 @@ Usage:
   project_secrets.py status --workdir DIR
       compares .env.local with the 1Password item, names only; changes nothing
   project_secrets.py pull --workdir DIR [--onepassword NAME]... [--local NAME]...
-      writes the item's values into .env.local (mode 600); a name whose value
-      differs on this machine is never overwritten without a decision
+      writes the item's values into .env.local (mode 600); 1Password is the
+      source of truth: a value changed only in 1Password since the last sync
+      is taken, one changed on this machine too is never overwritten without
+      a decision
   project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--dry-run]
       writes this machine's project values into the item (creates it if missing);
       a name changed in 1Password since this machine last synced needs a decision
@@ -414,8 +416,8 @@ PULL_ACTIONS = {
     NEW_LOCAL: "keep (push shares it)",
     CHANGED_LOCALLY: "keep (push shares it)",
     REMOVED_IN_1PASSWORD: "keep (someone removed it from 1Password)",
-    CHANGED_IN_1PASSWORD: "decide (suggested: 1Password's)",
-    CHANGED_ON_BOTH: "decide",
+    CHANGED_IN_1PASSWORD: "update (changed only in 1Password)",
+    CHANGED_ON_BOTH: "decide (suggested: 1Password's, the source of truth)",
 }
 
 PUSH_ACTIONS = {
@@ -561,7 +563,7 @@ def command_pull(settings, decided, scratch):
     changes = {}
     report = []
     for entry in states:
-        if entry.state in (NEW_IN_1PASSWORD, REMOVED_LOCALLY):
+        if entry.state in (NEW_IN_1PASSWORD, REMOVED_LOCALLY, CHANGED_IN_1PASSWORD):
             changes[entry.name] = remote.values[entry.name]
             report.append(f"  {entry.name}: {entry.pull_action}")
         elif entry.pull_action.startswith("decide"):
