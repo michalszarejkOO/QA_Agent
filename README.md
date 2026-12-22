@@ -447,6 +447,12 @@ both are applied only after the user approves (or by the preference), and
 never added to this repo or to Claude's memory. Dropping a project means
 deleting its `workDir`, and the config, output and knowledge all go with it.
 
+How the two folders work together (growing after each run, known issues and
+their link to the domain notes, secrets and the 1Password item, sharing with a
+team, what's built and what's planned) is explained in one place:
+[skills/building-domain-knowledge/references/how-knowledge-works.md](skills/building-domain-knowledge/references/how-knowledge-works.md).
+Ask Claude "jak działa wiedza domenowa" and it answers from that file.
+
 ## Eval suite
 
 `.claude-plugin/plugin.json` and `evals/` exist solely so `claude plugin eval .` can

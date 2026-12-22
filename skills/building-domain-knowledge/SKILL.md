@@ -1,7 +1,7 @@
 ---
 name: building-domain-knowledge
-description: Builds and keeps current a product's domain knowledge — how the product works as a business (its concepts, their states and transitions, rules, roles, integrations and how they connect) — as linked concept notes in the domain-knowledge/ folder of the product's working directory, every fact with its source, keeping how it should work (spec, AC, the user) apart from how it does work (code, environment), so a bug is never learned as a rule; every disagreement is asked. Built once from Confluence, code, Jira history and QA notes, grown by every test run's domain findings (updateDomainKnowledge preference), with a log of what was learned and decided; the links show what a ticket touches. scripts/domain.py indexes, lints, logs and walks relations.
-when_to_use: "Trigger on: 'zbuduj wiedzę domenową', 'jak działa X w aplikacji', 'co jest powiązane z Y', 'dopisz to do wiedzy domenowej', 'odśwież wiedzę domenową', 'zadaj mi pytania domenowe', 'ask me the domain questions', the session-start note about open domain questions, 'build the domain knowledge for ABC', 'how does X work in the product', 'what is linked to Y', domain findings returned by qa-tester, testing-api or retesting-tickets, and the context step of a ticket run, test cases or refinement questions when the product has a domain-knowledge/ folder. Do NOT trigger for testing logistics such as environments, logins, test data and gotchas (those go to the product's testing-knowledge/ folder) or for one ticket's working notes (qa-evidence/ABC-123/notes/)."
+description: Builds and keeps current a product's domain knowledge — how the product works as a business (concepts, states, rules, roles, integrations, how they connect) — as linked concept notes in the working directory's domain-knowledge/, every fact with its source, keeping how it should work (spec, AC, the user) apart from how it does work (code, environment), so a bug is never learned as a rule; every disagreement is asked. Built once from spec, code, Jira and QA notes, grown by each run's domain findings (updateDomainKnowledge preference), with a log of decisions; links show what a ticket touches. scripts/domain.py indexes, lints, logs and walks relations. Also explains how the domain and testing knowledge work and are shared.
+when_to_use: "Trigger on: 'zbuduj wiedzę domenową', 'jak działa X w aplikacji', 'co jest powiązane z Y', 'dopisz to do wiedzy domenowej', 'odśwież wiedzę domenową', 'zadaj mi pytania domenowe', 'ask me the domain questions', the session-start note about open domain questions, 'build the domain knowledge for ABC', 'how does X work in the product', 'jak działa wiedza domenowa', 'jak działa udostępnianie wiedzy', 'how does the knowledge work', domain findings returned by qa-tester, testing-api or retesting-tickets, and the context step of a ticket run, test cases or refinement questions when a domain-knowledge/ folder exists. Do NOT trigger for testing logistics such as environments, logins, test data and gotchas (they go to testing-knowledge/) or for one ticket's working notes (qa-evidence/ABC-123/notes/)."
 ---
 
 # Building domain knowledge
@@ -13,6 +13,15 @@ works**: what an order is, which statuses it moves through and who moves
 it, which rule blocks what, what depends on a payment. It's built once from the
 sources and grows with every ticket, so each session starts knowing more than
 the last one did.
+
+## How the knowledge works (questions about it)
+
+"Jak działa wiedza domenowa", "co idzie do repo zespołu", "skąd agent bierze
+hasła", "what happens with known issues after a fix": read
+[references/how-knowledge-works.md](./references/how-knowledge-works.md) and
+answer from it in plain words, then point to the detailed file for the part
+asked about. It covers both folders, how they grow, known issues, secrets and
+sharing with the team, and says what is built and what is only planned.
 
 ## Where it lives
 
