@@ -24,8 +24,9 @@ Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
 
 ## Fresh install
 
-`ask`: the user chooses how the gates run, and configure-project step 5b asks
-it on a new machine through this migration.
+`skip`: configure-project asks the same question in its step 5b (`planGates`,
+before step 7 marks this migration applied), and `./setup.sh` in its step 1
+links the `test-plan-reviewer` agent.
 
 ## Steps
 
@@ -42,9 +43,10 @@ it on a new machine through this migration.
    raportem agent ma uruchamiać niezależne bramki kontrolne?" (in the user's
    language), with the three options and descriptions from configure-project
    `references/preferences.md`, "Choosing in the setup wizard":
-   - **auto**: the gates run by themselves; 2–4 extra agent runs per ticket.
-   - **ask**: the agent asks before each gate.
-   - **never**: no gates; the tester rules still apply.
+   - **auto** (suggested): the gates run by themselves; 2–4 extra agent runs
+     per ticket.
+   - ask: the agent asks before each gate.
+   - never: no gates; the tester rules still apply.
 4. **Save (runs by itself).** `python3 -I
    ~/.claude/skills/configure-project/scripts/preferences.py set planGates
    <auto|ask|never>`. Show `preferences.py show`.

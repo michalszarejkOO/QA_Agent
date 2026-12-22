@@ -168,6 +168,14 @@ repo's `skills/` or `agents/`.
    pytania domenowe"). Save with `scripts/preferences.py set
    askDomainQuestions <value>`. Ask this even when the preferences file
    already exists but has no `askDomainQuestions` in `actions`.
+   Then ask about the gates (`planGates`, same reference, "Choosing in the
+   setup wizard"): **auto** (suggested; an independent read-only agent checks
+   the plan, the test data and the environment before a test, and the results
+   before the report), **ask** (asks before each gate) or **never**. Save it
+   with `scripts/preferences.py set planGates <auto|ask|never>`, here too
+   before step 7 marks migration `025-plan-gates` applied. Ask this even
+   when the preferences file already exists but has no `planGates` in
+   `actions`.
    If any product has a mobile surface (a `surfaces.*.platform`), also ask how
    physical devices are reached (`mobile.connection`, see
    [references/preferences.md](./references/preferences.md), "Mobile devices"):
@@ -183,13 +191,6 @@ repo's `skills/` or `agents/`.
    no import). Save it with `scripts/preferences.py set updateLocalApp
    <never|auto>`. Ask this even when the preferences file already exists but
    has no `updateLocalApp` in `actions`.
-   Then ask about the gates (`planGates`, same reference, "Choosing in the
-   setup wizard"): **auto** (suggested; an independent read-only agent checks
-   the plan, the test data and the environment before a test, and the results
-   before the report), **ask** (asks before each gate) or **never**. Save it
-   with `scripts/preferences.py set planGates <auto|ask|never>`. Ask this even
-   when the preferences file already exists but has no `planGates` in
-   `actions`.
 
 6. **Offer folder access from anywhere.** Ask whether Claude may read and write
    the working directories and repo path(s) just configured without asking, from
