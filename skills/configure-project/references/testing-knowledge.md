@@ -177,8 +177,12 @@ One file per issue: what happens, where (environment, screen or endpoint),
 the ticket, how to recognise it in a run, and the workaround if any. The list
 holds only what is still broken: when an issue is fixed, its file and its
 index row are deleted (the ticket and the regression suite keep the history);
-when only part of it is fixed, only that part goes. Regression and retest runs
-read the index before they start.
+when only part of it is fixed, only that part goes. The fix doesn't vanish from
+what the agent knows: the behaviour it settled goes to the domain knowledge as
+a finding (`building-domain-knowledge`, "Applying a finding"), and a domain
+line that cites the issue as a known bug (`bug: KEY` or the known-issues file)
+is rewritten as the agreed fact with a `fix` entry in its log. Regression and
+retest runs read the index before they start.
 
 ### log.md
 

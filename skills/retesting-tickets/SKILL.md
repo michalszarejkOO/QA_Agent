@@ -110,7 +110,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    `known-issues/README.md` there: an issue in the same area is a check
    around the fix, and a known issue this ticket fixes is proposed for
    removal in the testing-knowledge lines (its file and index row; only the
-   fixed part when the issue has more than one). Read the topic files the retest touches (environments,
+   fixed part when the issue has more than one), and the behaviour the fix
+   settled is one of the domain findings (step 6 of the report), so a
+   domain line citing the issue as a known bug becomes the agreed fact. Read the topic files the retest touches (environments,
    test data, rules) as well.
 3. **Is it on the environment.** Map the branch where the fix was merged to an
    environment as
