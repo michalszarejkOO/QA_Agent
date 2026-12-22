@@ -1,5 +1,5 @@
 {
-  "notes": "QA_Agent preferences for this machine. ask: ask every time; auto: do it without asking; never: don't do it and don't ask (the draft is still shown). Docs: skills/configure-project/references/preferences.md. updateProjectSkill adds a run's proposed lines to the product's testing-knowledge/ folder (the name is kept for compatibility); updateDomainKnowledge writes to its domain-knowledge/ folder. publishProjectSecrets: after a project secret is added or changed in <workDir>/.env.local, update the product's 1Password item (when its secrets.source is 1password). mobile.connection: how physical iOS/Android devices are reached, in order of preference (wifi, usb); the second is used only when no device is ready over the first; one entry means only that one.",
+  "notes": "QA_Agent preferences for this machine. ask: ask every time; auto: do it without asking; never: don't do it and don't ask (the draft is still shown). Docs: skills/configure-project/references/preferences.md. updateProjectSkill adds a run's proposed lines to the product's testing-knowledge/ folder (the name is kept for compatibility); updateDomainKnowledge writes to its domain-knowledge/ folder. publishProjectSecrets: after a project secret is added or changed in <workDir>/.env.local, update the product's 1Password item (when its secrets.source is 1password). mobile.connection: how physical iOS/Android devices are reached, in order of preference (wifi, usb); the second is used only when no device is ready over the first; one entry means only that one. sharing (team knowledge repo, sharing-qa-projects): pull is how colleagues' knowledge arrives at session start (auto: pulled, you get one line; ask: Claude asks first; notify: only says so; manual: only when you ask); publishWhen is when Claude offers to publish your knowledge as a pull request, always asking first (task-end: after a ticket when the knowledge changed; next-day: the first session of the next day; manual: only when you ask).",
   "actions": {
     "confirmTicketEnvironment": "ask",
     "publishCollection": "ask",
@@ -19,6 +19,10 @@
   },
   "mobile": {
     "connection": ["wifi", "usb"]
+  },
+  "sharing": {
+    "pull": "auto",
+    "publishWhen": "task-end"
   },
   "results": {
     "saveReportFiles": false

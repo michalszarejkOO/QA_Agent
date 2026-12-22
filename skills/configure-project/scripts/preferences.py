@@ -15,6 +15,10 @@ Usage:
   preferences.py connection [wifi,usb|usb,wifi|wifi|usb]
                                                     how physical mobile devices are reached: prints the
                                                     order, or sets it (first choice, then the fallback)
+  preferences.py sharing [--pull auto|ask|notify|manual] [--publish-when task-end|next-day|manual]
+                                                    team knowledge repo: how colleagues' knowledge
+                                                    arrives and when publishing yours is offered;
+                                                    prints both, or sets the ones given
 
 `set` without --product changes the default for every product; with --product
 it changes only that product. `permissions` without --apply only prints the
@@ -35,6 +39,10 @@ SETTINGS = CLAUDE_DIR / "settings.json"
 
 VALUES = ("ask", "auto", "never")
 TRANSPORTS = ("wifi", "usb")
+# Team knowledge repo (sharing-qa-projects): defaults auto and task-end.
+SHARING_PULL = ("auto", "ask", "notify", "manual")
+SHARING_PUBLISH_WHEN = ("task-end", "next-day", "manual")
+SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end"}
 
 # action -> (default, what it does). Keep in step with references/preferences.md.
 ACTIONS = {
@@ -140,6 +148,42 @@ def wanted_rules(prefs):
     return out
 
 
+def sharing_values(prefs):
+    """{pull, publishWhen} in effect: the saved values, else the defaults."""
+    saved = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
+    values = dict(SHARING_DEFAULTS)
+    if saved.get("pull") in SHARING_PULL:
+        values["pull"] = saved["pull"]
+    if saved.get("publishWhen") in SHARING_PUBLISH_WHEN:
+        values["publishWhen"] = saved["publishWhen"]
+    return values
+
+
+def cmd_sharing(prefs):
+    """Prints or sets the two team knowledge settings."""
+    pull = arg_after("--pull")
+    publish_when = arg_after("--publish-when")
+    if pull is not None and pull not in SHARING_PULL:
+        sys.exit(f"--pull must be one of {', '.join(SHARING_PULL)}")
+    if publish_when is not None and publish_when not in SHARING_PUBLISH_WHEN:
+        sys.exit(f"--publish-when must be one of {', '.join(SHARING_PUBLISH_WHEN)}")
+    before = sharing_values(prefs)
+    if pull is None and publish_when is None:
+        print(f"sharing.pull        {before['pull']}")
+        print(f"sharing.publishWhen {before['publishWhen']}")
+        return 0
+    sharing = prefs.setdefault("sharing", {})
+    if pull is not None:
+        sharing["pull"] = pull
+    if publish_when is not None:
+        sharing["publishWhen"] = publish_when
+    save(PREFS, prefs)
+    after = sharing_values(prefs)
+    print(f"sharing.pull: {before['pull']} -> {after['pull']}, "
+          f"sharing.publishWhen: {before['publishWhen']} -> {after['publishWhen']} (saved in {PREFS})")
+    return 0
+
+
 def cmd_permissions(prefs):
     rules = wanted_rules(prefs)
     settings = load(SETTINGS, {})
@@ -215,9 +259,14 @@ def main():
         print(f"  claudePermissions          {', '.join(prefs.get('claudePermissions') or []) or '(none)'}")
         conn = (prefs.get("mobile") or {}).get("connection")
         print(f"  mobile.connection          {' then '.join(conn) if conn else 'not set (any ready device)'}")
+        sharing = sharing_values(prefs)
+        print(f"  sharing.pull               {sharing['pull']}")
+        print(f"  sharing.publishWhen        {sharing['publishWhen']}")
         return 0
     if cmd == "permissions":
         return cmd_permissions(prefs)
+    if cmd == "sharing":
+        return cmd_sharing(prefs)
     if cmd == "connection":
         current = (prefs.get("mobile") or {}).get("connection")
         if len(sys.argv) < 3:

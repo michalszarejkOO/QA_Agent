@@ -131,6 +131,25 @@ applies it through `scripts/list_physical_devices.py --connect` (its `pick`
 line); see its `references/adapters/mobile.md`, "Physical devices: cable or
 Wi-Fi". Simulators and emulators don't use it.
 
+## Team knowledge repo: pulling and publishing
+
+`sharing` matters only for products linked to a team knowledge repo
+(`sharedRepo` in their config, `sharing-qa-projects` skill). Read or set it
+with `preferences.py sharing [--pull MODE] [--publish-when WHEN]`.
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `sharing.pull` | `auto` (default) | At session start colleagues' knowledge is pulled into the workDir; you get one line. A file changed on both sides is never overwritten |
+| | `ask` | Claude asks before pulling |
+| | `notify` | Claude only says there is something new |
+| | `manual` | Nothing at session start; you pull by asking |
+| `sharing.publishWhen` | `task-end` (default) | After a ticket, when its run changed the knowledge, Claude offers to publish it as a pull request |
+| | `next-day` | At the first session of a day, Claude offers what wasn't published before |
+| | `manual` | Only when you ask |
+
+Publishing always asks first, whatever the setting; open pull requests from
+colleagues are offered for review at session start unless `pull` is `manual`.
+
 ## After a test run: drafts in the chat, then post or file
 
 This is the end of every ticket run, web, mobile or API (`qa-tester` via

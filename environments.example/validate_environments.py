@@ -18,7 +18,8 @@ e.g. `surfaces.<surface>.login.password` or `basicAuth.password`): the config
 names the variable instead (`passwordEnv`), and the value lives in the
 product's <workDir>/.env.local (migration 023 moves old ones). And it checks
 the product-level `secrets` block (where the project secrets come from), which
-every config of one working directory must carry the same.
+every config of one working directory must carry the same, and the same for
+the `sharedRepo` block (the product's link to a team knowledge repo).
 
 It does NOT check whether that connector is actually authorized right now —
 only that the files agree with each other. Confirm live authorization
@@ -237,6 +238,8 @@ def check_product_config(data, connectors):
 
     if "secrets" in data:
         errors += check_secrets_block(data["secrets"])
+    if "sharedRepo" in data:
+        errors += check_shared_repo_block(data["sharedRepo"])
 
     if "jira" in data:
         jira = data["jira"]
@@ -317,6 +320,31 @@ def check_secrets_block(block):
     return errors
 
 
+SHARED_FOLDERS = {"domain-knowledge", "testing-knowledge", "skills"}
+VALID_HOSTS = {"github", "bitbucket-cloud", "bitbucket-server", "gitlab", "local", "other"}
+
+
+def check_shared_repo_block(block):
+    """The product's "sharedRepo" block: where its knowledge is shared (sharing-qa-projects)."""
+    if not isinstance(block, dict):
+        return ["'sharedRepo' must be an object"]
+    errors = []
+    for key in ("url", "clone", "branch", "path"):
+        if not isinstance(block.get(key), str) or not block[key].strip():
+            errors.append(f"'sharedRepo.{key}' is required (a non-empty string)")
+    clone = block.get("clone")
+    if isinstance(clone, str) and clone.strip() and not (Path(clone).expanduser() / ".git").exists():
+        errors.append(f"'sharedRepo.clone' {clone} is not a clone of the team repo "
+                      "(team_repo.py clone, or fix the path)")
+    folders = block.get("folders", {})
+    if not isinstance(folders, dict) or any(key not in SHARED_FOLDERS or not isinstance(value, str)
+                                            for key, value in folders.items()):
+        errors.append(f"'sharedRepo.folders' maps {sorted(SHARED_FOLDERS)} to folder names in the repo")
+    if "host" in block and block["host"] not in VALID_HOSTS:
+        errors.append(f"'sharedRepo.host' must be one of {sorted(VALID_HOSTS)}, got {block['host']!r}")
+    return errors
+
+
 def without_notes(block):
     """The secrets block without its free-text 'notes', which may differ between files."""
     if not isinstance(block, dict):
@@ -324,12 +352,12 @@ def without_notes(block):
     return {key: value for key, value in block.items() if key != "notes"}
 
 
-def secrets_disagreements(products):
-    """Config files of one working directory whose "secrets" blocks differ, as error lines per file.
+def secrets_disagreements(products, field="secrets"):
+    """Config files of one working directory whose `field` blocks differ, as error lines per file.
 
-    products: (file name, data) pairs. The block is per product (one
-    .env.local per working directory), so every environment file of it carries
-    the same one.
+    products: (file name, data) pairs. The "secrets" and "sharedRepo" blocks are
+    per product (one .env.local and one team repo link per working directory),
+    so every environment file of it carries the same one.
     """
     by_workdir = {}
     for name, data in products:
@@ -337,13 +365,13 @@ def secrets_disagreements(products):
         if not isinstance(work_dir, str) or not work_dir.strip():
             continue
         key = str(Path(work_dir).expanduser().resolve())
-        by_workdir.setdefault(key, []).append((name, json.dumps(without_notes(data.get("secrets")), sort_keys=True)))
+        by_workdir.setdefault(key, []).append((name, json.dumps(without_notes(data.get(field)), sort_keys=True)))
     errors = {}
     for work_dir, entries in by_workdir.items():
         if len({block for _name, block in entries}) > 1:
             names = ", ".join(name for name, _block in entries)
             for name, _block in entries:
-                errors[name] = (f"'secrets' differs between the configs of {work_dir} ({names}); "
+                errors[name] = (f"'{field}' differs between the configs of {work_dir} ({names}); "
                                 "one product, one block")
     return errors
 
@@ -398,30 +426,7 @@ def check_handoff_file(data):
 
 
 VALID_PULL_MODES = {"auto", "ask", "notify", "manual"}
-VALID_PUSH_WHEN = {"task-end", "next-day", "manual"}
-
-
-def check_project_repo_file(data):
-    """~/.claude/environments/project-repo.json: the shared QA projects repo (sharing-qa-projects)."""
-    if not isinstance(data, dict):
-        return ["must be a JSON object"]
-    errors = []
-    for key in ("remote", "branch", "path"):
-        if not isinstance(data.get(key), str) or not data[key].strip():
-            errors.append(f"'{key}' is required (a non-empty string)")
-    if data.get("pull", "auto") not in VALID_PULL_MODES:
-        errors.append(f"'pull' must be one of {sorted(VALID_PULL_MODES)}, got {data['pull']!r}")
-    if data.get("pushWhen", "task-end") not in VALID_PUSH_WHEN:
-        errors.append(f"'pushWhen' must be one of {sorted(VALID_PUSH_WHEN)}, got {data['pushWhen']!r}")
-    ignored = data.get("ignoredProjects", [])
-    if not isinstance(ignored, list) or not all(isinstance(x, str) for x in ignored):
-        errors.append("'ignoredProjects' must be a list of folder names")
-    path = data.get("path")
-    if isinstance(path, str) and path.strip():
-        checkout = Path(os.path.expanduser(path))
-        if not (checkout / ".git").exists():
-            errors.append(f"'path' {path} is not a git checkout (run project_repo.py connect)")
-    return errors
+VALID_PUBLISH_WHEN = {"task-end", "next-day", "manual"}
 
 
 def check_postman_file(data):
@@ -474,6 +479,15 @@ def check_preferences_file(data):
     groups = data.get("claudePermissions", [])
     if not isinstance(groups, list) or any(g not in PERMISSION_GROUPS for g in groups):
         errors.append(f"'claudePermissions' must be a list of {sorted(PERMISSION_GROUPS)}")
+    sharing = data.get("sharing", {})
+    if not isinstance(sharing, dict):
+        errors.append("'sharing' must be an object")
+    else:
+        if sharing.get("pull", "auto") not in VALID_PULL_MODES:
+            errors.append(f"'sharing.pull' must be one of {sorted(VALID_PULL_MODES)}, got {sharing['pull']!r}")
+        if sharing.get("publishWhen", "task-end") not in VALID_PUBLISH_WHEN:
+            errors.append(f"'sharing.publishWhen' must be one of {sorted(VALID_PUBLISH_WHEN)}, "
+                          f"got {sharing['publishWhen']!r}")
     return errors
 
 
@@ -505,8 +519,7 @@ def main():
     for name, check in (("evidence.json", check_evidence_file), ("qa-agent-updates.json", check_updates_file),
                         ("postman.json", check_postman_file),
                         ("qa-agent-preferences.json", check_preferences_file),
-                        ("handoff.json", check_handoff_file),
-                        ("project-repo.json", check_project_repo_file)):
+                        ("handoff.json", check_handoff_file)):
         shared_path = env_dir / name
         if not shared_path.exists():
             continue
@@ -521,6 +534,10 @@ def main():
                 print(f"  - {e}")
         else:
             print(f"{name}: ok")
+
+    if (env_dir / "project-repo.json").exists():
+        print("project-repo.json: from an older QA_Agent (the company-repo checkout); "
+              "migration 024 links products to a team knowledge repo instead and removes it")
 
     loaded = []
     for path in files:
@@ -539,11 +556,15 @@ def main():
             continue
         loaded.append((path, data))
 
-    cross_file = secrets_disagreements([(path.name, data) for path, data in loaded if isinstance(data, dict)])
+    products = [(path.name, data) for path, data in loaded if isinstance(data, dict)]
+    cross_file = secrets_disagreements(products)
+    cross_link = secrets_disagreements(products, "sharedRepo")
     for path, data in loaded:
         errors = check_product_config(data, connectors)
         if path.name in cross_file:
             errors.append(cross_file[path.name])
+        if path.name in cross_link:
+            errors.append(cross_link[path.name])
         if errors:
             any_errors = True
             print(f"{path.name}:")

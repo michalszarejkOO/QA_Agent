@@ -1,64 +1,95 @@
-# 024: share QA projects with your team through a company repo
+# 024: share product knowledge with your team through a team knowledge repo
 
 ## What changed
 
-Two testers' Claudes can now work on the same data: the same project skill,
-notes, test cases and handoff of every ticket. The new `sharing-qa-projects`
-skill connects this machine to one company repo (GitHub or Bitbucket, plain
-git), one branch for the QA agent (e.g. `qa-agent`) and one top-level folder
-per project, each a product's `workDir`. Only text is shared: credentials stay
-in each tester's `config/`, collections in 1Password, and videos, screenshots
-and data stay local because Jira holds the evidence. A project goes in after a
-scan that proposes, group by group, what is shared and why. `setup.sh`
-registers a SessionStart hook (`skills/sharing-qa-projects/scripts/sync_repo.py
-hook`) that pulls or reports colleagues' changes and their new projects; it is
-silent until `~/.claude/environments/project-repo.json` exists (shape:
-`environments.example/project-repo.example.json`). At ticket start the ticket
-is marked with its owner; pushes always ask first and warn when a colleague
-changed the same ticket or the project skill.
+A team can now share what QA_Agent knows about each product through one git
+repo on any host (GitHub, Bitbucket, GitLab or a plain git server): the
+`domain-knowledge/` and `testing-knowledge/` folders, the project skills and
+`project.json` (the product config without secrets or personal values). The
+working directory stays where it is and is never the repo: a separate clone,
+one per repo, is used only to send and fetch, and only those files are
+copied. Your changes go out as a pull request after your yes, after a check
+for secrets; colleagues' changes come in at session start; a file changed on
+both sides is never overwritten until you decide. Each product records its
+repo in a new `sharedRepo` block of its config; two new settings in the
+preferences file (`sharing.pull`, `sharing.publishWhen`) say how colleagues'
+knowledge arrives and when Claude offers to publish yours. `setup.sh`
+registers a SessionStart hook (`skills/sharing-qa-projects/scripts/knowledge_sync.py
+hook`), silent while no product is linked.
+
+This replaces the earlier test version of `sharing-qa-projects`, where the
+working directory moved into a checkout of a company repo
+(`environments/project-repo.json`) and notes, handoffs and ticket owners
+were shared. Nothing of that is used any more, and no folder is moved.
 
 ## Is it needed
 
-Needed if `~/.claude/environments/project-repo.json` (or
-`$CLAUDE_CONFIG_DIR/environments/project-repo.json`) doesn't exist, or
-`python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/register_sync_hook.py --check`
-exits 1. Once applied (also after "not now") it isn't asked again; connecting
-later is "podłącz repo projektów".
+Needed if any of these is true (run them in order; all are read-only):
+
+- `~/.claude/environments/project-repo.json` (or under `$CLAUDE_CONFIG_DIR`)
+  exists: the older test version is set up here;
+- `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/register_sync_hook.py --check`
+  exits 1;
+- no product config in `~/.claude/environments/*.json` has a `sharedRepo`
+  block (the question below wasn't answered yet on this machine).
+
+Once applied (also after "not now") it isn't asked again; connecting later is
+"podłącz repo zespołu".
 
 ## Fresh install
 
-`skip`: configure-project already asks the same thing in its step 2b
-("Shared QA projects repo"), on a new machine.
+`skip`: configure-project already asks the same thing in its step 2b ("Does
+your team have a repo with project knowledge?"), including the two settings
+when the answer is yes.
 
 ## Steps
 
-1. **Explain (runs by itself).** In three lines: a team can share QA projects
-   through one company repo, one branch for the QA agent and one folder per
-   project; only text is shared (project skill, notes, handoff, test cases,
-   bug drafts), credentials and evidence never go there; colleagues' changes
-   arrive at session start and nothing is pushed without your yes.
-2. **Ask (tappable options; default in bold).** "Does your team share QA
-   projects through a company repo?"
-   - **not now**: nothing changes (the hook stays silent); you can connect
-     later with "podłącz repo projektów" → go to step 5;
-   - yes, connect this machine → step 3.
-3. **Connect (asks).** Follow `sharing-qa-projects`, "Connecting this
-   machine" (repo URL, branch, checkout folder, `pull` and `pushWhen`, then
-   colleagues' projects already in it).
-4. **Your projects (asks).** For each product folder of this machine (the
-   `workDir`s in `~/.claude/environments/*.json`), ask "Share <folder> with
-   your team now?" (**later** / now). On "now" follow "Scanning a project
-   folder" in that skill, ending with the move and the push question.
+1. **Explain (runs by itself).** In three short lines, in the user's
+   language: the team can keep each product's domain knowledge, testing
+   knowledge, project skills and secret-free config in one git repo; your
+   working folders stay where they are, only those files are copied, never
+   evidence, notes or `.env.local`; your changes go as a pull request after
+   your yes, colleagues' arrive at session start.
+2. **The older test version (runs by itself, asks once).** Only when
+   `project-repo.json` exists: read its `remote`, `branch`, `path`, `pull`
+   and `pushWhen`. Say that its checkout at `path` and the project folders
+   inside it stay exactly where they are (configs keep pointing there), that
+   ticket owners, notes and handoffs aren't shared any more, and that the
+   new model needs the knowledge repo as a separate clone. Its `pull` value
+   becomes the suggestion for `sharing.pull` and `pushWhen` for
+   `sharing.publishWhen` in step 4. Ask "Remove `project-repo.json`? It isn't
+   read any more" (**yes** / keep it); on yes delete only that file.
+3. **Ask (tappable options; default in bold).** "Does your team have a repo
+   with project knowledge?"
+   - **not now**: nothing changes; say "podłącz repo zespołu" connects one
+     later and "załóż repo wiedzy zespołu" creates one → go to step 5;
+   - yes, connect it → follow `sharing-qa-projects`, "Connecting to a team
+     repo" (URL, clone, products to join, link or share, then step 4);
+   - not yet, I want to create it → follow `sharing-qa-projects`, "Creating
+     a team repo", then step 4.
+4. **Settings (asks, only after connecting or creating).** Two questions,
+   each with tappable options and a plain sentence per option:
+   - "How should colleagues' knowledge arrive?" **auto** (pulled at session
+     start, you get one line) / ask (Claude asks first) / notify (Claude only
+     says so) / manual (only when you ask);
+   - "When should Claude offer to publish your knowledge?" **task-end**
+     (after a ticket that changed the knowledge) / next-day (at the first
+     session of the next day) / manual (only when you ask). Publishing
+     always asks first.
+   Save with `python3 -I <QA_Agent>/skills/configure-project/scripts/preferences.py
+   sharing --pull MODE --publish-when WHEN` and show its output.
 5. **Hook (runs by itself).** Run
    `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/register_sync_hook.py`
-   (`setup.sh` already does; this only makes sure). Say it takes effect in the
-   next Claude session.
+   (`setup.sh` already does; this also replaces the older `sync_repo.py`
+   entry). Say it takes effect in the next Claude session.
 
 ## Verify
 
-- `python3 environments.example/validate_environments.py` passes (with
-  `project-repo.json`: `project-repo.json: ok`).
+- `python3 environments.example/validate_environments.py` passes (a linked
+  product's `sharedRepo` is checked, and every config of one workDir has the
+  same block).
 - `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/register_sync_hook.py --check`
   exits 0.
-- Connected: `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/project_repo.py status`
-  shows the checkout on the chosen branch.
+- Connected: `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/knowledge_sync.py
+  status --workdir WORKDIR` prints the product's state for each linked
+  product, and `preferences.py sharing` shows the chosen values.

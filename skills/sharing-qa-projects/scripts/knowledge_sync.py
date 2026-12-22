@@ -1,0 +1,966 @@
+#!/usr/bin/env python3
+"""Keeps a product's knowledge in its workDir in step with the team knowledge
+repo: domain-knowledge/, testing-knowledge/, the project skills listed in
+products.json and project.json (the product config without secrets or
+personal values). The workDir is never the repo: files are copied between
+the workDir and the team repo's clone, never git history.
+
+Every file is compared on three sides: this machine (the workDir), the team
+branch (the clone, after a fetch) and the base, what both last agreed on
+(the sync record, one hash per file):
+  changed only here            goes out with the next publish
+  changed only in the team     comes in with the next pull
+  changed on both sides        conflict: nothing is overwritten until the user decides
+A file this machine sent in a pull request that is still open is "waiting".
+
+Usage:
+  knowledge_sync.py status  --workdir DIR [--no-fetch] [--json]
+  knowledge_sync.py diff    --workdir DIR FILE          both versions of one file (and the base)
+  knowledge_sync.py pull    --workdir DIR [--team FILE]... [--mine FILE]...
+      brings the team branch into the clone and copies what came in to the
+      workDir; a conflict needs --team FILE (take the team's version) or
+      --mine FILE (keep this machine's; it goes out with the next publish).
+      To combine the two, write the combined file into the workDir first and
+      pass --mine FILE.
+  knowledge_sync.py publish --workdir DIR [--dry-run] [--title TEXT] [--max-kb 1024]
+      copies this machine's changes to a new branch knowledge/<folder>-<time>
+      in the clone, checks names, sizes and secrets, commits, pushes that
+      branch and opens a pull request to the team branch (or prints its link).
+      Never pushes the team branch. Run it only after the user's yes.
+  knowledge_sync.py requests --workdir DIR [--json]   colleagues' open knowledge pull requests
+  knowledge_sync.py merge   --workdir DIR --request ID [--via-git]
+      merges one pull request (after the user's yes), then pulls.
+      --via-git merges the branch with git and pushes the team branch: only
+      for a repo with no pull requests (a plain or local git remote).
+  knowledge_sync.py hook                               SessionStart hook (every linked product)
+  knowledge_sync.py offered --workdir DIR              records that publishing was offered today
+
+Settings (preferences file, `sharing`): pull auto | ask | notify | manual,
+publishWhen task-end | next-day | manual. Exit codes: 0 done, 1 usage or
+config problem, 2 git or host failed, 3 a decision is needed (conflict, or
+pull first), 4 the secret, name or size check stopped a publish.
+Stdlib only, works on macOS system Python 3.9.
+"""
+import argparse
+import difflib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+import git_hosts  # noqa: E402
+import product_link as pl  # noqa: E402
+
+SCAN_SECRETS = SCRIPTS.parent.parent / "testing-api" / "scripts" / "scan_secrets.py"
+PREFERENCES = pl.ENV_DIR / "qa-agent-preferences.json"
+HOOK_STATE = pl.SYNC_DIR / "hook-state.json"
+HOOK_EVERY_SECONDS = 600
+DELETED = "deleted"
+
+EXIT_OK = 0
+EXIT_CONFIG = 1
+EXIT_GIT = 2
+EXIT_DECISION = 3
+EXIT_GATE = 4
+
+PULL_MODES = ("auto", "ask", "notify", "manual")
+PUBLISH_WHEN = ("task-end", "next-day", "manual")
+
+SAME = "same"
+INCOMING_NEW = "new in the team repo"
+INCOMING_CHANGED = "changed in the team repo"
+INCOMING_DELETED = "removed in the team repo"
+OUTGOING_NEW = "new here"
+OUTGOING_CHANGED = "changed here"
+OUTGOING_DELETED = "removed here"
+WAITING = "waiting in your pull request"
+CONFLICT = "changed on both sides"
+
+INCOMING = (INCOMING_NEW, INCOMING_CHANGED, INCOMING_DELETED)
+OUTGOING = (OUTGOING_NEW, OUTGOING_CHANGED, OUTGOING_DELETED)
+
+
+class SyncError(Exception):
+    """A problem to report in one line, with the exit code it ends with."""
+
+    def __init__(self, message, exit_code=EXIT_CONFIG):
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+@dataclass
+class Side:
+    """One file's content on one side; data None when the file isn't there."""
+    data: Optional[bytes]
+    path: Optional[Path]
+
+    def sha(self):
+        if self.data is None:
+            return None
+        return pl.sha_of(self.data)
+
+
+@dataclass
+class FileState:
+    """One shared file: how it compares, and its content on both sides."""
+    key: str
+    state: str
+    local: Side
+    team: Side
+    repo_path: Path
+
+
+@dataclass
+class Product:
+    """A linked product, ready to compare."""
+    workdir: Path
+    link: pl.SharedRepo
+    record: pl.SyncRecord
+    skills: List[str]
+
+
+# ---------------------------------------------------------------- settings
+
+def sharing_settings():
+    """(pull, publishWhen) from the preferences file, with the defaults auto and task-end."""
+    pull = "auto"
+    publish_when = "task-end"
+    try:
+        data = json.loads(PREFERENCES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return pull, publish_when
+    sharing = data.get("sharing") if isinstance(data.get("sharing"), dict) else {}
+    if sharing.get("pull") in PULL_MODES:
+        pull = sharing["pull"]
+    if sharing.get("publishWhen") in PUBLISH_WHEN:
+        publish_when = sharing["publishWhen"]
+    return pull, publish_when
+
+
+# ---------------------------------------------------------------- loading a product
+
+def load_product(workdir):
+    """The linked product of a workDir; stops when it isn't linked or its clone isn't usable."""
+    link = pl.shared_repo_of(workdir)
+    if link is None:
+        raise SyncError(f"{workdir} isn't linked to a team knowledge repo (team_repo.py link or join)")
+    ok, why = pl.check_clone(link)
+    if not ok:
+        raise SyncError(why)
+    record = pl.load_record(workdir, link)
+    entry = pl.product_entry(link.clone, link.path)
+    skills = pl.entry_skills(entry)
+    for skill in pl.entry_skills(record.pending_entry):
+        if skill not in skills:
+            skills.append(skill)
+    return Product(workdir=pl.expand(workdir), link=link, record=record, skills=skills)
+
+
+def fetch(link, timeout=60):
+    """Fetches the team repo and fast-forwards the clone's team branch (the clone only, never the workDir)."""
+    try:
+        result = pl.git(link.clone, "fetch", "--prune", "origin", timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        raise SyncError(f"fetch from {link.url} took over {timeout} s; try again later", EXIT_GIT) from error
+    if result.returncode != 0:
+        kind = git_hosts.host_kind(link.url, link.host)
+        raise SyncError(f"fetch failed: {result.stderr.strip()}\nhint: {git_hosts.ACCESS_HINT[kind]}", EXIT_GIT)
+    remote_ref = f"origin/{link.branch}"
+    if pl.git(link.clone, "rev-parse", "--verify", "--quiet", remote_ref).returncode != 0:
+        return
+    merged = pl.git(link.clone, "merge", "--ff-only", "--quiet", remote_ref)
+    if merged.returncode != 0:
+        raise SyncError(f"the clone's {link.branch} has commits the team branch doesn't; "
+                        f"check {link.clone} (git log {remote_ref}..{link.branch})", EXIT_GIT)
+
+
+def require_clean_clone(link):
+    """Stops when the clone has uncommitted changes (nothing should ever be edited there by hand)."""
+    status = pl.git_ok(link.clone, "status", "--porcelain")
+    if status.strip():
+        raise SyncError(f"{link.clone} has uncommitted changes; the clone is only for sending and fetching. "
+                        f"Show them to the user (git -C {link.clone} status) before going on")
+
+
+# ---------------------------------------------------------------- comparing
+
+def read_bytes(path):
+    """File content, or None when it isn't there."""
+    if path is not None and path.is_file():
+        return path.read_bytes()
+    return None
+
+
+def team_project_json(product):
+    """(parsed project.json from the clone or None, its canonical bytes or None)."""
+    path = product.link.product_root() / pl.PROJECT_JSON
+    if not path.is_file():
+        return None, None
+    try:
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None, path.read_bytes()
+    return parsed, pl.canonical_json(parsed)
+
+
+def collect_sides(product):
+    """{key: (local Side, team Side, path in the clone)} for every shared file on either side."""
+    sides = {}
+    for root in pl.shared_roots(product.workdir, product.link, product.skills):
+        local_files = pl.files_under(root.local)
+        team_files = pl.files_under(root.repo)
+        for relative in sorted(set(local_files) | set(team_files)):
+            key = f"{root.key}/{relative}"
+            local_path = local_files.get(relative, root.local / relative)
+            team_path = team_files.get(relative, root.repo / relative)
+            sides[key] = (Side(read_bytes(local_path), local_path), Side(read_bytes(team_path), team_path), team_path)
+    parsed, team_bytes = team_project_json(product)
+    local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed))
+    team_path = product.link.product_root() / pl.PROJECT_JSON
+    sides[pl.PROJECT_JSON] = (Side(local_bytes, None), Side(team_bytes, team_path), team_path)
+    return sides
+
+
+def compare_one(local_sha, team_sha, base_sha, sent_sha):
+    """The state of one file from its hashes (None = not there; sent = what a waiting pull request holds)."""
+    if local_sha == team_sha:
+        return SAME
+    sent_local = sent_sha is not None and sent_sha == (local_sha or DELETED)
+    if base_sha is None:
+        if local_sha is None:
+            return INCOMING_NEW
+        if team_sha is None:
+            if sent_local:
+                return WAITING
+            return OUTGOING_NEW
+        return CONFLICT
+    if local_sha == base_sha:
+        if team_sha is None:
+            return INCOMING_DELETED
+        return INCOMING_CHANGED
+    if team_sha == base_sha:
+        if sent_local:
+            return WAITING
+        if local_sha is None:
+            return OUTGOING_DELETED
+        return OUTGOING_CHANGED
+    if sent_local:
+        # The team took this machine's version and changed it further in review.
+        if team_sha is None:
+            return INCOMING_DELETED
+        return INCOMING_CHANGED
+    return CONFLICT
+
+
+def compare(product):
+    """One FileState per shared file that exists on either side, sorted by key."""
+    states = []
+    for key, (local, team, repo_path) in sorted(collect_sides(product).items()):
+        state = compare_one(local.sha(), team.sha(), product.record.base_sha(key),
+                            product.record.published_sha(key))
+        states.append(FileState(key=key, state=state, local=local, team=team, repo_path=repo_path))
+    return states
+
+
+def count_by_state(states):
+    """{state: count} without SAME."""
+    counts = {}
+    for entry in states:
+        if entry.state != SAME:
+            counts[entry.state] = counts.get(entry.state, 0) + 1
+    return counts
+
+
+def print_states(states, product):
+    """Every file that isn't the same, grouped by what will happen to it."""
+    changed = [entry for entry in states if entry.state != SAME]
+    print(f"{product.workdir} <-> {product.link.url} ({product.link.branch}), folder {product.link.path}")
+    if not product.record.knows():
+        print("first sync on this machine: a file that differs counts as changed on both sides")
+    if not changed:
+        print("in step: nothing to pull, nothing to publish")
+        return
+    for title, wanted in (("comes in with pull", INCOMING), ("goes out with publish", OUTGOING),
+                          ("waiting in your pull request", (WAITING,)), ("conflict, you decide", (CONFLICT,))):
+        group = [entry for entry in changed if entry.state in wanted]
+        if not group:
+            continue
+        print(f"{title}:")
+        for entry in group:
+            extra = ""
+            if entry.state == WAITING:
+                request = product.record.request_for(entry.key) or {}
+                extra = f" ({request.get('link') or request.get('branch')})"
+            print(f"  {entry.key}: {entry.state}{extra}")
+
+
+# ---------------------------------------------------------------- status and diff
+
+def command_status(workdir, no_fetch, as_json):
+    product = load_product(workdir)
+    if not no_fetch:
+        require_clean_clone(product.link)
+        fetch(product.link)
+    states = compare(product)
+    if as_json:
+        print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
+                          "files": [{"file": entry.key, "state": entry.state}
+                                    for entry in states if entry.state != SAME]}, indent=1))
+    else:
+        print_states(states, product)
+    return EXIT_OK
+
+
+def text_lines(data):
+    """Lines of a file for a diff; a note for binary content."""
+    if data is None:
+        return []
+    try:
+        return data.decode("utf-8").splitlines(keepends=True)
+    except UnicodeDecodeError:
+        return [f"(binary, {len(data)} bytes)\n"]
+
+
+def base_content(product, key, repo_path):
+    """The agreed version of a file from the team commit it came from, or None."""
+    entry = product.record.files.get(key) or {}
+    commit = entry.get("commit")
+    if not commit:
+        return None
+    relative = repo_path.relative_to(product.link.clone).as_posix()
+    result = pl.git(product.link.clone, "show", f"{commit}:{relative}")
+    if result.returncode != 0:
+        return None
+    if key == pl.PROJECT_JSON:
+        try:
+            return pl.canonical_json(json.loads(result.stdout))
+        except ValueError:
+            return result.stdout.encode("utf-8")
+    return result.stdout.encode("utf-8")
+
+
+def command_diff(workdir, key):
+    product = load_product(workdir)
+    sides = collect_sides(product)
+    if key not in sides:
+        raise SyncError(f"{key} isn't a shared file of this product (see status)")
+    local, team, repo_path = sides[key]
+    base = base_content(product, key, repo_path)
+    print(f"{key}")
+    if base is not None:
+        print("--- base (what you and the team last agreed) -> this machine")
+        sys.stdout.writelines(difflib.unified_diff(text_lines(base), text_lines(local.data), "base", "this machine"))
+        print("--- base -> team")
+        sys.stdout.writelines(difflib.unified_diff(text_lines(base), text_lines(team.data), "base", "team"))
+    else:
+        print("--- team -> this machine (no agreed base on this machine)")
+        sys.stdout.writelines(difflib.unified_diff(text_lines(team.data), text_lines(local.data), "team",
+                                                   "this machine"))
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------- pull
+
+def write_local(product, entry):
+    """Makes this machine's file the team's version (copy, delete, or apply project.json)."""
+    if entry.key == pl.PROJECT_JSON:
+        if entry.team.data is None:
+            return []
+        project = json.loads(entry.team.data.decode("utf-8"))
+        results = pl.apply_project_json(product.workdir, project, product.link, product.skills)
+        notes = []
+        for applied in results:
+            verb = "created" if applied.created else "updated"
+            notes.append(f"config {verb}: {applied.path}")
+            for dotted in applied.asks:
+                notes.append(f"ask: {applied.path.name} {dotted} (personal, REPLACE_ME until the user gives it)")
+            if applied.created:
+                for dotted, url in applied.clones.items():
+                    notes.append(f"clone: {dotted} from {url} (ask whether to clone it, then set the path)")
+        return notes
+    target = entry.local.path
+    if entry.team.data is None:
+        if target is not None and target.is_file():
+            target.unlink()
+        return []
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(entry.repo_path, target)
+    return []
+
+
+def current_local_sha(product, entry):
+    """This machine's hash of a file as it is now (after a pull may have changed it)."""
+    if entry.key == pl.PROJECT_JSON:
+        team_version = None
+        if entry.team.data is not None:
+            team_version = json.loads(entry.team.data.decode("utf-8"))
+        return pl.sha_of(pl.canonical_json(pl.build_project_json(product.workdir, team_version)))
+    if entry.local.path is None or not entry.local.path.is_file():
+        return None
+    return pl.sha_of(entry.local.path.read_bytes())
+
+
+def agreed_files(product, states, decided_mine, head):
+    """The base per file after a pull: files now equal on both sides take the team's hash.
+
+    A conflict kept as this machine's version takes the team's hash too, so it
+    counts as changed here and goes out with the next publish. Anything still
+    different keeps its old entry, so the next run still knows which side changed it.
+    """
+    files = {}
+    for entry in states:
+        local_sha = current_local_sha(product, entry)
+        team_sha = entry.team.sha()
+        previous = product.record.files.get(entry.key)
+        if local_sha == team_sha or entry.key in decided_mine:
+            if team_sha is not None:
+                files[entry.key] = {"sha": team_sha, "commit": head}
+            continue
+        if previous:
+            files[entry.key] = previous
+    return files
+
+
+def prune_published(record):
+    """Drops files of waiting pull requests that the team branch now has; drops empty requests."""
+    kept = []
+    for request in record.published:
+        remaining = {}
+        for key, sha in (request.get("files") or {}).items():
+            agreed = record.base_sha(key)
+            arrived = agreed == sha or (sha == DELETED and key not in record.files)
+            if not arrived:
+                remaining[key] = sha
+        if remaining:
+            request["files"] = remaining
+            kept.append(request)
+    record.published = kept
+
+
+def drop_arrived_entry(product):
+    """Forgets the pending products.json entry once the team's products.json has it."""
+    wanted = product.record.pending_entry
+    if wanted is None:
+        return
+    if pl.product_entry(product.link.clone, product.link.path) == wanted:
+        product.record.pending_entry = None
+
+
+def pull(product, decided_team, decided_mine):
+    """Copies what came in to the workDir; returns (applied states, notes, unresolved conflicts)."""
+    states = compare(product)
+    applied = []
+    notes = []
+    unresolved = []
+    for entry in states:
+        if entry.state in INCOMING:
+            notes += write_local(product, entry)
+            applied.append(entry)
+        elif entry.state == CONFLICT:
+            if entry.key in decided_team:
+                notes += write_local(product, entry)
+                applied.append(entry)
+            elif entry.key not in decided_mine:
+                unresolved.append(entry)
+    head = pl.clone_head(product.link.clone)
+    product.record.files = agreed_files(product, states, set(decided_mine), head)
+    product.record.commit = head
+    product.record.synced_at = pl.now_text()
+    prune_published(product.record)
+    drop_arrived_entry(product)
+    pl.save_record(product.record, product.link)
+    for entry in applied:
+        if entry.key.startswith(f"{product.link.folder_name(pl.SKILLS_FOLDER)}/"):
+            skill = entry.key.split("/")[1]
+            folder = pl.local_skill_folder(product.workdir, skill)
+            if folder.is_dir() and pl.link_skill(folder):
+                notes.append(f"skill linked: {pl.SKILLS_DIR / skill} -> {folder}")
+    return applied, notes, unresolved
+
+
+def command_pull(workdir, decided_team, decided_mine):
+    product = load_product(workdir)
+    require_clean_clone(product.link)
+    fetch(product.link)
+    applied, notes, unresolved = pull(product, decided_team, decided_mine)
+    if applied:
+        print(f"came in ({len(applied)}):")
+        for entry in applied:
+            print(f"  {entry.key}: {entry.state}")
+    else:
+        print("nothing came in")
+    for line in notes:
+        print(line)
+    for key in decided_mine:
+        print(f"kept yours: {key} (goes out with the next publish)")
+    if unresolved:
+        print("conflict, nothing overwritten (show both with diff, then pull --team FILE or --mine FILE):")
+        for entry in unresolved:
+            print(f"  {entry.key}")
+        return EXIT_DECISION
+    outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
+    if outgoing:
+        print(f"yours, not published yet: {len(outgoing)} file(s) (publish after the user's yes)")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------- the publish gate
+
+def load_scanner():
+    """testing-api's scan_secrets.py as a module, or None."""
+    try:
+        spec = importlib.util.spec_from_file_location("scan_secrets", SCAN_SECRETS)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    except (OSError, ImportError, AttributeError):
+        return None
+
+
+def secret_findings(scanner, key, data):
+    """Findings for one file: the scanner's rules for its kinds of files, and the token patterns for any text."""
+    findings = []
+    scanner.scan_file(key, data, findings)
+    if findings:
+        return findings
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return findings
+    for number, line in enumerate(text.splitlines(), 1):
+        for kind, pattern in scanner.PATTERNS:
+            if pattern.search(line):
+                findings.append((key, number, kind, ""))
+    return findings
+
+
+def gate(outgoing, max_bytes):
+    """Problems that stop a publish: a secrets file name, a file over the size limit, a possible secret."""
+    scanner = load_scanner()
+    if scanner is None:
+        return [f"{SCAN_SECRETS} not found: can't check for secrets, so nothing is published"]
+    problems = []
+    for entry in outgoing:
+        if entry.local.data is None:
+            continue
+        name = entry.key.rsplit("/", 1)[-1]
+        if pl.is_secrets_file(name):
+            problems.append(f"{entry.key}: a secrets file, never shared")
+            continue
+        if len(entry.local.data) > max_bytes:
+            problems.append(f"{entry.key}: {len(entry.local.data) // 1024} KB, over the {max_bytes // 1024} KB limit")
+            continue
+        for _label, line, kind, key_name in secret_findings(scanner, entry.key, entry.local.data):
+            detail = f" ({key_name})" if key_name else ""
+            problems.append(f"{entry.key}:{line}: {kind}{detail} (value not shown)")
+    return problems
+
+
+# ---------------------------------------------------------------- publish
+
+def branch_name(product):
+    """knowledge/<folder>-<date>-<time>, unique enough for one tester."""
+    folder = product.link.path.replace("/", "-")
+    if folder in ("", "."):
+        folder = pl.product_name(product.workdir)
+    return f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{folder}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+
+
+def products_json_with_entry(product):
+    """The team's products.json with this machine's pending entry in it, or None when nothing changes."""
+    wanted = product.record.pending_entry
+    if wanted is None:
+        return None
+    data = pl.read_products(product.link.clone)
+    replaced = False
+    for position, entry in enumerate(data["products"]):
+        if entry.get("folder") == wanted.get("folder"):
+            if entry == wanted:
+                return None
+            data["products"][position] = wanted
+            replaced = True
+    if not replaced:
+        data["products"].append(wanted)
+    return data
+
+
+def describe_publish(product, outgoing, products_update, problems, branch):
+    """What a publish would do, for the user's yes."""
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    print(f"publish {product.workdir} to {product.link.url}")
+    print(f"branch {branch} -> pull request into {product.link.branch}")
+    print(f"pull request: {git_hosts.describe_access(kind)}")
+    for entry in outgoing:
+        print(f"  {entry.key}: {entry.state}")
+    if products_update is not None:
+        print(f"  {pl.PRODUCTS_JSON}: this product's entry")
+    for folder in (root.local for root in pl.shared_roots(product.workdir, product.link, product.skills)):
+        for name in pl.secrets_files_under(folder):
+            print(f"  kept local: {folder.name}/{name} (secrets file)")
+    if problems:
+        print("stopped by the check (fix the files, then publish again):")
+        for line in problems:
+            print(f"  {line}")
+
+
+def copy_out(product, entry):
+    """Puts this machine's version of one file into the clone (or removes it); returns its clone path."""
+    target = entry.repo_path
+    if entry.key == pl.PROJECT_JSON:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(entry.local.data)
+        return target
+    if entry.local.data is None:
+        if target.exists():
+            target.unlink()
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(entry.local.path, target)
+    return target
+
+
+def commit_message(product, outgoing, products_update):
+    """Title and body of the commit and the pull request."""
+    name = pl.product_name(product.workdir)
+    folders = sorted({entry.key.split("/")[0] for entry in outgoing})
+    if products_update is not None:
+        folders.append(pl.PRODUCTS_JSON)
+    title = f"{name}: knowledge update ({', '.join(folders)})"
+    lines = [f"- {entry.key}: {entry.state}" for entry in outgoing]
+    if products_update is not None:
+        lines.append(f"- {pl.PRODUCTS_JSON}: {name} entry")
+    body = "Knowledge shared from QA_Agent (knowledge_sync.py publish).\n\n" + "\n".join(lines)
+    return title, body
+
+
+def back_to_team_branch(link, branch):
+    """Returns the clone to the team branch and removes the local knowledge branch."""
+    pl.git(link.clone, "switch", "--quiet", link.branch)
+    pl.git(link.clone, "branch", "-D", branch)
+
+
+def push_and_open(product, branch, title, body):
+    """Pushes the knowledge branch and opens the pull request; returns (link or None, how)."""
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    pushed = pl.git(product.link.clone, "push", "--quiet", "origin", f"{branch}:{branch}", timeout=180)
+    if pushed.returncode != 0:
+        raise SyncError(f"push failed: {pushed.stderr.strip()}\nhint: {git_hosts.PUSH_HINT[kind]}", EXIT_GIT)
+    try:
+        return git_hosts.open_pull_request(product.link.url, kind, branch, product.link.branch, title, body)
+    except git_hosts.HostError as error:
+        link = git_hosts.new_pull_request_link(product.link.url, kind, branch, product.link.branch)
+        print(f"the host didn't open the pull request: {error}")
+        return link, "link"
+
+
+def command_publish(workdir, dry_run, title_override, max_kb):
+    product = load_product(workdir)
+    require_clean_clone(product.link)
+    fetch(product.link)
+    states = compare(product)
+    waiting_for_pull = [entry for entry in states if entry.state in INCOMING or entry.state == CONFLICT]
+    if waiting_for_pull:
+        print("pull first: the team changed files this machine doesn't have yet")
+        for entry in waiting_for_pull:
+            print(f"  {entry.key}: {entry.state}")
+        return EXIT_DECISION
+    outgoing = [entry for entry in states if entry.state in OUTGOING]
+    products_update = products_json_with_entry(product)
+    if not outgoing and products_update is None:
+        waiting = [entry for entry in states if entry.state == WAITING]
+        if waiting:
+            print(f"nothing new to publish; {len(waiting)} file(s) wait in your open pull request")
+        else:
+            print("nothing to publish: the team repo has everything this machine has")
+        return EXIT_OK
+    branch = branch_name(product)
+    problems = gate(outgoing, max_kb * 1024)
+    describe_publish(product, outgoing, products_update, problems, branch)
+    if problems:
+        return EXIT_GATE
+    if dry_run:
+        print("dry run: nothing copied, committed or pushed")
+        return EXIT_OK
+    title, body = commit_message(product, outgoing, products_update)
+    if title_override:
+        title = title_override
+    pl.git_ok(product.link.clone, "switch", "--quiet", "-c", branch)
+    try:
+        paths = [copy_out(product, entry) for entry in outgoing]
+        if products_update is not None:
+            products_path = product.link.clone / pl.PRODUCTS_JSON
+            products_path.write_bytes(pl.canonical_json(products_update))
+            paths.append(products_path)
+        relative = [path.relative_to(product.link.clone).as_posix() for path in paths]
+        pl.git_ok(product.link.clone, "add", "--all", "--", *relative)
+        pl.git_ok(product.link.clone, "commit", "--quiet", "-m", title, "-m", body)
+        link, how = push_and_open(product, branch, title, body)
+    except (SyncError, pl.LinkError):
+        pl.git(product.link.clone, "reset", "--quiet", "--hard")
+        back_to_team_branch(product.link, branch)
+        raise
+    back_to_team_branch(product.link, branch)
+    files = {}
+    for entry in outgoing:
+        files[entry.key] = entry.local.sha() or DELETED
+    product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(), "files": files})
+    product.record.offered_on = date.today().isoformat()
+    pl.save_record(product.record, product.link)
+    print(f"pushed: {branch}")
+    if how == "opened":
+        print(f"pull request: {link}")
+    elif how == "link":
+        if link:
+            print(f"open the pull request here: {link}")
+        else:
+            print(f"open a pull request from {branch} into {product.link.branch} on the host")
+    else:
+        print(f"no pull requests on this repo: the branch {branch} waits for a merge (knowledge_sync.py merge)")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------- colleagues' pull requests
+
+def colleagues_requests(product):
+    """Open knowledge pull requests into the team branch that this machine didn't send; (requests, how)."""
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    requests, how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone, product.link.branch)
+    mine = {request.get("branch") for request in product.record.published}
+    folder_prefix = f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{product.link.path.replace('/', '-')}-"
+    found = []
+    for request in requests:
+        if request.source in mine:
+            continue
+        if not request.source.startswith(folder_prefix):
+            continue
+        found.append(request)
+    return found, how
+
+
+def command_requests(workdir, as_json):
+    product = load_product(workdir)
+    fetch(product.link)
+    try:
+        requests, how = colleagues_requests(product)
+    except git_hosts.HostError as error:
+        raise SyncError(str(error), EXIT_GIT) from error
+    if as_json:
+        print(json.dumps([request.__dict__ for request in requests], indent=1))
+        return EXIT_OK
+    if not requests:
+        print("no open knowledge pull requests from colleagues")
+        return EXIT_OK
+    print(f"open knowledge pull requests from colleagues ({how}):")
+    for request in requests:
+        where = f" {request.url}" if request.url else ""
+        print(f"  {request.number}: {request.title} by {request.author or '?'} [{request.source}]{where}")
+    return EXIT_OK
+
+
+def merge_with_git(product, branch):
+    """Merges a knowledge branch into the team branch with git and pushes both (plain git remotes only)."""
+    clone = product.link.clone
+    merged = pl.git(clone, "merge", "--no-ff", "--quiet", "-m", f"Merge {branch}", f"origin/{branch}")
+    if merged.returncode != 0:
+        pl.git(clone, "merge", "--abort")
+        raise SyncError(f"git merge of {branch} failed: {merged.stdout.strip() or merged.stderr.strip()}",
+                        EXIT_GIT)
+    pushed = pl.git(clone, "push", "--quiet", "origin", product.link.branch, timeout=180)
+    if pushed.returncode != 0:
+        pl.git(clone, "reset", "--quiet", "--hard", f"origin/{product.link.branch}")
+        raise SyncError(f"push of {product.link.branch} failed: {pushed.stderr.strip()}", EXIT_GIT)
+    pl.git(clone, "push", "--quiet", "origin", "--delete", branch, timeout=60)
+
+
+def command_merge(workdir, number, via_git):
+    product = load_product(workdir)
+    require_clean_clone(product.link)
+    fetch(product.link)
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    if via_git:
+        if kind in (git_hosts.GITHUB, git_hosts.BITBUCKET_CLOUD, git_hosts.GITLAB):
+            raise SyncError("this host has pull requests: merge through it (without --via-git) or on its page")
+        merge_with_git(product, number)
+    else:
+        try:
+            git_hosts.merge_pull_request(product.link.url, kind, number)
+        except git_hosts.HostError as error:
+            raise SyncError(str(error), EXIT_GIT) from error
+        fetch(product.link)
+    print(f"merged: {number}")
+    return command_pull(workdir, [], [])
+
+
+# ---------------------------------------------------------------- session start
+
+def load_hook_state():
+    try:
+        return json.loads(HOOK_STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_hook_state(state):
+    pl.SYNC_DIR.mkdir(parents=True, exist_ok=True)
+    HOOK_STATE.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
+
+
+def hook_one(product, pull_mode, publish_when, user, context):
+    """Session-start work for one product: pull or report, colleagues' requests, the next-day offer."""
+    name = pl.product_name(product.workdir)
+    script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'}"
+    if pull_mode != "manual":
+        require_clean_clone(product.link)
+        fetch(product.link, timeout=15)
+        states = compare(product)
+        incoming = [entry for entry in states if entry.state in INCOMING]
+        conflicts = [entry for entry in states if entry.state == CONFLICT]
+        if incoming and pull_mode == "auto":
+            applied, notes, unresolved = pull(product, [], [])
+            user.append(f"{name}: {len(applied)} knowledge file(s) came in from the team")
+            if notes:
+                context.append(f"{name}: pulling the team's knowledge also did: " + "; ".join(notes))
+            conflicts = unresolved
+        elif incoming and pull_mode == "ask":
+            context.append(f"{name}: {len(incoming)} knowledge file(s) changed in the team repo. Ask the user "
+                           f"whether to pull them now; on yes run {script} pull --workdir {product.workdir}.")
+        elif incoming:
+            user.append(f"{name}: {len(incoming)} knowledge file(s) from the team wait; say \"pobierz wiedzę\" "
+                        "/ \"pull the knowledge\" to get them")
+        if conflicts:
+            keys = ", ".join(entry.key for entry in conflicts)
+            context.append(f"{name}: these knowledge files changed both here and in the team repo, nothing was "
+                           f"overwritten: {keys}. Offer to sort them out (sharing-qa-projects, \"Conflicts\").")
+        try:
+            requests, _how = colleagues_requests(product)
+        except git_hosts.HostError:
+            requests = []
+        if requests:
+            listed = "; ".join(f"{request.number} {request.title} by {request.author or '?'}" for request in requests)
+            context.append(f"{name}: colleagues' knowledge pull requests are open: {listed}. Offer to review "
+                           "them and merge after the user's yes (sharing-qa-projects, \"Colleagues' pull requests\").")
+    if publish_when == "next-day" and product.record.offered_on != date.today().isoformat():
+        outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
+        if outgoing:
+            context.append(f"{name}: {len(outgoing)} knowledge file(s) of this machine aren't shared yet "
+                           f"(publishWhen next-day). Show them ({script} publish --workdir {product.workdir} "
+                           "--dry-run) and ask whether to publish them as a pull request.")
+            product.record.offered_on = date.today().isoformat()
+            pl.save_record(product.record, product.link)
+
+
+def command_hook():
+    linked = pl.linked_products()
+    if not linked:
+        return EXIT_OK
+    pull_mode, publish_when = sharing_settings()
+    if pull_mode == "manual" and publish_when != "next-day":
+        return EXIT_OK
+    state = load_hook_state()
+    if time.time() - state.get("lastRun", 0) < HOOK_EVERY_SECONDS:
+        return EXIT_OK
+    state["lastRun"] = time.time()
+    save_hook_state(state)
+    user = []
+    context = []
+    for workdir, _link in linked:
+        try:
+            product = load_product(workdir)
+            hook_one(product, pull_mode, publish_when, user, context)
+        except (SyncError, pl.LinkError, git_hosts.HostError) as error:
+            context.append(f"{workdir}: team knowledge sync skipped: {error}")
+    if not user and not context:
+        return EXIT_OK
+    output = {}
+    if user:
+        output["systemMessage"] = "Team knowledge: " + " | ".join(user)
+    if context:
+        output["hookSpecificOutput"] = {"hookEventName": "SessionStart",
+                                        "additionalContext": "Team knowledge repo (sharing-qa-projects): "
+                                                             + "\n".join(context)}
+    print(json.dumps(output))
+    return EXIT_OK
+
+
+def command_offered(workdir):
+    product = load_product(workdir)
+    product.record.offered_on = date.today().isoformat()
+    pl.save_record(product.record, product.link)
+    print(f"offered today: {product.workdir}")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------- command line
+
+def parse_arguments(argv):
+    parser = argparse.ArgumentParser(description="Team knowledge sync (see the module docstring).")
+    commands = parser.add_subparsers(dest="command", required=True)
+    status = commands.add_parser("status")
+    status.add_argument("--workdir", required=True)
+    status.add_argument("--no-fetch", action="store_true")
+    status.add_argument("--json", action="store_true")
+    diff = commands.add_parser("diff")
+    diff.add_argument("--workdir", required=True)
+    diff.add_argument("file")
+    pull_command = commands.add_parser("pull")
+    pull_command.add_argument("--workdir", required=True)
+    pull_command.add_argument("--team", action="append", default=[])
+    pull_command.add_argument("--mine", action="append", default=[])
+    publish = commands.add_parser("publish")
+    publish.add_argument("--workdir", required=True)
+    publish.add_argument("--dry-run", action="store_true")
+    publish.add_argument("--title")
+    publish.add_argument("--max-kb", type=int, default=1024)
+    requests = commands.add_parser("requests")
+    requests.add_argument("--workdir", required=True)
+    requests.add_argument("--json", action="store_true")
+    merge = commands.add_parser("merge")
+    merge.add_argument("--workdir", required=True)
+    merge.add_argument("--request", required=True)
+    merge.add_argument("--via-git", action="store_true")
+    commands.add_parser("hook")
+    offered = commands.add_parser("offered")
+    offered.add_argument("--workdir", required=True)
+    return parser.parse_args(argv)
+
+
+def run(arguments):
+    if arguments.command == "status":
+        return command_status(arguments.workdir, arguments.no_fetch, arguments.json)
+    if arguments.command == "diff":
+        return command_diff(arguments.workdir, arguments.file)
+    if arguments.command == "pull":
+        return command_pull(arguments.workdir, arguments.team, arguments.mine)
+    if arguments.command == "publish":
+        return command_publish(arguments.workdir, arguments.dry_run, arguments.title, arguments.max_kb)
+    if arguments.command == "requests":
+        return command_requests(arguments.workdir, arguments.json)
+    if arguments.command == "merge":
+        return command_merge(arguments.workdir, arguments.request, arguments.via_git)
+    if arguments.command == "offered":
+        return command_offered(arguments.workdir)
+    return command_hook()
+
+
+def main(argv):
+    arguments = parse_arguments(argv)
+    try:
+        return run(arguments)
+    except (SyncError, pl.LinkError) as error:
+        if arguments.command == "hook":
+            return EXIT_OK
+        print(f"error: {error}", file=sys.stderr)
+        return getattr(error, "exit_code", EXIT_CONFIG)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

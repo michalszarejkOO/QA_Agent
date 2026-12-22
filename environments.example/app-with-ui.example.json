@@ -11,6 +11,13 @@
     },
     "notes": "Where a tester gets the product's secrets (the values behind every passwordEnv, plus what testing-knowledge/setup.md lists at level project). One block per product: every environment file of the same workDir carries the same one. 'source' is '1password' (one Secure Note item in the team's vault holds the product's .env.local; project_secrets.py pull writes it to <workDir>/.env.local, push updates it), 'manual' (a person hands the values over; setup.md says who) or 'none' (the product has no secrets). The values themselves are never in this file."
   },
+  "sharedRepo": {
+    "url": "git@github.com:example-org/qa-knowledge.git",
+    "clone": "~/Projects/qa-knowledge",
+    "branch": "main",
+    "path": "acme",
+    "notes": "Optional: the team knowledge repo this product's knowledge is shared through (sharing-qa-projects; written by team_repo.py join, link or add-product). One block per product: every environment file of the same workDir carries the same one. 'url' any git remote, 'clone' this machine's clone of it (one per repo, never the workDir), 'branch' the team branch pull requests go to, 'path' the product's folder in the repo. Optional 'folders' maps domain-knowledge / testing-knowledge / skills to other names the repo uses; optional 'host' (github, bitbucket-cloud, bitbucket-server, gitlab, local, other) when the URL doesn't tell. What was last synced is kept in environments/knowledge-sync/, not here."
+  },
   "ticketPrefixes": ["ACME"],
   "targetBranch": "staging",
   "basicAuth": {

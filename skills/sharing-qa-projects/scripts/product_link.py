@@ -1,0 +1,663 @@
+#!/usr/bin/env python3
+"""A product's link to its team knowledge repo: the product configs, the
+sharedRepo block, products.json, project.json, the shared files and the
+sync record. Used by team_repo.py and knowledge_sync.py; not run on its own.
+
+The product config (every environment file of the same workDir carries the
+same block, like `secrets`):
+
+  "sharedRepo": {
+    "url": "git@github.com:example-org/qa-knowledge.git",   any git remote
+    "clone": "~/Projects/qa-knowledge",                       the local clone, one per repo
+    "branch": "main",                                         the team branch
+    "path": "acme",                                           the product's folder in the repo
+    "folders": {"testing-knowledge": "testing"},              optional, when the repo names a folder differently
+    "host": "gitlab"                                          optional, when the URL doesn't tell the host
+  }
+
+The sync record (what this machine last agreed with the team branch, per
+file) lives outside every shared folder:
+~/.claude/environments/knowledge-sync/<workDir name>-<hash>.json.
+
+Stdlib only, works on macOS system Python 3.9.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from git_hosts import same_remote  # noqa: E402
+
+CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+ENV_DIR = CLAUDE_DIR / "environments"
+SKILLS_DIR = CLAUDE_DIR / "skills"
+SYNC_DIR = ENV_DIR / "knowledge-sync"
+META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json",
+              "qa-agent-migrations.json", "qa-agent-updates.json", "qa-agent-preferences.json",
+              "project-repo.json"}
+
+KNOWLEDGE_FOLDERS = ("domain-knowledge", "testing-knowledge")
+SKILLS_FOLDER = "skills"
+PROJECT_JSON = "project.json"
+PRODUCTS_JSON = "products.json"
+WORKDIR_TOKEN = "{workDir}"
+REPLACE_ME = "REPLACE_ME"
+
+# Never copied, on either side: version control, caches, secrets files.
+SKIPPED_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", ".pytest_cache"}
+SKIPPED_NAMES = {".DS_Store"}
+
+# Config keys that belong to this machine only and are never in project.json.
+MACHINE_KEYS = {"workDir", "projectSkill", "sharedRepo"}
+# Config values that differ per person although they aren't paths: the name of
+# this machine's Atlassian connector.
+PERSONAL_PATHS = {"jira.connector"}
+# A key whose value would be a secret (passwordEnv, a variable name, is fine).
+SECRET_KEY = re.compile(r"(password|passwd|secret|token|api_?key|cookie|otp)$", re.IGNORECASE)
+
+
+class LinkError(Exception):
+    """A problem to report in one line."""
+
+
+# ---------------------------------------------------------------- small helpers
+
+def expand(path_text):
+    """A Path from a config path ("~/..." allowed)."""
+    return Path(os.path.expanduser(str(path_text)))
+
+
+def home_form(path):
+    """~/... for a path under the home folder (how configs write paths), else absolute."""
+    resolved = str(Path(os.path.expanduser(str(path))).resolve())
+    home = str(Path.home().resolve())
+    if resolved == home or resolved.startswith(home + os.sep):
+        return "~" + resolved[len(home):]
+    return resolved
+
+
+def now_text():
+    """The current time in UTC, ISO format, seconds."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def sha_of(data):
+    """sha256 of bytes, hex."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def canonical_json(data):
+    """The one way project.json and products.json are written, so equal content gives equal bytes."""
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def git(cwd, *args, timeout=120):
+    """Runs git in a folder; the hooks of the clone are never run."""
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(cwd), *args],
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def git_ok(cwd, *args, timeout=120):
+    """Runs git and stops with its message when it fails; returns stdout."""
+    result = git(cwd, *args, timeout=timeout)
+    if result.returncode != 0:
+        raise LinkError(f"git {' '.join(args)} failed: {(result.stderr or result.stdout).strip()}")
+    return result.stdout
+
+
+# ---------------------------------------------------------------- product configs
+
+def all_product_configs():
+    """(path in environments/, data) of every product config on this machine."""
+    found = []
+    if not ENV_DIR.is_dir():
+        return found
+    for path in sorted(ENV_DIR.glob("*.json")):
+        if path.name in META_FILES:
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("workDir"), str):
+            found.append((path, data))
+    return found
+
+
+def product_configs(workdir):
+    """(path, data) of every product config whose workDir is this folder."""
+    wanted = expand(workdir).resolve()
+    return [(path, data) for path, data in all_product_configs()
+            if expand(data["workDir"]).resolve() == wanted]
+
+
+def workdirs():
+    """Every product workDir on this machine, each once, resolved."""
+    seen = []
+    for _path, data in all_product_configs():
+        folder = expand(data["workDir"]).resolve()
+        if folder not in seen:
+            seen.append(folder)
+    return seen
+
+
+def write_config(path, data):
+    """Writes a product config to its real file (environments/ holds a link to it)."""
+    real = Path(path).resolve()
+    real.parent.mkdir(parents=True, exist_ok=True)
+    temporary = real.with_name(real.name + ".tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(temporary, real)
+
+
+def product_name(workdir):
+    """The product's name from its configs, or the folder name."""
+    configs = product_configs(workdir)
+    if configs and configs[0][1].get("product"):
+        return str(configs[0][1]["product"])
+    return expand(workdir).name
+
+
+# ---------------------------------------------------------------- the sharedRepo block
+
+@dataclass
+class SharedRepo:
+    """Where one product's knowledge is shared."""
+    url: str
+    clone: Path
+    branch: str
+    path: str
+    folders: Dict[str, str] = field(default_factory=dict)
+    host: Optional[str] = None
+
+    def product_root(self):
+        """The product's folder in the clone."""
+        if self.path in ("", "."):
+            return self.clone
+        return self.clone / self.path
+
+    def folder_name(self, local_name):
+        """The repo's name for one of the shared folders."""
+        return self.folders.get(local_name, local_name)
+
+    def as_block(self):
+        """The block as written in the product config."""
+        block = {"url": self.url, "clone": home_form(self.clone), "branch": self.branch, "path": self.path}
+        if self.folders:
+            block["folders"] = self.folders
+        if self.host:
+            block["host"] = self.host
+        return block
+
+
+def shared_repo_of(workdir):
+    """The product's SharedRepo, or None when it isn't linked. Stops when its configs disagree."""
+    configs = product_configs(workdir)
+    blocks = []
+    for _path, data in configs:
+        block = data.get("sharedRepo")
+        if isinstance(block, dict):
+            blocks.append(json.dumps({k: v for k, v in block.items() if k != "notes"}, sort_keys=True))
+    if not blocks:
+        return None
+    if len(set(blocks)) > 1:
+        raise LinkError(f"the configs of {workdir} have different sharedRepo blocks; make them the same")
+    block = json.loads(blocks[0])
+    return SharedRepo(url=block["url"], clone=expand(block["clone"]), branch=block["branch"],
+                      path=block.get("path", "."), folders=block.get("folders") or {}, host=block.get("host"))
+
+
+def set_shared_repo(workdir, link):
+    """Writes the sharedRepo block into every config of the workDir (None removes it). Returns the files."""
+    written = []
+    for path, data in product_configs(workdir):
+        if link is None:
+            data.pop("sharedRepo", None)
+        else:
+            data["sharedRepo"] = link.as_block()
+        write_config(path, data)
+        written.append(path)
+    return written
+
+
+def linked_products():
+    """(workDir, SharedRepo) of every linked product on this machine."""
+    found = []
+    for folder in workdirs():
+        try:
+            link = shared_repo_of(folder)
+        except LinkError:
+            continue
+        if link is not None:
+            found.append((folder, link))
+    return found
+
+
+# ---------------------------------------------------------------- products.json
+
+def read_products(clone):
+    """The clone's products.json as a dict ({"version": 1, "products": []} when missing)."""
+    path = Path(clone) / PRODUCTS_JSON
+    if not path.is_file():
+        return {"version": 1, "products": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise LinkError(f"{path} is not valid JSON: {error}") from error
+    if not isinstance(data.get("products"), list):
+        raise LinkError(f"{path} has no 'products' list")
+    return data
+
+
+def product_entry(clone, folder):
+    """The products.json entry whose folder is `folder`, or None."""
+    for entry in read_products(clone)["products"]:
+        if entry.get("folder") == folder:
+            return entry
+    return None
+
+
+def entry_skills(entry):
+    """The project skill names a products.json entry shares."""
+    if not entry:
+        return []
+    return [str(name) for name in entry.get("skills") or []]
+
+
+# ---------------------------------------------------------------- the shared files
+
+@dataclass
+class Root:
+    """One shared folder: where it is in the workDir and where in the clone."""
+    key: str
+    local: Path
+    repo: Path
+
+
+def local_skill_folder(workdir, skill):
+    """The project skill's folder on this machine: projectSkill when it names this skill, else workDir/skills/<skill>."""
+    for _path, data in product_configs(workdir):
+        configured = data.get("projectSkill")
+        if isinstance(configured, str) and expand(configured).name == skill:
+            return expand(configured)
+    return expand(workdir) / SKILLS_FOLDER / skill
+
+
+def shared_roots(workdir, link, skills):
+    """The shared folders of one product, as Roots keyed by their path in the repo's product folder."""
+    roots = []
+    product_root = link.product_root()
+    for name in KNOWLEDGE_FOLDERS:
+        roots.append(Root(key=link.folder_name(name), local=expand(workdir) / name,
+                          repo=product_root / link.folder_name(name)))
+    skills_name = link.folder_name(SKILLS_FOLDER)
+    for skill in skills:
+        roots.append(Root(key=f"{skills_name}/{skill}", local=local_skill_folder(workdir, skill),
+                          repo=product_root / skills_name / skill))
+    return roots
+
+
+def is_skipped(relative):
+    """True for files that are never shared (git data, caches, secrets files)."""
+    parts = Path(relative).parts
+    if any(part in SKIPPED_DIRS for part in parts):
+        return True
+    name = parts[-1]
+    if name in SKIPPED_NAMES or name.endswith(".pyc"):
+        return True
+    return is_secrets_file(name)
+
+
+def is_secrets_file(name):
+    """.env, .env.anything and *.local files hold values and never leave the machine."""
+    return name == ".env" or name.startswith(".env.") or name.endswith(".local")
+
+
+def files_under(folder):
+    """{relative path: absolute path} of the shared files in one folder (skipped ones left out)."""
+    found = {}
+    if not folder.is_dir():
+        return found
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(folder).as_posix()
+        if is_skipped(relative):
+            continue
+        found[relative] = path
+    return found
+
+
+def secrets_files_under(folder):
+    """Relative paths of secrets files in a folder (reported as kept local, never copied)."""
+    found = []
+    if not folder.is_dir():
+        return found
+    for path in sorted(folder.rglob("*")):
+        if path.is_file() and is_secrets_file(path.name) and ".git" not in path.parts:
+            found.append(path.relative_to(folder).as_posix())
+    return found
+
+
+# ---------------------------------------------------------------- project.json
+
+def strip_value(value, workdir, personal, code_repos, at):
+    """A config value without secrets and this machine's paths; None when it is dropped.
+
+    Paths inside the workDir become {workDir}/...; paths outside it and
+    REPLACE_ME values are personal: their dotted path (never the value) goes
+    into `personal`. A personal path that is a git checkout adds its remote to
+    `code_repos`, so a colleague can clone it.
+    """
+    if isinstance(value, dict):
+        stripped = {}
+        for key, inner in value.items():
+            here = f"{at}.{key}" if at else key
+            if not at and key in MACHINE_KEYS:
+                continue
+            if here in PERSONAL_PATHS or (SECRET_KEY.search(key) and not isinstance(inner, (dict, list))):
+                personal.add(here)
+                continue
+            result = strip_value(inner, workdir, personal, code_repos, here)
+            if result is not None:
+                stripped[key] = result
+        return stripped
+    if isinstance(value, list):
+        items = []
+        for inner in value:
+            result = strip_value(inner, workdir, personal, code_repos, f"{at}[]")
+            if result is not None:
+                items.append(result)
+        return items
+    if value == REPLACE_ME:
+        personal.add(at)
+        return None
+    if isinstance(value, str) and value.startswith(("/", "~")):
+        return strip_path(value, workdir, personal, code_repos, at)
+    return value
+
+
+def strip_path(value, workdir, personal, code_repos, at):
+    """{workDir}/relative for a path inside the workDir; otherwise personal (None)."""
+    full = expand(value).resolve()
+    root = expand(workdir).resolve()
+    try:
+        relative = full.relative_to(root)
+    except ValueError:
+        personal.add(at)
+        if (full / ".git").exists():
+            remote = git(full, "remote", "get-url", "origin")
+            if remote.returncode == 0 and remote.stdout.strip():
+                code_repos[at] = remote.stdout.strip()
+        return None
+    if str(relative) == ".":
+        return WORKDIR_TOKEN
+    return f"{WORKDIR_TOKEN}/{relative.as_posix()}"
+
+
+def environment_name(path, data):
+    """The environment of a config: its 'environment' field, else the part after the product in the file name."""
+    if data.get("environment"):
+        return str(data["environment"])
+    stem = Path(path).stem
+    product = str(data.get("product") or "")
+    if product and stem.startswith(product + "-"):
+        return stem[len(product) + 1:]
+    return stem
+
+
+def build_project_json(workdir, team_version=None):
+    """The product's secret-free config as shared in the repo.
+
+    `team_version` is the repo's current project.json: its personalFields and
+    codeRepos are kept (a union), so testers with different personal fields
+    don't keep rewriting each other's file.
+    """
+    configs = product_configs(workdir)
+    if not configs:
+        raise LinkError(f"no product config on this machine has workDir {workdir}")
+    team_environments = {}
+    if isinstance(team_version, dict):
+        team_environments = team_version.get("environments") or {}
+    environments = {}
+    for path, data in configs:
+        name = environment_name(path, data)
+        personal = set()
+        code_repos = {}
+        body = {key: value for key, value in data.items() if key not in ("product", "environment")}
+        shared = strip_value(body, workdir, personal, code_repos, "")
+        team_entry = team_environments.get(name) or {}
+        personal |= set(team_entry.get("personalFields") or [])
+        merged_repos = dict(team_entry.get("codeRepos") or {})
+        merged_repos.update(code_repos)
+        if personal:
+            shared["personalFields"] = sorted(personal)
+        if merged_repos:
+            shared["codeRepos"] = merged_repos
+        environments[name] = shared
+    return {"version": 1, "product": product_name(workdir), "environments": environments}
+
+
+def fill_workdir(value, workdir_text):
+    """{workDir} tokens replaced by the workDir path."""
+    if isinstance(value, dict):
+        return {key: fill_workdir(inner, workdir_text) for key, inner in value.items()}
+    if isinstance(value, list):
+        return [fill_workdir(inner, workdir_text) for inner in value]
+    if isinstance(value, str) and value.startswith(WORKDIR_TOKEN):
+        return workdir_text + value[len(WORKDIR_TOKEN):]
+    return value
+
+
+def get_dotted(data, dotted):
+    """The value at a dotted path (no list steps), or None."""
+    current = data
+    for part in dotted.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return None
+        current = current[part]
+    return current
+
+
+def set_dotted(data, dotted, value):
+    """Sets a value at a dotted path, creating dicts on the way; list steps are skipped."""
+    if "[]" in dotted:
+        return
+    parts = dotted.split(".")
+    current = data
+    for part in parts[:-1]:
+        if not isinstance(current.get(part), dict):
+            current[part] = {}
+        current = current[part]
+    current[parts[-1]] = value
+
+
+@dataclass
+class AppliedConfig:
+    """What applying project.json did to one environment's config."""
+    environment: str
+    path: Path
+    created: bool
+    asks: List[str]
+    clones: Dict[str, str]
+
+
+def default_project_skill(workdir, skills):
+    """projectSkill for a new config: the first shared skill in workDir/skills/."""
+    if skills:
+        return home_form(expand(workdir) / SKILLS_FOLDER / skills[0])
+    return None
+
+
+def apply_project_json(workdir, project, link, skills):
+    """Writes the team's project facts into this machine's configs; personal values stay.
+
+    An environment with no config here gets a new one in <workDir>/config/
+    (linked into environments/), its personal fields REPLACE_ME, listed as
+    asks. An environment only this machine has is left as it is.
+    """
+    product = str(project.get("product") or expand(workdir).name)
+    existing = {}
+    for path, data in product_configs(workdir):
+        existing[environment_name(path, data)] = (path, data)
+    workdir_text = home_form(workdir)
+    results = []
+    for name, shared in (project.get("environments") or {}).items():
+        old_path, old = existing.get(name, (None, {}))
+        body = {key: value for key, value in shared.items() if key not in ("personalFields", "codeRepos")}
+        new = {"product": product, "environment": name, "workDir": workdir_text}
+        skill = old.get("projectSkill") or default_project_skill(workdir, skills)
+        if skill:
+            new["projectSkill"] = skill
+        new.update(fill_workdir(body, workdir_text))
+        asks = []
+        old_personal = set()
+        strip_value({k: v for k, v in old.items() if k not in ("product", "environment")},
+                    workdir, old_personal, {}, "")
+        for dotted in sorted(set(shared.get("personalFields") or []) | old_personal):
+            value = get_dotted(old, dotted)
+            if value is not None:
+                set_dotted(new, dotted, value)
+            elif old_path is None:
+                set_dotted(new, dotted, REPLACE_ME)
+                asks.append(dotted)
+        if link is not None:
+            new["sharedRepo"] = link.as_block()
+        created = old_path is None
+        if created:
+            real = expand(workdir) / "config" / f"{product}-{name}.json"
+            write_config(real, new)
+            ENV_DIR.mkdir(parents=True, exist_ok=True)
+            link_path = ENV_DIR / real.name
+            if not link_path.exists():
+                link_path.symlink_to(real)
+            old_path = link_path
+        else:
+            write_config(old_path, new)
+        results.append(AppliedConfig(environment=name, path=old_path, created=created, asks=asks,
+                                     clones=dict(shared.get("codeRepos") or {})))
+    return results
+
+
+# ---------------------------------------------------------------- the sync record
+
+@dataclass
+class SyncRecord:
+    """What this machine last agreed with the team branch for one product."""
+    workdir: Path
+    url: str = ""
+    path: str = ""
+    branch: str = ""
+    commit: Optional[str] = None
+    synced_at: Optional[str] = None
+    files: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    published: List[dict] = field(default_factory=list)
+    offered_on: Optional[str] = None
+    pending_entry: Optional[dict] = None
+
+    def knows(self):
+        """True after a first sync on this machine."""
+        return self.commit is not None
+
+    def base_sha(self, key):
+        """The agreed hash of one file, or None."""
+        entry = self.files.get(key)
+        if entry:
+            return entry.get("sha")
+        return None
+
+    def published_sha(self, key):
+        """The hash this machine last sent for a file in a pull request still waiting, or None."""
+        for request in reversed(self.published):
+            if key in request.get("files", {}):
+                return request["files"][key]
+        return None
+
+    def request_for(self, key):
+        """The waiting pull request that holds this file, or None."""
+        for request in reversed(self.published):
+            if key in request.get("files", {}):
+                return request
+        return None
+
+
+def record_path(workdir):
+    """The sync record file of one workDir."""
+    resolved = str(expand(workdir).resolve())
+    digest = hashlib.sha256(resolved.encode("utf-8")).hexdigest()[:10]
+    return SYNC_DIR / f"{Path(resolved).name}-{digest}.json"
+
+
+def load_record(workdir, link):
+    """The product's sync record; an empty one when there is none or it was for another repo or folder."""
+    path = record_path(workdir)
+    empty = SyncRecord(workdir=expand(workdir))
+    if not path.is_file():
+        return empty
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return empty
+    if not same_remote(data.get("url", ""), link.url) or data.get("path") != link.path:
+        return empty
+    return SyncRecord(workdir=expand(workdir), url=data.get("url", ""), path=data.get("path", ""),
+                      branch=data.get("branch", ""), commit=data.get("commit"), synced_at=data.get("syncedAt"),
+                      files=data.get("files") or {}, published=data.get("published") or [],
+                      offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"))
+
+
+def save_record(record, link):
+    """Writes the sync record (hashes and commits only, never file content)."""
+    SYNC_DIR.mkdir(parents=True, exist_ok=True)
+    data = {
+        "workDir": str(record.workdir),
+        "url": link.url,
+        "path": link.path,
+        "branch": link.branch,
+        "commit": record.commit,
+        "syncedAt": record.synced_at,
+        "files": record.files,
+        "published": record.published,
+        "offeredOn": record.offered_on,
+        "pendingEntry": record.pending_entry,
+        "notes": "What this machine last agreed with the team knowledge repo (knowledge_sync.py). "
+                 "files: the agreed sha256 of each shared file and the team commit it came from. "
+                 "published: this machine's pull requests still waiting. pendingEntry: this product's "
+                 "products.json entry, sent with the next publish until the team repo has it.",
+    }
+    path = record_path(record.workdir)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def clone_head(clone):
+    """The commit the clone's checked-out branch points at."""
+    return git_ok(clone, "rev-parse", "HEAD").strip()
+
+
+def check_clone(link) -> Tuple[bool, str]:
+    """(ok, why not) for the clone: it exists, is a git checkout, sits on the team branch."""
+    if not (link.clone / ".git").exists():
+        return False, f"{link.clone} is not a clone of the team repo"
+    current = git(link.clone, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    if current != link.branch:
+        return False, f"{link.clone} is on branch {current}, not the team branch {link.branch}"
+    return True, ""
+
+
+def link_skill(skill_folder):
+    """Links a project skill into ~/.claude/skills/ (an existing link or folder is left as it is)."""
+    SKILLS_DIR.mkdir(parents=True, exist_ok=True)
+    target = SKILLS_DIR / skill_folder.name
+    if target.exists() or target.is_symlink():
+        return False
+    target.symlink_to(skill_folder)
+    return True

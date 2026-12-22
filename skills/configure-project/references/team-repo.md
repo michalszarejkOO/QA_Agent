@@ -1,15 +1,15 @@
 # Team knowledge repo
 
 A git repo where a team shares what QA_Agent knows about its products: the
-domain knowledge, the testing knowledge and the project skills. Nothing else
-from a tester's machine goes there. This file is the contract: the layout,
-`products.json`, what is copied out of a working directory and what never is.
-Setup, publishing and pulling build on it.
+domain knowledge, the testing knowledge, the project skills and each
+product's `project.json` (its config without secrets or personal values).
+Nothing else from a tester's machine goes there. This file is the contract:
+the layout, `products.json`, what is copied out of a working directory and
+what never is.
 
-Status: the layout and the templates below are fixed. The setup question,
-the sync script, publishing as a pull request and the watcher for
-colleagues' pull requests are planned, not built yet; until then nothing in
-QA_Agent reads or writes a team repo on its own.
+The `sharing-qa-projects` skill builds on it: its `team_repo.py` connects,
+joins and creates, its `knowledge_sync.py` pulls, publishes as a pull
+request and shows colleagues' pull requests at session start.
 
 ## Rules
 
@@ -18,20 +18,22 @@ QA_Agent reads or writes a team repo on its own.
   repo, not per product), used only to send and fetch knowledge. Evidence
   can't reach git by accident.
 - **Only knowledge is shared**, per product: `domain-knowledge/`,
-  `testing-knowledge/` and `skills/`. Never `qa-evidence/`, `api-runs/`,
-  `notes/`, `postman/`, `config/`, `.env.local` or any other file of the
-  working directory.
+  `testing-knowledge/`, the project skills listed in `products.json` and
+  `project.json`. Never `qa-evidence/`, `api-runs/`, `notes/`, `postman/`,
+  `config/`, `.env.local` or any other file of the working directory.
 - **No names of products or companies in QA_Agent.** Everything about the
   products comes from the repo's `products.json`.
-- **Secrets never go in.** Before every commit run
-  `python3 -I ~/.claude/skills/testing-api/scripts/scan_secrets.py` on the
-  copied folders and stop on any finding. Secrets live in `.env.local`
-  (see [testing-knowledge.md](testing-knowledge.md), "setup.md"); the repo
-  only has their names in `setup.md`.
+- **Secrets never go in.** Every publish checks the files that go out with
+  `testing-api/scripts/scan_secrets.py` (plus token patterns in any text
+  file), refuses `.env`, `.env.*` and `*.local` files and files over the
+  size limit, and stops on any finding. Secrets live in `.env.local` (see
+  [testing-knowledge.md](testing-knowledge.md), "setup.md"); the repo only
+  has their names in `setup.md`.
 - **Copy files, never git history.** A project skill's own git history may
-  hold values removed later; the team repo starts from the files as they are.
-- **Pushing is the user's call.** Show what goes out and push only after a
-  yes; a shared branch is changed through a pull request.
+  hold values removed later; the team repo gets the files as they are.
+- **The team branch changes through pull requests.** Publishing pushes a
+  new `knowledge/<folder>-<time>` branch and opens a pull request, only
+  after the user's yes; nothing force-pushes.
 
 ## Layout
 
@@ -41,6 +43,7 @@ QA_Agent reads or writes a team repo on its own.
   README.md            what the repo is and how to join
   .gitignore           allowlist: only the files below are tracked
   <product-folder>/    one per product, also when there is only one
+    project.json       the product config without secrets or personal values
     domain-knowledge/
     testing-knowledge/
     skills/
@@ -74,44 +77,60 @@ changes nothing for the first.
   work on" with these names.
 - `folder`: the product's folder in the repo.
 - `jira`: the ticket prefix and site, so a configured product can be matched
-  to its entry (checking-qa-agent can then say it isn't linked yet).
-- `skills`: the project skill folders under `<folder>/skills/` that setup
-  links into `~/.claude/skills/`.
+  to its entry (checking-qa-agent then says it isn't linked yet).
+- `skills`: the project skill folders under `<folder>/skills/` that are
+  shared and that joining links into `~/.claude/skills/`.
 - `secrets` (optional): where a tester gets the product's `.env.local`, the
   same block as the product config's `secrets` (names of the vault and item
-  only, never a value). Setup writes it into the new product's config
+  only, never a value). Joining writes it into the new product's config
   without asking and, for `1password`, offers to pull the item, so a new
-  tester gets every variable the agent needs in one step. The first tester
-  who publishes the product fills it from their config.
+  tester gets every variable the agent needs in one step.
+
+The entry is written by `team_repo.py add-product` from the product's config
+and goes in with the product's first publish.
 
 ## What a working directory maps to
 
 | In the workDir | In the team repo | Shared |
 | --- | --- | --- |
 | `domain-knowledge/` | `<folder>/domain-knowledge/` | yes |
-| `testing-knowledge/` | `<folder>/testing-knowledge/` | yes, `known-issues/` included |
+| `testing-knowledge/` | `<folder>/testing-knowledge/` | yes, `known-issues/`, `scripts/`, `sql/`, `files/` included |
 | `skills/<skill>/` | `<folder>/skills/<skill>/` | yes, for the skills in `products.json` |
-| `config/`, `.env.local` | none | never |
+| `config/*.json` | `<folder>/project.json` | the shared part: environments, URLs, Jira prefix and site, `passwordEnv` names, publish targets, `secrets` (vault and item names), notes. Never: `workDir`, `projectSkill`, `sharedRepo`, `jira.connector`, paths outside the workDir (listed by name in `personalFields`, code repos' remotes in `codeRepos`), any secret-like key |
+| `.env.local`, `.env.*`, `*.local` | none | never |
 | `qa-evidence/`, `api-runs/`, `notes/`, `postman/`, anything else | none | never |
 
-The product config records where its knowledge comes from, planned as
-`sharedRepo: { url, clone, branch, path, folders }` (`folders` maps other
-folder names when a repo uses them; default the same names) plus the commit
-of the last sync, which lets a sync tell a local change from a team change
-and stop on a file changed on both sides.
+`project.json` is written by the scripts, never by hand: publishing builds it
+from the configs, pulling writes the team's version back into the configs
+and keeps each tester's personal values. A joining tester gets one config
+per environment from it, with `REPLACE_ME` in the personal fields.
+
+## The product's link and the base
+
+The product config records where its knowledge is shared in `sharedRepo`
+(`url`, `clone`, `branch`, `path`, optional `folders` and `host`; see
+`environments.example/README.md`, "Team knowledge repo"). What this machine
+last agreed with the team branch, one hash per file with its commit, is the
+base, kept in `~/.claude/environments/knowledge-sync/`. With it a sync tells
+a change made here (goes out with publish) from a change made by the team
+(comes in with pull) and stops on a file changed on both sides until the
+user decides. A file sent in a pull request that is still open is
+"waiting"; when the team merged it with edits, the team's version comes in.
 
 ## Creating a team repo
 
 When a team has none yet (first tester to share, or "załóż repo wiedzy
-zespołu" / "create the team knowledge repo"):
+zespołu" / "create the team knowledge repo"), `sharing-qa-projects`,
+"Creating a team repo":
 
 1. The user creates an empty repo on their git host (Bitbucket, GitHub,
-   GitLab), or says yes to the agent creating it with the user's token from
-   `~/.claude/environments/.env.local`.
-2. Clone it next to the working directories (default `~/Projects/<repo>`).
-3. Write the skeleton from `assets/team-repo/`: `README.md` (fill the
-   placeholders), `gitignore.template` saved as `.gitignore`,
-   `products.json` with one entry per product being shared.
-4. For each product copy the three folders from its workDir into
-   `<folder>/`, then run the secret scan above.
-5. Show the file list and the commit, and push only after the user's yes.
+   GitLab or any git server), or says yes to the agent creating it with the
+   user's token from `~/.claude/environments/.env.local`.
+2. `team_repo.py clone` next to the working directories (default
+   `~/Projects/<repo>`), then `team_repo.py create` writes the skeleton from
+   `assets/team-repo/` (`README.md` with its placeholders filled,
+   `gitignore.template` as `.gitignore`, an empty `products.json`) and
+   commits it locally.
+3. `team_repo.py push-branch` after the user's yes.
+4. Each product: `team_repo.py add-product`, then `knowledge_sync.py
+   publish` (the check, then a pull request after the user's yes).

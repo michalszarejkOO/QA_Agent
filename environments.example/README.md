@@ -17,7 +17,7 @@ a project folder leaves a dangling link: the validator reports it and
 `evidence.json`, `handoff.json`, `qa-agent-updates.json`, `postman.json`,
 `qa-agent-preferences.json` and `qa-agent-migrations.json`, are real files in
 `~/.claude/environments/` (plus `.env.local` and `secrets-sync/`, see
-"Secrets").
+"Secrets", and `knowledge-sync/`, see "Team knowledge repo").
 
 Run `./setup.sh` first, then add products with the `configure-project` skill (or by
 hand: write `<workDir>/config/<product>-<env>.json` and symlink it into
@@ -28,8 +28,9 @@ a product that has both a UI and an API collection).
   drives through a browser or a mobile app via the `testing-apps` skill: app/
   backoffice surfaces, login method, Basic Auth, pools of test credentials
   (a password only by name: `login.passwordEnv` and `basicAuth.passwordEnv`,
-  see "Secrets" below), and where the product's secrets come from
-  (`secrets`). A
+  see "Secrets" below), where the product's secrets come from
+  (`secrets`) and, optionally, the team knowledge repo it shares its
+  knowledge through (`sharedRepo`, see "Team knowledge repo" below). A
   mobile surface sets `platform` instead of `appUrl`, plus `installMode`. Runs
   test the installed TestFlight/Google Play/App Tester build by default;
   `installMode` only applies when the request asks for a local build: `clean`
@@ -82,18 +83,6 @@ a product that has both a UI and an API collection).
   says so and asks whether to see what's new and update. Nothing is ever pulled
   without a yes.
 
-- [`project-repo.example.json`](./project-repo.example.json) — one file for
-  this machine, saved as `environments/project-repo.json`, only when the team
-  shares QA projects through a company repo (`sharing-qa-projects` skill). One
-  repo, one branch for the QA agent (`branch`, e.g. `qa-agent`), one top-level
-  folder per project, each a product's `workDir`; `path` is the checkout on this
-  machine. `pull` sets how colleagues' changes arrive at session start (`auto`,
-  the suggested default, `ask`, `notify`, `manual`); `pushWhen` sets when
-  Claude offers to push yours, always asking first (`task-end`, the suggested
-  default, `next-day`, `manual`). `ignoredProjects` lists colleagues' project
-  folders you chose not to set up. Written by
-  `skills/sharing-qa-projects/scripts/project_repo.py`.
-
 - [`postman.example.json`](./postman.example.json) — one file for this machine,
   saved as `environments/postman.json`, needed once a product has
   `"client": "postman"`. `apiKeyRef` is a 1Password secret reference,
@@ -115,6 +104,10 @@ a product that has both a UI and an API collection).
   for one. `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
+  `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`) and
+  `sharing.publishWhen` (`task-end`, the default, `next-day`, `manual`) set
+  how colleagues' knowledge arrives and when Claude offers to publish yours
+  (see "Team knowledge repo"; `preferences.py sharing` sets them).
   Written by `configure-project`, and by
   `skills/configure-project/scripts/preferences.py set` whenever the user
   answers "always" or "never"; see
@@ -226,6 +219,20 @@ machine last synced it (a small record per product in
 is added or changed, the `publishProjectSecrets` preference (`ask`, `auto`,
 `never`) decides whether the item is updated.
 
+## Team knowledge repo (`sharedRepo`)
+
+Optional, per product: the git repo where the team shares the product's
+`domain-knowledge/`, `testing-knowledge/`, project skills and `project.json`
+(the config without secrets and personal values). `url` is any git remote,
+`clone` this machine's clone of it (one per repo, next to the working
+directories, never the `workDir` itself), `branch` the team branch, `path`
+the product's folder in the repo; `folders` and `host` are optional. Every
+config of one working directory carries the same block. What this machine
+last agreed with the team (one hash per file, the team commit, pull requests
+still waiting) is kept in `~/.claude/environments/knowledge-sync/`, never in
+the config. Written by `skills/sharing-qa-projects/scripts/team_repo.py`;
+the contract is `skills/configure-project/references/team-repo.md`.
+
 Never commit real credentials, even to a private repo — that's exactly why
 `environments/` itself stays gitignored and only these scrubbed examples are
 tracked.
@@ -236,11 +243,11 @@ tracked.
 structural mistakes above (missing required fields, a bad `api.client`, a
 product with neither `api` nor `surfaces`, an incomplete `confluence` block,
 a password written into a config, a `passwordEnv` that isn't a variable name,
-a bad `secrets` block) and two cross-file consistency checks: that a product's
+a bad `secrets` or `sharedRepo` block) and two cross-file consistency checks: that a product's
 `jira.connector` names a connector that actually exists in
 `atlassian-connectors.json` and that the two files agree on which site it
 points at, and that every config of one working directory has the same
-`secrets` block.
+`secrets` block and the same `sharedRepo` block.
 
 ```
 python3 environments.example/validate_environments.py

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Registers the shared QA projects sync as a Claude Code SessionStart hook.
+"""Registers the team knowledge sync as a Claude Code SessionStart hook.
 
 Usage: register_sync_hook.py [--check]
 
 Adds to the user settings (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR) one
-SessionStart hook, matcher "startup|resume|clear", running sync_repo.py hook.
-Without environments/project-repo.json (the team doesn't share projects) the
-hook prints nothing; with it, colleagues' changes are pulled or reported per
-the `pull` setting. An existing entry for sync_repo.py is updated in place (the
-repo moved); every other hook and setting is left as it is. Safe to run any
-number of times.
+SessionStart hook, matcher "startup|resume|clear", running knowledge_sync.py
+hook. With no product linked to a team knowledge repo (no sharedRepo in any
+product config) the hook prints nothing; otherwise colleagues' knowledge is
+pulled or reported per the `sharing.pull` preference. An existing entry for
+knowledge_sync.py, or for the older sync_repo.py, is updated in place; every
+other hook and setting is left as it is. Safe to run any number of times.
 
 --check only reports and exits 1 if the hook is missing or points elsewhere.
 """
@@ -19,7 +19,8 @@ import shlex
 import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().with_name("sync_repo.py")
+SCRIPT = Path(__file__).resolve().with_name("knowledge_sync.py")
+SCRIPT_NAMES = ("sync_repo.py", "knowledge_sync.py")
 COMMAND = f"python3 -I {shlex.quote(str(SCRIPT))} hook"
 MATCHER = "startup|resume|clear"
 
@@ -30,7 +31,11 @@ def settings_path():
 
 
 def ours(hook):
-    return isinstance(hook, dict) and "sync_repo.py" in str(hook.get("command", ""))
+    """True for this hook, also in the form an older QA_Agent registered (sync_repo.py)."""
+    if not isinstance(hook, dict):
+        return False
+    command = str(hook.get("command", ""))
+    return any(name in command for name in SCRIPT_NAMES)
 
 
 def main():
@@ -38,15 +43,15 @@ def main():
     try:
         data = json.loads(path.read_text()) if path.exists() else {}
     except ValueError:
-        print(f"skipped: shared QA projects hook ({path} is not valid JSON; fix it, then run setup.sh again)")
+        print(f"skipped: team knowledge hook ({path} is not valid JSON; fix it, then run setup.sh again)")
         return 1
     groups = data.setdefault("hooks", {}).setdefault("SessionStart", [])
     found = [(g, h) for g in groups if isinstance(g, dict) for h in g.get("hooks", []) if ours(h)]
     if found and all(h.get("command") == COMMAND and g.get("matcher") == MATCHER for g, h in found):
-        print("ok:      shared QA projects sync runs when Claude starts (SessionStart hook)")
+        print("ok:      team knowledge sync runs when Claude starts (SessionStart hook)")
         return 0
     if "--check" in sys.argv:
-        print("missing: shared QA projects hook" if not found else "outdated: shared QA projects hook")
+        print("missing: team knowledge hook" if not found else "outdated: team knowledge hook")
         return 1
     if found:
         for g, h in found:
@@ -61,13 +66,13 @@ def main():
         action = "updated"
     else:
         groups.append({"matcher": MATCHER,
-                       "hooks": [{"type": "command", "command": COMMAND, "timeout": 30}]})
+                       "hooks": [{"type": "command", "command": COMMAND, "timeout": 60}]})
         action = "added"
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     tmp.replace(path)
-    print(f"linked:  shared QA projects sync {action} as a SessionStart hook in {path}")
+    print(f"linked:  team knowledge sync {action} as a SessionStart hook in {path}")
     return 0
 
 

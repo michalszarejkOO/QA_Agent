@@ -54,7 +54,8 @@ done
 
 # Product configs live in each project's <workDir>/config/; ENV_DIR only holds
 # symlinks to them (plus the shared atlassian-connectors.json, evidence.json, qa-agent-updates.json,
-# postman.json, qa-agent-preferences.json, handoff.json, project-repo.json).
+# postman.json, qa-agent-preferences.json, handoff.json; project-repo.json only
+# from an older QA_Agent, which migration 024 removes).
 mkdir -p "$ENV_DIR"
 link "$ENV_DIR" "$REPO_ROOT/environments"
 # The user's own secrets (tokens used in every project), readable only by them.
@@ -97,9 +98,9 @@ fi
 echo
 python3 -I "$REPO_ROOT/skills/updating-qa-agent/scripts/register_update_hook.py" || true
 
-# Keep the shared QA projects repo in sync (sharing-qa-projects): colleagues'
-# changes and new projects at session start. Silent until project-repo.json
-# exists, i.e. until the team connects a repo.
+# Keep products linked to a team knowledge repo in step (sharing-qa-projects):
+# colleagues' knowledge and their open pull requests at session start. Silent
+# until a product config has a sharedRepo block.
 python3 -I "$REPO_ROOT/skills/sharing-qa-projects/scripts/register_sync_hook.py" || true
 
 # Point out when a conversation grows large, so the work can be handed off to a
