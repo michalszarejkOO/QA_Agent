@@ -58,7 +58,10 @@ draft, no question).
    sentence) and resolve the product config (step 0). Decide the mode: ticket
    mode when the request names or links a specific backend ticket. Collect
    what the user already said: environment, folder or endpoint, anything to
-   watch. In ticket mode the environment is the one the user named, else
+   watch. In ticket mode check who the ticket is assigned to first, as
+   `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
+   (`assignTicket`; skip it when `routing-qa-tickets` already did).
+   In ticket mode the environment is the one the user named, else
    `api.ticketEnvironment` when `confirmTicketEnvironment` is `auto`; otherwise
    don't ask yet: the subagent stops after reading the ticket with the question
    and where the PR was merged (ticket-driven-testing.md, "In a subagent: where

@@ -119,6 +119,12 @@ describe. Don't try to fix the setup yourself.
    diff tells you what changed and where to look; the ticket tells you what
    "correct" is. If the diff clearly doesn't touch what the ticket describes,
    flag that mismatch up front instead of testing blindly.
+   Who the ticket is assigned to is checked by the main conversation before
+   it starts you
+   (`~/.claude/skills/configure-project/references/preferences.md`, "At the
+   start of a ticket test"). Never assign the ticket yourself; if the brief
+   doesn't say the check was done and the ticket is assigned to someone else
+   or nobody, put that in one line at the top of the Summary.
 2. **Derive scenarios — before opening the app.** Use the `writing-test-cases`
    plain-table method to turn each acceptance criterion into a written scenario
    (Title / Preconditions / Steps / Expected result), from the step 1 sources

@@ -93,6 +93,10 @@ case:
 
 ### Procedure
 
+0. **For a Jira ticket, check who it is assigned to** before anything else, as
+   `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
+   (`assignTicket`: give the link, or assign it after the user's yes; someone
+   else's ticket is asked about first).
 1. Pull acceptance criteria (or the feature description) and the PR diff if given.
    Check whether the ticket already has a saved file (`<workDir>/qa-evidence/<TICKET>/test-cases.md`,
    see [references/saved-file.md](./references/saved-file.md)); if it does, read it

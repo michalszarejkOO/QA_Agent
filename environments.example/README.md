@@ -100,9 +100,11 @@ a product that has both a UI and an API collection).
   `fileBugs`, `attachEvidence`, `updateProjectSkill` (adds a run's proposed
   lines to the product's `testing-knowledge/`; the name stays for
   compatibility), `updateDomainKnowledge`, `askDomainQuestions`,
-  `updateLocalApp`): `ask` (the default; `updateLocalApp` defaults to `never`),
-  `auto` or `never`, in `actions` for every product and in `products.<product>`
-  for one. `results.saveReportFiles` also saves reports as files (they're always
+  `updateLocalApp`, `planGates`): `ask` (the default; `updateLocalApp` defaults
+  to `never`), `auto` or `never`, in `actions` for every product and in
+  `products.<product>` for one. `assignTicket` has its own values: `link` (the
+  default: the ticket link, you assign yourself), `connector`, `api` (assign
+  after your yes) or `never`. `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
   `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`) and
@@ -186,7 +188,9 @@ readable only by you:
 - `<workDir>/.env.local`: what belongs to one product (test account
   passwords, peppers, environment API keys, DB access).
 - `~/.claude/environments/.env.local` (or under `$CLAUDE_CONFIG_DIR`): your
-  own tokens that work in every project (Bitbucket, GitLab, Figma).
+  own tokens that work in every project (Bitbucket, GitLab, Figma, and the
+  Jira API token for `assignTicket` `api`: `JIRA_<SITE>_EMAIL` and
+  `JIRA_<SITE>_API_TOKEN`, see `skills/configure-project/scripts/jira_assign.py`).
 
 `skills/configure-project/scripts/env_secrets.py` reads a name from the
 project file first, then the user file (`get`, `where`, `names`, `init`,

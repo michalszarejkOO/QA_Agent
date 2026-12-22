@@ -176,6 +176,19 @@ repo's `skills/` or `agents/`.
    before step 7 marks migration `025-plan-gates` applied. Ask this even
    when the preferences file already exists but has no `planGates` in
    `actions`.
+   Then ask how a ticket gets assigned to the tester at the start of a test
+   (`assignTicket`, same reference, "Choosing in the setup wizard"), "Jak
+   przypisywać ticket do Ciebie na początku testu?": **link** (suggested, the
+   same as when nothing is set; Jira isn't changed, the agent gives the link
+   and you assign yourself), `connector` (assigns after your yes through the
+   Atlassian connector; some Jira sites label such changes "Claude with" your
+   name, so only when the team allows writes through MCP), `api` (assigns
+   after your yes through the Jira REST API with your own API token, so the
+   history shows only you) or `never` (no check). Save it with
+   `scripts/preferences.py set assignTicket <link|connector|api|never>`; on
+   `api`, set up the token as that section says. Here too before step 7 marks
+   migration `027-assign-ticket` applied. Ask this even when the preferences
+   file already exists but has no `assignTicket` in `actions`.
    If any product has a mobile surface (a `surfaces.*.platform`), also ask how
    physical devices are reached (`mobile.connection`, see
    [references/preferences.md](./references/preferences.md), "Mobile devices"):

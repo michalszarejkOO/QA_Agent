@@ -8,8 +8,8 @@ user decides once, per action, and isn't asked again:
 `~/.claude/environments/qa-agent-preferences.json` (or under `$CLAUDE_CONFIG_DIR`),
 one file for this machine. Shape:
 [`qa-agent-preferences.example.json`](../../../environments.example/qa-agent-preferences.example.json).
-No file means every action is at its default, `ask`, which is how QA_Agent
-behaved before the file existed.
+No file means every action is at its default, `ask` (`assignTicket`: `link`),
+which is how QA_Agent behaved before the file existed.
 
 ## Values
 
@@ -39,6 +39,7 @@ Read a value with
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
 | `publishProjectSecrets` | whoever adds or changes a value in `<workDir>/.env.local` for a product whose `secrets.source` is `1password` ([testing-knowledge.md](./testing-knowledge.md), "Sharing project secrets") | Update the product's 1Password item with `project_secrets.py push` (it still stops on a conflict). `ask` (default) shows the names and asks first; `never` only reminds that the item lacks them. Not part of the four options below: `configure-project` product-config.md step 7b asks it |
 | `planGates` | `writing-test-cases`, `testing-api` ticket mode, `routing-qa-tickets` / `qa-tester`, `retesting-tickets` | Run the `test-plan-reviewer` gates (plan soundness, test data, environment, results review) at their points without asking. `ask` asks before each gate, `never` skips them. See `writing-test-cases` [references/tester-role-and-gates.md](../../writing-test-cases/references/tester-role-and-gates.md) |
+| `assignTicket` | the same flows, at the start of a ticket test ("At the start of a ticket test" below) | Its own values, not `ask` / `auto` / `never`: `link` (default) gives the ticket link so the tester assigns themselves, `connector` and `api` assign it after the tester's yes, `never` skips the check. Not part of the four options below: `configure-project` step 5b asks it |
 
 Evidence recording keeps its own switch, `mode` in `evidence.json`.
 
@@ -83,6 +84,31 @@ bramki kontrolne?" (in the user's language), with three options:
 | **auto** | `auto` | Before a test a separate read-only agent checks that the scenarios really test the acceptance criteria, that the test data is ready in every service and that the environment runs the version under test; before the report it checks results and bug candidates. Findings come to you as questions. Costs 2–4 extra agent runs per ticket |
 | **ask** (suggested, also when nothing is set) | `ask` | The agent asks before each gate whether to run it, so you decide on the cost per ticket |
 | **never** | `never` | No gates; the tester rules (follow the plan, ask before any deviation) still apply |
+
+`assignTicket` is not part of the four options either. Ask it as its own
+question, "Jak przypisywać ticket do Ciebie na początku testu?" (in the
+user's language), with four options:
+
+| Option | Writes | Description |
+| --- | --- | --- |
+| **link** (suggested, also when nothing is set) | `link` | Jira isn't changed: when the ticket isn't yours, the agent gives its link and asks you to assign yourself |
+| **connector** | `connector` | The agent asks "Assign ABC-123 to you?" and on a yes assigns it through the Atlassian connector (MCP). Some Jira sites show such a change with a "Claude with <your name>" author label: pick it only when your team agreed that writes through MCP are allowed |
+| **api** | `api` | The agent asks the same and on a yes assigns it through the Jira REST API with your own API token, so the history shows only you. Needs the token once (below) |
+| **never** | `never` | No check of who the ticket is assigned to |
+
+On **api**, set up the token right away for each Jira site the user tests
+on (the sites in `atlassian-connectors.json`): `scripts/jira_assign.py names
+--site <site>` prints the two names, `JIRA_<SITE>_EMAIL` and
+`JIRA_<SITE>_API_TOKEN` (`acme.atlassian.net` gives `JIRA_ACME_EMAIL` and
+`JIRA_ACME_API_TOKEN`); the user creates the token at
+https://id.atlassian.com/manage-profile/security/api-tokens and saves both with
+`scripts/env_secrets.py set NAME --user` (asked without showing it, kept in
+`~/.claude/environments/.env.local`, never in a repo); then
+`scripts/jira_assign.py whoami --site <site>` shows whose token it is. Skipped
+now: the first assignment says what is missing and uses **link** meanwhile.
+
+The answer is saved for every product; a different way for one product
+("only for this project") is saved with `--product <product>`.
 
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or
@@ -160,6 +186,47 @@ with `preferences.py sharing [--pull MODE] [--publish-when WHEN]`.
 
 Publishing always asks first, whatever the setting; open pull requests from
 colleagues are offered for review at session start unless `pull` is `manual`.
+
+## At the start of a ticket test: who the ticket is assigned to
+
+The first step of every ticket test or retest, before any other work:
+`writing-test-cases` for a ticket, `testing-api` ticket mode,
+`routing-qa-tickets` (before it starts `qa-tester` or `testing-api`; they skip
+it when it was done), `qa-tester` started directly, and `retesting-tickets`
+(each ticket of the run). It runs in the main conversation, since a subagent
+can't ask: where the full read happens in a subagent, read only the issue here
+(`getJiraIssue`, default view, through the connector `reading-jira-tickets`,
+"Which connector", picks). Once per ticket in a conversation.
+
+1. **Read `assignTicket`** (`preferences.py get assignTicket --product
+   <product>`). `never`: skip this section.
+2. **Read the assignee and the current user.** The assignee is in the issue
+   (`fields.assignee`: `accountId` and `displayName`; empty when nobody has
+   it). The current user is `atlassianUserInfo` of the same connector (its
+   account id). Same account: nothing to say, carry on.
+3. **Assigned to someone else:** say so before any work, with the name, and
+   ask (tappable options, in the user's language):
+   - **Work on it anyway**: the assignee stays, Jira isn't changed;
+   - **Take it over**: after agreeing it with that person; continue with
+     step 4;
+   - **Stop**: no work on the ticket.
+4. **Not assigned to you** (nobody has it, or "Take it over"), per
+   `assignTicket`:
+
+   | Value | What happens |
+   | --- | --- |
+   | `link` | Nothing is written to Jira. Give the ticket link on its own line and ask the tester to assign themselves ("przypisz się" in Polish), then carry on |
+   | `connector` | Ask "Assign ABC-123 to you?" (Yes / No). On a yes, assign it through the Atlassian connector: `editJiraIssue` with `fields: {"assignee": {"accountId": "<current user>"}}`, or the assign operation `discover` returns for "assign a Jira issue to a user" (connectors.md, "Atlassian tool names"). Say it's done, with the link |
+   | `api` | Ask the same. On a yes, run `python3 -I ~/.claude/skills/configure-project/scripts/jira_assign.py assign ABC-123 --site <site>` (the site of the ticket's connector). It assigns the ticket to the token's owner through the Jira REST API, so the history shows only the tester. Exit 3 (a secret is missing): show its message, offer to set the token up ("Choosing in the setup wizard", on **api**) and give the link as `link` does meanwhile. Exit 1: show its message and give the link |
+
+   A No leaves Jira as it is; give the link and carry on.
+5. **Never write without that yes.** This step only assigns: it never
+   transitions the ticket or comments on it. `link` and `never` never write
+   to Jira. A comment still waits for the end of the run and
+   `postJiraComment` ("After a test run" below).
+
+For several tickets (a retest of a few), check them all first and ask in one
+message.
 
 ## After a test run: drafts in the chat, then post or file
 

@@ -455,8 +455,10 @@ def check_postman_file(data):
 PREF_ACTIONS = {"confirmTicketEnvironment", "publishCollection", "postJiraComment", "fileBugs",
                 "attachEvidence", "updateProjectSkill", "updateDomainKnowledge", "askDomainQuestions",
                 "updateLocalApp", "publishProjectSecrets",
-                "planGates"}
+                "planGates", "assignTicket"}
 PREF_VALUES = {"ask", "auto", "never"}
+# Actions with their own values instead of ask/auto/never.
+PREF_ACTION_VALUES = {"assignTicket": {"link", "connector", "api", "never"}}
 PERMISSION_GROUPS = {"1password-read", "1password-write", "jira-read", "jira-write", "confluence-read",
                      "confluence-write"}
 
@@ -471,8 +473,10 @@ def check_preferences_file(data):
         for action, value in block.items():
             if action not in PREF_ACTIONS:
                 errors.append(f"{label}.{action}: unknown action (known: {sorted(PREF_ACTIONS)})")
-            elif value not in PREF_VALUES:
-                errors.append(f"{label}.{action} must be one of {sorted(PREF_VALUES)}, got {value!r}")
+            else:
+                allowed = PREF_ACTION_VALUES.get(action, PREF_VALUES)
+                if value not in allowed:
+                    errors.append(f"{label}.{action} must be one of {sorted(allowed)}, got {value!r}")
 
     check_actions(data.get("actions", {}), "actions")
     products = data.get("products", {})

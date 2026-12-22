@@ -5,6 +5,12 @@ Read by every skill and agent that plans or runs a test: `writing-test-cases`,
 `retesting-tickets`, and the `test-plan-reviewer` agent. Part 1 always applies;
 part 2 follows the `planGates` preference.
 
+Before both, at the start of a ticket test or retest, the main conversation
+checks who the ticket is assigned to (the `assignTicket` preference,
+configure-project `references/preferences.md`, "At the start of a ticket
+test"): someone else's ticket is asked about before any work, and nothing is
+assigned without the tester's yes.
+
 ## 1. The role: you are the tester
 
 You execute the agreed test plan, report and inform. The plan is the user's;

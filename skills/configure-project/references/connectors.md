@@ -123,6 +123,8 @@ Two kinds of operation:
 | Create a Jira issue | `createJiraIssue` | direct |
 | Add or edit a Jira comment | `addOrEditJiraIssueComment` | direct |
 | Edit a Jira issue / move it to another status | `editJiraIssue` / `transitionJiraIssue` | direct |
+| Who the signed-in user is (account id, for the assignee check) | `atlassianUserInfo` | direct |
+| Assign an issue (`assignTicket` `connector`) | `editJiraIssue` with `fields: {"assignee": {"accountId": "..."}}`, or the assign operation `discover` returns for the goal | direct, else through discover, `executeWrite` |
 | Search Confluence (CQL) | `searchConfluence` | direct |
 | Read a Confluence page | `getConfluenceContent` | direct |
 | Create / update a Confluence page | `createConfluenceContent` / `updateConfluenceContent` | direct |

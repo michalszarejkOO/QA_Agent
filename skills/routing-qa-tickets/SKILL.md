@@ -52,6 +52,10 @@ diff.
    full read happens in `testing-api` or `qa-tester`), and the PR's changed-file list only (e.g. `gh
    pr diff <n> --name-only`, or `git diff --name-only <base>...<branch>` if resolving
    the branch directly) — not the full diff body.
+   Then check who the ticket is assigned to, from the same `getJiraIssue`
+   answer, as
+   `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
+   (`assignTicket`), before classifying; `testing-api` and `qa-tester` don't repeat it.
 2. **Classify backend vs. frontend** against the table above.
    - Touches paths from *only one* direction, or the config settles it alone (step 0)
      → that direction. Continue to step 3 or 4.

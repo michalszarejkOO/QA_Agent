@@ -7,8 +7,9 @@ $CLAUDE_CONFIG_DIR). Shape: environments.example/qa-agent-preferences.example.js
 Docs: skills/configure-project/references/preferences.md.
 
 Usage:
-  preferences.py get <action> [--product <name>]   prints ask | auto | never
-  preferences.py set <action> <ask|auto|never> [--product <name>]
+  preferences.py get <action> [--product <name>]   prints the value: ask | auto | never, or for
+                                                    assignTicket link | connector | api | never
+  preferences.py set <action> <value> [--product <name>]
   preferences.py show                               every action, its value and where it comes from
   preferences.py permissions [--apply]              Claude Code allow rules for `claudePermissions`
   preferences.py actions                            the known actions and what each one does
@@ -38,6 +39,11 @@ PREFS = ENV_DIR / "qa-agent-preferences.json"
 SETTINGS = CLAUDE_DIR / "settings.json"
 
 VALUES = ("ask", "auto", "never")
+# Actions whose values are not ask/auto/never. assignTicket: how the ticket gets
+# assigned to the tester at the start of a test (preferences.md, "At the start
+# of a ticket test").
+ASSIGN_TICKET_VALUES = ("link", "connector", "api", "never")
+ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES}
 TRANSPORTS = ("wifi", "usb")
 # Team knowledge repo (sharing-qa-projects): defaults auto and task-end.
 SHARING_PULL = ("auto", "ask", "notify", "manual")
@@ -57,7 +63,13 @@ ACTIONS = {
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
     "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.local, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
     "planGates": ("ask", "run the independent test-plan-reviewer gates (plan, test data, environment, results) by themselves (auto), ask before each (ask), or skip them (never)"),
+    "assignTicket": ("link", "at the start of a ticket test, when the ticket isn't assigned to you: give its link so you assign yourself (link), assign it after your yes through the Atlassian connector (connector) or through the Jira REST API with your own token (api), or skip the check (never)"),
 }
+
+
+def values_for(action):
+    """The values an action accepts: its own list, or ask/auto/never."""
+    return ACTION_VALUES.get(action, VALUES)
 
 # Claude Code permission groups -> rules. Atlassian groups expand per connector
 # in atlassian-connectors.json (Atlassian's own MCP server).
@@ -103,12 +115,13 @@ def save(path, data):
 
 def resolve(prefs, action, product=None):
     """(value, source) for one action."""
+    allowed = values_for(action)
     if product:
         v = ((prefs.get("products") or {}).get(product) or {}).get(action)
-        if v in VALUES:
+        if v in allowed:
             return v, f"products.{product}"
     v = (prefs.get("actions") or {}).get(action)
-    if v in VALUES:
+    if v in allowed:
         return v, "actions"
     return ACTIONS[action][0], "default"
 
@@ -223,7 +236,7 @@ def main():
 
     if cmd == "actions":
         for a, (d, what) in ACTIONS.items():
-            print(f"{a:26} default {d:5}  {what}")
+            print(f"{a:26} default {d:5}  values {'|'.join(values_for(a)):26}  {what}")
         return 0
     if cmd == "get":
         if len(sys.argv) < 3 or sys.argv[2] not in ACTIONS:
@@ -231,9 +244,12 @@ def main():
         print(resolve(prefs, sys.argv[2], product)[0])
         return 0
     if cmd == "set":
-        if len(sys.argv) < 4 or sys.argv[2] not in ACTIONS or sys.argv[3] not in VALUES:
-            sys.exit(f"usage: set <action> <{'|'.join(VALUES)}> [--product <name>]; actions: {', '.join(ACTIONS)}")
+        if len(sys.argv) < 4 or sys.argv[2] not in ACTIONS:
+            sys.exit(f"usage: set <action> <value> [--product <name>]; actions: {', '.join(ACTIONS)}")
         action, value = sys.argv[2], sys.argv[3]
+        allowed = values_for(action)
+        if value not in allowed:
+            sys.exit(f"{action} must be one of {', '.join(allowed)}, got {value!r}")
         before = resolve(prefs, action, product)[0]
         if product:
             prefs.setdefault("products", {}).setdefault(product, {})[action] = value
@@ -252,7 +268,7 @@ def main():
         print(f"{PREFS}{'' if PREFS.exists() else ' (not created yet: everything is at its default)'}")
         for a in ACTIONS:
             v, src = resolve(prefs, a)
-            line = f"  {a:26} {v:5} ({src})"
+            line = f"  {a:26} {v:9} ({src})"
             over = [f"{p}={prefs['products'][p][a]}" for p in products if a in (prefs["products"][p] or {})]
             print(line + (f"  overrides: {', '.join(over)}" if over else ""))
         res = prefs.get("results") or {}

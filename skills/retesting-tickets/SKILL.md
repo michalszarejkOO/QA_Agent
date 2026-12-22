@@ -26,7 +26,10 @@ conversation keeps the decisions and everything that goes to other people.
    the user already said: the keys, the environment, the account, anything to
    watch, and for a UI retest whether to record evidence (`mode: ask` in
    `evidence.json`, as `testing-apps` asks it: videos and screenshots, or
-   screenshots only). Don't read the tickets here.
+   screenshots only). Don't read the tickets here, except who each one is
+   assigned to: check it as
+   `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
+   (`assignTicket`), all tickets in one message.
    When the collection comes from 1Password, say that 1Password will ask for
    approval during the run. No environment named: don't ask yet,
    the run stops after reading the tickets with the question and where each

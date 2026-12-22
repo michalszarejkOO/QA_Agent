@@ -8,7 +8,8 @@ Two levels, both on this machine only, never in a repo:
                                                          environment API keys, DB access)
   user     ~/.claude/environments/.env.local             what belongs to the person and works
            (or under $CLAUDE_CONFIG_DIR)                 in every project (Bitbucket, GitLab,
-                                                         Figma, Postman tokens)
+                                                         Figma, Postman tokens, the Jira API token
+                                                         jira_assign.py uses)
 
 A name is looked up in the project file first, then in the user file, so a
 product can override a personal value (another account for one product).

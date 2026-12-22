@@ -113,7 +113,10 @@ don't pass `fields` at all. To judge a candidate, open it with `getJiraIssue`
 
 ## What to hand back
 
-The acceptance criteria as the comments left them, what the comments changed
+The assignee (name, or "unassigned"; the check of who the ticket is assigned
+to belongs to the caller, configure-project `references/preferences.md`, "At
+the start of a ticket test", and this skill never assigns), the acceptance
+criteria as the comments left them, what the comments changed
 or put out of scope, linked issues that matter (or "Related issues" when
 asked), the Figma link or "no design",
 the PR or branch with its diff (or what was tried), and where it was merged.
