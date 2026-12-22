@@ -106,9 +106,15 @@ case:
    action.
 4. Number test cases sequentially and keep step/expected-result numbering aligned
    within each row.
-5. Return the table. If a source (ticket, diff, or design) was unavailable, say so
+5. **Gates B1 and B2** (plan soundness, test data), per `planGates` and
+   [references/tester-role-and-gates.md](./references/tester-role-and-gates.md),
+   "Where each gate runs": in the main conversation, start the
+   `test-plan-reviewer` agent for both, show their tables, and put the
+   decisions they raise to the user before the cases count as agreed. Inside
+   `qa-tester` this step belongs to the conversation that started it.
+6. Return the table. If a source (ticket, diff, or design) was unavailable, say so
    explicitly rather than silently working from less context.
-6. Save it as [references/saved-file.md](./references/saved-file.md) says
+7. Save it as [references/saved-file.md](./references/saved-file.md) says
    (`<workDir>/qa-evidence/<TICKET>/test-cases.md`, update the file when it exists, keep
    case numbers and earlier runs) and give its full path. When `qa-tester`
    uses this method inside its run it can't write files; it returns the

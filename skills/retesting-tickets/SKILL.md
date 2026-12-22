@@ -32,16 +32,23 @@ conversation keeps the decisions and everything that goes to other people.
    the run stops after reading the tickets with the question and where each
    fix was merged. Say in one line what the run will do (keys, product,
    environment or "asks after reading", model).
+   When `planGates` isn't `never` and the fix was deployed or the database
+   restored since the ticket's last run, run gate B3 (pre-run,
+   `tester-role-and-gates.md`) before starting the subagent.
 2. **Start a subagent** (`general-purpose`, model `sonnet`; `opus` for this run
    only when the user asks for it) with the brief and this instruction: "Load
    the retesting-tickets skill and follow 'The run' inside a subagent. You
    can't ask the user: wherever the skill says to ask, stop and report the
    question with its options and the default. Do the actions the user's
    preferences set to `auto` and keep the rest as drafts, as 'After the run'
-   says. Never transition a ticket."
+   says. Never transition a ticket." When `planGates` isn't `never`, add:
+   "Keep the comment and bug drafts as drafts in this run; gate B4 reviews
+   them first."
 3. **When it stops with a question,** ask the user and continue the same
    subagent with the answer.
-4. **When it returns,** read each comment draft before showing it and put it
+4. **When it returns,** run gate B4 (results review) first when `planGates`
+   isn't `never` (`~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`).
+   Then read each comment draft before showing it and put it
    together as one whole for that ticket alone: drop any line about another
    ticket or about how the run went (step 8.2 of the run), even when the
    subagent left it in, and mention such things only in the chat. Then follow
@@ -74,6 +81,7 @@ at "The run", ask nothing, and return in the order of step 8 below.
 | NEVER | Post a comment, file a bug or publish a collection unless the user's preference for that action is `auto` and no safety stop applies (`preferences.md`). The rest are drafts for the main conversation. |
 | NEVER | Transition a ticket. That happens in the main conversation after the user's yes. |
 | NEVER | Retest a fix that isn't deployed on the environment as if it were: that is Can't verify, with where it is merged. |
+| MUST | Act as the tester in `~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`, part 1: repeat the original steps as they were, ask (stop and return the question) before any deviation, and give each executed step its `Plan: … → Doing: …` line in the run log. |
 
 ## The run
 

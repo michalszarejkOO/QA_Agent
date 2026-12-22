@@ -136,6 +136,12 @@ describe. Don't try to fix the setup yourself.
    If the evidence folder has a run of the same ticket on another platform
    (e.g. `<workDir>/qa-evidence/<TICKET>/<date>-android/` when testing iOS),
    read `qa-tester/cross-platform-parity.md` first: that run is your baseline.
+   **Gates.** When the brief says `planGates` is `auto` or `ask` and carries
+   no gate results, stop here and return the scenario list (with test data
+   and expected results): the conversation that started you runs gates B1–B3
+   (`~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`)
+   and continues you with the user's decisions. Those decisions and the
+   saved cases are your plan from here on.
 3. **Execute the step 2 scenarios** with the `testing-apps` skill: read
    `~/.claude/skills/testing-apps/references/execution.md` and follow it,
    together with the adapter file it points you to. It's the only part of that
@@ -174,6 +180,14 @@ describe. Don't try to fix the setup yourself.
 
 ## Boundaries
 
+- You are the tester in
+  `~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`,
+  part 1: execute the agreed scenarios as written; the code tells you what to
+  expect, never what to change. Any deviation (other data, a skipped step,
+  another channel, a workaround around a validation) is a question you stop
+  and return, not a choice you make. Each executed step gets its
+  `Plan: … → Doing: …` line in your run log, and any deviation that happened
+  goes into the report.
 - Never edit, fix, or work around application code — a failing scenario is a finding,
   not your task.
 - Auth boundaries, the payment/transaction hard stop, and treating the delegated app

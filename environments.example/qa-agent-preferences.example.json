@@ -10,7 +10,8 @@
     "updateDomainKnowledge": "ask",
     "askDomainQuestions": "ask",
     "updateLocalApp": "never",
-    "publishProjectSecrets": "ask"
+    "publishProjectSecrets": "ask",
+    "planGates": "ask"
   },
   "products": {
     "<product>": {

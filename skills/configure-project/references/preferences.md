@@ -38,6 +38,7 @@ Read a value with
 | `askDomainQuestions` | `building-domain-knowledge/scripts/questions_hook.py` (SessionStart hook, at most once a day) | Start asking the domain knowledge's open questions waiting for the user at the first reply. `ask` (default) offers it in one line, `never` stays silent until the user asks ("zadaj mi pytania domenowe"). Not part of the four options below: `configure-project` step 5b asks it separately |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
 | `publishProjectSecrets` | whoever adds or changes a value in `<workDir>/.env.local` for a product whose `secrets.source` is `1password` ([testing-knowledge.md](./testing-knowledge.md), "Sharing project secrets") | Update the product's 1Password item with `project_secrets.py push` (it still stops on a conflict). `ask` (default) shows the names and asks first; `never` only reminds that the item lacks them. Not part of the four options below: `configure-project` product-config.md step 7b asks it |
+| `planGates` | `writing-test-cases`, `testing-api` ticket mode, `routing-qa-tickets` / `qa-tester`, `retesting-tickets` | Run the `test-plan-reviewer` gates (plan soundness, test data, environment, results review) at their points without asking. `ask` asks before each gate, `never` skips them. See `writing-test-cases` [references/tester-role-and-gates.md](../../writing-test-cases/references/tester-role-and-gates.md) |
 
 Evidence recording keeps its own switch, `mode` in `evidence.json`.
 
@@ -72,6 +73,16 @@ For Bruno, `auto` needs a local copy: with the target `1password` say so and
 suggest `1password+local`. For Postman, it needs the Postman API key set up
 (`postman.json`, migration 010); without it say auto will report "Postman not
 connected" until the key is set.
+
+`planGates` is not part of the four options either. Ask it as its own
+question, "Czy przed testem i przed raportem agent ma uruchamiać niezależne
+bramki kontrolne?" (in the user's language), with three options:
+
+| Option | Writes | Description |
+| --- | --- | --- |
+| **auto** (suggested) | `auto` | Before a test a separate read-only agent checks that the scenarios really test the acceptance criteria, that the test data is ready in every service and that the environment runs the version under test; before the report it checks results and bug candidates. Findings come to you as questions. Costs 2–4 extra agent runs per ticket |
+| **ask** | `ask` | The agent asks before each gate whether to run it |
+| **never** | `never` | No gates; the tester rules (follow the plan, ask before any deviation) still apply |
 
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or

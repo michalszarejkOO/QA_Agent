@@ -56,6 +56,7 @@ ACTIONS = {
     "askDomainQuestions": ("ask", "at most once a day when a session starts, offer to go through the domain knowledge's open questions waiting for the user (ask), start asking them (auto), or stay silent until asked (never)"),
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
     "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.local, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
+    "planGates": ("ask", "run the independent test-plan-reviewer gates (plan, test data, environment, results) by themselves (auto), ask before each (ask), or skip them (never)"),
 }
 
 # Claude Code permission groups -> rules. Atlassian groups expand per connector
