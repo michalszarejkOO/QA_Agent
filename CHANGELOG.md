@@ -105,6 +105,29 @@ feature, written before the pull request, not one per commit.
   listing, and updating the collection in the Postman app no longer fails
   when a request or saved response has a number or true/false as a header
   value.
+- The agent learns how each product works. Domain knowledge (concepts, their
+  states, rules, roles, integrations and how they connect, every fact with its
+  source) lives in `domain-knowledge/` in the product's working directory. It
+  is built once from the spec, code, Jira history and QA notes ("zbuduj wiedzę
+  domenową dla ABC"), every test run proposes what it learned, and where the
+  spec and the app disagree the agent asks instead of learning a bug as a
+  rule. Ask "jak działa X" or "co jest powiązane z Y" any time. The update
+  asks what to do with what a test learns about the product (ask, auto,
+  never) and whether to remind you at start of questions waiting for your
+  answer.
+- How to test a product moves out of its project skill into
+  `testing-knowledge/` in the working directory: environments, logins, test
+  data, rules, gotchas, known issues, the scripts and what a new tester needs
+  (`setup.md`). The project skill becomes a short map. Files are kept short
+  enough for Claude to read them whole, and long data lists are searched
+  instead. The update shows a file-by-file plan for each product and moves
+  everything after one yes.
+- Secrets have two fixed places: the product's in `.env.local` in its working
+  directory, your own tokens (Bitbucket, GitLab) in
+  `~/.claude/environments/.env.local`. Scripts read them through one helper
+  and never hold a value; `setup.md` lists every name, whether it is the
+  product's or yours, and where to get it. The update offers to move secrets
+  kept in another repo's env file.
 
 ## 1.1.0
 
