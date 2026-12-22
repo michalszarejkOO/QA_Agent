@@ -33,7 +33,7 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
 
 - **Environment config**: before treating a Basic Auth wall or an unfamiliar
   sign-in form as a blocker, find the file in `~/.claude/environments/` whose
-  `ticketPrefixes` matches the ticket key (e.g. `OSH-1270` → `osh-staging.json`).
+  `ticketPrefixes` matches the ticket key (e.g. `ABC-1270` → `acme-staging.json`).
   Beyond that field it's free-form: work out the URL(s) to test, any Basic Auth,
   what the app's sign-in needs and which repo(s) hold the code. Its `notes` field
   resolves ambiguity in its own structure (which app a PR touches, which
@@ -44,7 +44,7 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   `basicAuth.usernameEnv`, `basicAuth.passwordEnv`): read each value from the
   product's `.env.local` as `testing-apps` references/execution.md, "Shared
   discipline", says, only when you type it, and never write it anywhere else.
-  - A pool of interchangeable test credentials (e.g. national IDs by category):
+  - A pool of interchangeable test credentials (e.g. customer accounts by role):
     pick a random entry from the matching category each run, never the first
     one or the one you used last.
   - Role-labeled accounts (admin, auditor) aren't interchangeable: use the one

@@ -24,7 +24,7 @@ never hardcode a site/space/page for a specific product in this file:
 
 | Config field | Meaning |
 | --- | --- |
-| `cloudId` | Confluence site, e.g. `is-takamol.atlassian.net` |
+| `cloudId` | Confluence site, e.g. `acme.atlassian.net` |
 | `spaceKey` | Space key, e.g. `MU` |
 | `parentId` | Target folder's page id (the collection's landing folder) |
 | `pageTitle` | Fixed page title, so re-runs update instead of duplicating |

@@ -187,8 +187,8 @@ they imported. A collection with nothing changed gets its note with its
 sections reading `none` (`Collection changes: none` and `Environment changes:
 none` in the main collection, `Tests collection changes: none` in the tests
 collection). Rewriting a description doesn't count as a change in the note
-(descriptions are ignored when comparing requests). Found on Emtethal version
-14 (27.11.2026): only the tests collection changed, the main collection kept
+(descriptions are ignored when comparing requests). Found on one product's version
+14: only the tests collection changed, the main collection kept
 "Version: 13", and the user took the import for an old one.
 
 ```
@@ -246,8 +246,8 @@ ADDED:
 Certificate:
 - POST /v1/assessments/{assessmentId}/submit (certificate after the audit is completed)
 - GET /v1/storage/{attachmentId}/download-url (certificate)
-QIWA:
-- GET /v1/establishments/{establishmentId} (Get establishment)
+Customers:
+- GET /v1/customers/{customerId} (Get customer)
 REMOVED:
 Auth:
 - POST /v1/auth/login-old (Old login)
@@ -259,7 +259,7 @@ Environment changes:
 ADDED:
 STAGE:
 - old_token
-- ip265
+- abc265
 DEMO:
 - new environment
 REMOVED:
@@ -267,7 +267,7 @@ STAGE:
 - legacy_key
 CHANGED VALUES:
 UAT:
-- qiwa_api_key
+- payments_api_key
 ```
 
 **One item per line, always.** Under each heading, the folder (or environment)

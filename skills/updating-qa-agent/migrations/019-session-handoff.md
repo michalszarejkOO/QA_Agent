@@ -7,7 +7,7 @@ session (one ticket after another, or one ticket for hours) costs far more per
 message than a short one. The new `session-handoff` skill saves the state of
 the work on a ticket to `<workDir>/qa-evidence/<TICKET>/handoff.md` ("zapisz
 stan") and loads it back in a fresh session after `/clear` ("kontynuuj
-IP-123"). `setup.sh` registers a UserPromptSubmit hook
+ABC-123"). `setup.sh` registers a UserPromptSubmit hook
 (`skills/session-handoff/scripts/context_hook.py`) that measures the context
 and, past a threshold, either offers the handoff, does it, or stays silent, as
 set in `~/.claude/environments/handoff.json` (shape:
@@ -33,7 +33,7 @@ silent, and whether QA_Agent sets the status line.
 1. **Explain (runs by itself).** Say in two or three lines: long conversations
    cost more with every message; QA_Agent can save the work on a ticket to
    `handoff.md` in the ticket's folder, so you `/clear` and continue with
-   `kontynuuj IP-123`; a hook can point this out once the context passes about
+   `kontynuuj ABC-123`; a hook can point this out once the context passes about
    250k tokens.
 2. **Ask (tappable options; default in bold).** "What should happen when a
    conversation grows large?"
@@ -55,7 +55,7 @@ silent, and whether QA_Agent sets the status line.
      ticket with `/clear`;
    - yellow from the threshold chosen above: that is the moment the hook
      saves (auto) or offers (ask) the handoff, so `/clear` and
-     `kontynuuj IP-123`;
+     `kontynuuj ABC-123`;
    - red with `/clear!` 20k later: auto-compact is close and will squeeze
      the conversation into a summary, so `/clear` now.
    It also shows the folder, git branch, model and the session's cost.

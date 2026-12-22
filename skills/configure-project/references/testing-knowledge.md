@@ -87,7 +87,7 @@ Read when: picking an environment or when one doesn't respond.
 
 ## Stage
 
-- Login is mocked: any national ID from the pool logs in, wait about 10 s for the redirect (observed, ABC-123 2026-12-03 stage)
+- Login is mocked: any test user from the pool logs in, wait about 10 s for the redirect (observed, ABC-123 2026-12-03 stage)
 - Deployed from the `develop` branch after every merge (user, 2026-12-18, ABC-140)
 ```
 
@@ -234,7 +234,7 @@ report, never a value):
 | File | Area | Status | Found |
 | --- | --- | --- | --- |
 | [login-timeout.md](login-timeout.md) | Login | Open, ABC-530 | 2026-12-03 |
-| [pdf-export-arabic.md](pdf-export-arabic.md) | Reports | Open, not filed (user 2026-11-14) | 2026-11-14 |
+| [pdf-export-fonts.md](pdf-export-fonts.md) | Reports | Open, not filed (user 2026-11-14) | 2026-11-14 |
 ```
 
 One file per issue: what happens, where (environment, screen or endpoint),

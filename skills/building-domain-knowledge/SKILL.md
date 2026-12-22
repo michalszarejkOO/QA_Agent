@@ -87,7 +87,7 @@ domain folder):
 | MUST | Every change to the notes gets a line in `log.md` (`domain.py log`), in the same commit: what changed, which notes (`[[slug]]`), where it came from (ticket, commit, page). Every answer to an "Always ask" question gets a `decision` line with the question and the answer. The log is how anyone later sees why a fact is believed |
 | MUST | Writes follow `updateDomainKnowledge` (`preferences.py get updateDomainKnowledge --product PRODUCT`) only for changes that need no decision (see "Collecting findings"); `auto` never skips a question from "Always ask" |
 | NEVER | Testing logistics here (URLs, accounts, test data, VPN, tool quirks): they go to `<workDir>/testing-knowledge/` |
-| NEVER | Secrets, tokens, personal data of real people, or a real customer's records. Use the shape ("a national ID of a citizen"), not the value |
+| NEVER | Secrets, tokens, personal data of real people, or a real customer's records. Use the shape ("a customer's phone number"), not the value |
 | NEVER | Product knowledge in QA_Agent's own `skills/` or `agents/` or in Claude's memory |
 
 ## Using it for a ticket (reading)

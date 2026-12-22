@@ -101,8 +101,8 @@ Return, in this order:
 
 1. **Warning first**, if any: **needed** variables (above) that are empty both
    in Postman and in the file, per environment, names only, each with the
-   requests or header that use it (e.g. "`qiwa_api_key`: header `x-api-key` in
-   QIWA / Get establishment"). Publishing them hands the team an endpoint that
+   requests or header that use it (e.g. "`payments_api_key`: header `x-api-key` in
+   Payments / Get payment"). Publishing them hands the team an endpoint that
    fails. Variables filled by the run never go here.
 2. **Shared Value check**, always, even when everything is fine. Per environment:
    - variables with a Shared Value (names only),

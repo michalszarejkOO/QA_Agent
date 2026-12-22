@@ -235,7 +235,7 @@ A ticket's change can be deployed to a different environment than usual (a hotfi
 on `uat`, a feature still only on `development`), so ticket mode never runs on an
 environment the user hasn't named or confirmed for this run:
 
-1. **The user's message names one** ("test IMS-123 on uat") → use it.
+1. **The user's message names one** ("test ABC-123 on uat") → use it.
 2. **The config has `api.ticketEnvironment`** → read the
    `confirmTicketEnvironment` preference
    ([preferences.md](../../configure-project/references/preferences.md)). `auto`:

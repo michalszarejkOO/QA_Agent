@@ -255,7 +255,7 @@ publishing always asks first):
 | When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a ticket that changed the knowledge; next-day: at the first session of the next day; manual: only when you ask |
 
 **Still planned:** sharing one ticket's handoff and test cases on request
-("udostępnij IP-123") so a colleague can take it over; until then a
+("udostępnij ABC-123") so a colleague can take it over; until then a
 ticket's notes stay on the machine where it was tested, and two testers on
 the same ticket aren't warned about each other.
 

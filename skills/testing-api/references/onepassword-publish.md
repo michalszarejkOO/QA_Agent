@@ -13,7 +13,7 @@ From `api.publish.onePassword`:
 | Field | Meaning |
 | --- | --- |
 | `vault` | The vault that holds the item, chosen per product at setup |
-| `item` | Title of the item holding the package, by convention `<Product> <Client> Collection` (e.g. `Emtethal Postman Collection`) |
+| `item` | Title of the item holding the package, by convention `<Product> <Client> Collection` (e.g. `Acme Postman Collection`) |
 
 One product has one item: the collection and its environments together, so a
 teammate gets everything in one place. 1Password keeps its version history and
@@ -21,7 +21,7 @@ teammate gets everything in one place. 1Password keeps its version history and
 
 **One product, several tools.** The item title carries the client, so a product
 tested with Bruno by one person and with Postman by another gets separate items
-(`Emtethal Bruno Collection`, `Emtethal Postman Collection`). That's allowed and
+(`Acme Bruno Collection`, `Acme Postman Collection`). That's allowed and
 never blocked: each person publishes only their own tool's item and never
 touches the other's. They are separate collections, though; nothing carries
 changes between them. So when the vault also holds `<Product> <other client>
@@ -155,7 +155,7 @@ In one shell command:
 
 ## Report
 
-Name the vault, the item and its new version (e.g. "Emtethal Postman Collection,
-vault Takamol-Compliance, version 4 → 5") and the files in it, and how to get
+Name the vault, the item and its new version (e.g. "Acme Postman Collection,
+vault Acme QA, version 4 → 5") and the files in it, and how to get
 them: the 1Password app (the item's History shows every version) or
 `op.sh read "op://<vault>/<item>/<file>"`.

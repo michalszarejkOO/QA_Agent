@@ -24,8 +24,8 @@ For each product config in `~/.claude/environments/` (or
   `qa-evidence/<TICKET>/notes/` (or `<workDir>/qa-evidence/<TICKET>/notes/`);
 - a **ticket file** is outside its ticket folder: a file or folder whose name
   starts with a ticket key (one of the product's `ticketPrefixes` in any case,
-  then `-`, `_` or nothing, then a number, e.g. `IP-150-expire-payment.sql`,
-  `IP-210/`, `ip329_list.py`, `ip340-vat.png`), found directly in `<workDir>`
+  then `-`, `_` or nothing, then a number, e.g. `ABC-150-expire-payment.sql`,
+  `ABC-210/`, `abc329_list.py`, `abc340-vat.png`), found directly in `<workDir>`
   or in a folder right inside it, or one level deeper (such as
   `scripts/fixtures/`). Not searched: `qa-evidence/` (already the ticket
   folders), `api-runs/` (`testing-api` runs stay there), and any folder that
@@ -48,10 +48,10 @@ and a new working directory has no old files to gather.
      `notes/` or `scripts/` (the "Every file you create" rule, and paths such as
      `notes/<TICKET>-<what>.sql` in other skills or references there);
    - every ticket file outside its ticket folder (as in "Is it needed"), with
-     the key it belongs to, written as `IP-150`;
+     the key it belongs to, written as `ABC-150`;
    - files in the same folders whose name has no ticket key but whose first 20
      lines name exactly one ticket of this product (e.g. a SQL file headed
-     `-- IP-228: free establishment`): these are **maybe** ticket files;
+     `-- ABC-228: free the test customer`): these are **maybe** ticket files;
    - in `api-runs/`, run folders named after a ticket that hold no collection
      export, report or CLI result, only requests or scripts that prepared data:
      also **maybe** ticket files.

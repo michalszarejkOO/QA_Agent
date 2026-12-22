@@ -140,7 +140,7 @@ Atlassian sites") rather than switching to another Atlassian server.
 
 Mistakes seen in real runs, and what to do instead:
 
-- **Always pass `cloudId`**: the site's hostname (e.g. `is-takamol.atlassian.net`)
+- **Always pass `cloudId`**: the site's hostname (e.g. `acme.atlassian.net`)
   works, no lookup needed. A call without it fails with "cloudId: Required".
 - **Reading a Confluence page** (`getConfluenceContent`) needs `content_id` (the
   number from the page URL) or `content_url` (the whole URL), plus `detail:

@@ -2,7 +2,7 @@
 
 `~/.claude/environments/` (created by `./setup.sh`; `environments/` in this repo
 is a gitignored link to it) is the index of products: one JSON file per
-product/environment, e.g. `osh-staging.json` or `mowaamah-demo.json`. `qa-tester`
+product/environment, e.g. `acme-staging.json` or `beta-demo.json`. `qa-tester`
 and `testing-api` match a ticket key or a repo name against each file's
 `ticketPrefixes` to find the right one — never hardcode credentials or
 environment facts into the skills/agent themselves.

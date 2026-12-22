@@ -1,7 +1,7 @@
 ---
 name: writing-jira-comments
 description: Drafts the QA comment for a Jira ticket after testing, in the product's own format when its project skill has a "Jira QA comment" section, otherwise in a default template - for an API ticket "QA result" with the endpoint, request and response of the happy path, for a UI ticket "Checked with status" with a list of what was checked, or only the problems when it failed. Posting follows the user's postJiraComment preference (auto, ask or never). Used by qa-tester, testing-api and retesting-tickets, and on request.
-when_to_use: "Trigger on: 'napisz komentarz do jiry', 'draft the QA comment for IP-123', 'przygotuj komentarz z testów', the comment step of qa-tester or testing-api ticket mode. Do NOT trigger for bug reports (reporting-bugs) or for posting a ready comment."
+when_to_use: "Trigger on: 'napisz komentarz do jiry', 'draft the QA comment for ABC-123', 'przygotuj komentarz z testów', the comment step of qa-tester or testing-api ticket mode. Do NOT trigger for bug reports (reporting-bugs) or for posting a ready comment."
 ---
 
 # Writing the Jira QA comment
@@ -31,7 +31,7 @@ shows the draft and asks in the main conversation, `never` leaves the draft.
    add them as the API template's "Endpoint, request and response" part shows,
    where the format places them or at the end. Otherwise follow the format.
 
-Say in one line which one you used ("Format: Emtethal project skill",
+Say in one line which one you used ("Format: Acme project skill",
 "Format: default API template" or "Format: default UI template").
 
 ## Rules for every comment

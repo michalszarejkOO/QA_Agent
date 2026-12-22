@@ -31,7 +31,7 @@ fixes it, and the user decides.
      screen (it may preselect another site). claude.ai allows only one Atlassian
      connector, so a second site always needs a local server.
    - **WARN** a server answers for a different site than its name suggests (e.g.
-     `atlassian-headstart` returns is-takamol): its OAuth grant picked the wrong
+     `atlassian-acme` returns another-org.atlassian.net): its OAuth grant picked the wrong
      site; clear and re-authenticate it in `/mcp`.
    If `atlassian-connectors.json` doesn't exist, report INFO "no Jira connectors
    configured".

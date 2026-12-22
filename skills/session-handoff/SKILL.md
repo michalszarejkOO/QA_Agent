@@ -1,7 +1,7 @@
 ---
 name: session-handoff
 description: Saves the state of work on a ticket to handoff.md in the ticket's folder (what was checked, findings, decisions, drafts and whether they were posted, open questions, the next step), so the user can /clear a long conversation and carry on in a fresh one, and loads it back at the start of that new session. Keeps one current file per ticket, rewritten on every save. A hook can point out when the context has grown large (environments/handoff.json, mode ask, auto or never).
-when_to_use: "Trigger on: 'zapisz stan', 'zapisz stan pracy nad IP-123', 'zrób handoff', 'save the state', 'hand off this session', 'kontynuuj IP-123', 'continue IP-123', 'wczytaj handoff', 'resume IP-123', 'where did we stop on IP-123', a session-handoff note from the context hook, or a new session that names a ticket with a handoff.md in its folder. Do NOT trigger for the Jira comment (writing-jira-comments), test cases (writing-test-cases) or product-wide knowledge (that goes into the testing-knowledge or domain-knowledge folder)."
+when_to_use: "Trigger on: 'zapisz stan', 'zapisz stan pracy nad ABC-123', 'zrób handoff', 'save the state', 'hand off this session', 'kontynuuj ABC-123', 'continue ABC-123', 'wczytaj handoff', 'resume ABC-123', 'where did we stop on ABC-123', a session-handoff note from the context hook, or a new session that names a ticket with a handoff.md in its folder. Do NOT trigger for the Jira comment (writing-jira-comments), test cases (writing-test-cases) or product-wide knowledge (that goes into the testing-knowledge or domain-knowledge folder)."
 ---
 
 # Session handoff
@@ -42,9 +42,9 @@ evidence and notes.
 2. Write it in English, in this shape (leave out a section with nothing in it):
 
    ```markdown
-   # IP-123 handoff
-   Updated: 2026-11-16 14:20 · Product: emtethal · Environment: stage
-   Ticket: https://example.atlassian.net/browse/IP-123 · PR: https://...
+   # ABC-123 handoff
+   Updated: 2026-11-16 14:20 · Product: acme · Environment: stage
+   Ticket: https://example.atlassian.net/browse/ABC-123 · PR: https://...
 
    ## Decisions
    - The user's decisions for this ticket, one line each with the reason,
@@ -86,7 +86,7 @@ evidence and notes.
    `.env.local`) or point to the product config instead. Short, about
    80 lines at most; details stay in the files it points to.
 4. In the chat: the file's path on its own line, then the two steps, each on
-   its own line: `/clear`, and `kontynuuj IP-123` (with the real key).
+   its own line: `/clear`, and `kontynuuj ABC-123` (with the real key).
 5. **An agent still running** (a subagent or background task started in this
    conversation that hasn't reported back): saving is fine, but `/clear` now
    would lose its result. Never stop or cancel it for a handoff. List it under

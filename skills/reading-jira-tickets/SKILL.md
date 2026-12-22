@@ -1,7 +1,7 @@
 ---
 name: reading-jira-tickets
 description: Reads a Jira ticket fully before testing or writing about it — picks the Atlassian connector for the ticket's site, fetches the issue with every comment, web link and the linked issues it relies on, finds the Figma design and the PR or branch with its diff, and says which part couldn't be read. Also how to search Jira with JQL without losing fields. Read-only; never comments, edits or transitions. Used by qa-tester (UI), testing-api ticket mode (API), routing-qa-tickets, retesting-tickets (with parent and related issues), writing-test-cases, preparing-refinement-questions, find-duplicates and create-quality-metrics, and on request.
-when_to_use: "Trigger on: 'przeczytaj ticket IP-123', 'co jest w tickecie', 'read ABC-123 before testing', 'find the PR for this ticket', the context step of qa-tester, testing-api ticket mode, writing-test-cases or preparing-refinement-questions, a JQL search for find-duplicates. Do NOT trigger for writing to Jira (writing-jira-comments, creating-jira-tickets) or for registering connectors (configure-project)."
+when_to_use: "Trigger on: 'przeczytaj ticket ABC-123', 'co jest w tickecie', 'read ABC-123 before testing', 'find the PR for this ticket', the context step of qa-tester, testing-api ticket mode, writing-test-cases or preparing-refinement-questions, a JQL search for find-duplicates. Do NOT trigger for writing to Jira (writing-jira-comments, creating-jira-tickets) or for registering connectors (configure-project)."
 ---
 
 # Reading a Jira ticket
@@ -47,7 +47,7 @@ tokens, `"evidence"` ~2,700, `"full"` ~6,200, mostly worklogs and metadata.
 3. **Web links** (Figma, Confluence, other URLs): `listJiraIssueRemoteIssueLinks`
    (through `discover`, `executeRead`).
 4. **Parent or linked issues**, only when the description or comments rely on
-   them (e.g. "as in IP-78"): `getJiraIssue` on each with the default view.
+   them (e.g. "as in ABC-78"): `getJiraIssue` on each with the default view.
    A retest, or a caller that asks for the ticket's surroundings, reads them
    as "Related issues" below.
 
@@ -77,7 +77,7 @@ this, one level deep:
   behaviour.
 
 Go deeper only when a related issue says the real change lives elsewhere
-("fixed in IP-412"). Hand back one line per related issue: key, type, link
+("fixed in ABC-412"). Hand back one line per related issue: key, type, link
 type, status and why it matters.
 
 ## The design

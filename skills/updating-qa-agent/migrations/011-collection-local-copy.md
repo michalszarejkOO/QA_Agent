@@ -39,7 +39,7 @@ Nothing is downloaded or compared here: the first `testing-api` run does that
 when the folder has no `.published.json` yet (publishing.md, "The local copy").
 
 1. **Explain and ask once (asks).** List every folder that needs it, with the
-   products whose configs point at it (IMS development, staging and uat often
+   products whose configs point at it (a product's development, staging and uat often
    share one). Say in short: each run downloads the collection from <target>;
    the folder stays as the local copy of the latest published version, updated
    after every publish and used when <target> can't be reached; it needn't be a

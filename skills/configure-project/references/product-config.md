@@ -167,7 +167,7 @@ entirely — a product needs at least one of the two, per `validate_environments
      nobody published a newer version.
    - **For 1Password:** one item per product, named `<Product> <Client>
      Collection` with the tool name capitalized as `Postman`, `Bruno` or
-     `Insomnia` (e.g. `Emtethal Postman Collection`); offer it and let the user
+     `Insomnia` (e.g. `Acme Postman Collection`); offer it and let the user
      change it. Say what will go in, per the tool chosen above: Postman and
      Bruno, one zip with the collection, the tests collection and the
      environments; Insomnia, the export file. Then find the

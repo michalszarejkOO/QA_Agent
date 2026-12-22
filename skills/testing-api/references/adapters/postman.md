@@ -88,7 +88,7 @@ go on with the files.
    named after the product, or ask. Then match
    names exactly, never ids: an import gives the collection a new id, so the
    file's `_postman_id` rarely matches the cloud one. The environment file's
-   `name` (e.g. `EMTHETAL_STG`) against `getEnvironments`, the collection file's
+   `name` (e.g. `ACME_STG`) against `getEnvironments`, the collection file's
    `info.name` against `getCollections`. Two matches (a `... Copy`, an old fork):
    ask which one. Name the workspace and ids you used in the summary. If
    neither names a workspace, propose adding this one to

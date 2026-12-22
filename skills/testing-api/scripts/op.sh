@@ -9,7 +9,7 @@
 # `op` call. Claude never sees the token; it only runs this script. Without a
 # stored token it runs plain `op`, i.e. the app integration as before.
 #
-# Usage: op.sh <op arguments>   e.g. op.sh item get "Mowaamah Bruno Collection" --vault X --format json
+# Usage: op.sh <op arguments>   e.g. op.sh item get "Acme Bruno Collection" --vault X --format json
 #        op.sh --auth           prints "service-account" or "app" (no op call)
 set -euo pipefail
 SERVICE="${QA_AGENT_OP_KEYCHAIN_SERVICE:-qa-agent-1password}"

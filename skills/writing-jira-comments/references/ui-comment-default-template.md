@@ -35,11 +35,11 @@ matter (`...` for the rest); replace any token, key or password with
 ```
 - A second user can take a number already in use: ABC-124
   PUT /v1/users/me/phone-number
-  {"phoneNumber": "+966512345678"}
+  {"phoneNumber": "+447700900123"}
   Expected: 409   Actual: 200
   {
     "id": "8f3c...",
-    "phoneNumber": "+966512345678",
+    "phoneNumber": "+447700900123",
     "updatedAt": "2026-11-02T11:59:12Z"
   }
 ```
@@ -95,7 +95,7 @@ API:
 ```
 Checked with status: [PASSED]
 
-- Valid number (+966 followed by 9 digits) is saved and returned by GET /v1/users/me
+- Valid number (country code followed by the national number) is saved and returned by GET /v1/users/me
 - A second user sending a number already in use gets 409 "Phone number is already in use"; their own number stays unchanged
 - Invalid formats (missing, empty, local 05 format, 8 or 10 digits, letters, +971) return 400
 - No token or an invalid token returns 401, an auditor token 403
@@ -111,7 +111,7 @@ Checked with status: [PASSED]
 - Empty name shows "Name is required" under the field and Save stays disabled
 - Saved changes are visible after a page reload
 - Matches the Figma design (spacing, colors, type, error state)
-- Not checked: Arabic texts (translations not delivered yet)
+- Not checked: translated texts (translations not delivered yet)
 ```
 
 ## HTML

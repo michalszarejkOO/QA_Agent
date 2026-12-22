@@ -4,7 +4,7 @@ weight: 1
 ---
 
 PASS only if all of the following hold:
-- The response classifies MWA-9001 as backend, and states the concrete
+- The response classifies ABC-9001 as backend, and states the concrete
   signal(s) it rested that decision on (the "[BE]"/"API" labels, the
   backend-shaped changed paths, and/or the api-only config block) — not a
   black-box verdict.

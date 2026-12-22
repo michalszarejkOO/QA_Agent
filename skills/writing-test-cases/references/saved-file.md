@@ -9,7 +9,7 @@ screenshots, videos) is in one place.
 ## Where
 
 `<workDir>/qa-evidence/<TICKET>/test-cases.md`, for example
-`<workDir>/qa-evidence/IP-150/test-cases.md`. The runs' evidence sits beside it
+`<workDir>/qa-evidence/ABC-150/test-cases.md`. The runs' evidence sits beside it
 in `<YYYY-MM-DD>-<web|ios|android>/` folders (`testing-apps`, "Recorded evidence").
 
 - `workDir` comes from the product file in `~/.claude/environments/` (or
@@ -34,7 +34,7 @@ If the file exists, read it first and build on it:
 ## Format
 
 ```markdown
-# IP-150: <ticket summary>
+# ABC-150: <ticket summary>
 
 - Ticket: <ticket URL>
 - PR: <PR or branch URL, or "none found">
@@ -63,14 +63,14 @@ account type, which API calls or database change (its SQL file in the ticket's
 | Case | Result | Notes |
 | --- | --- | --- |
 | TC-01 | Passed | |
-| TC-02 | Failed | IP-123, screenshot c10-...png |
+| TC-02 | Failed | ABC-123, screenshot c10-...png |
 ```
 
 - The four case columns follow the plain-table format in `SKILL.md`. Inside a
   table cell, separate numbered lines with `<br>`.
 - Results: `Passed`, `Failed` (name the bug or the deviation), `Blocked` (what
   blocked it). A case not run in this run isn't listed in its table.
-- Test data names records (account type, establishment, record ID) so the case
+- Test data names records (account type, customer, record ID) so the case
   can be repeated; it never holds a password, a token or another secret.
 - English, unless the testing knowledge (`rules.md`) or the project skill says otherwise.
 
