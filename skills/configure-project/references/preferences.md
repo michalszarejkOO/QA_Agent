@@ -80,8 +80,8 @@ bramki kontrolne?" (in the user's language), with three options:
 
 | Option | Writes | Description |
 | --- | --- | --- |
-| **auto** (suggested) | `auto` | Before a test a separate read-only agent checks that the scenarios really test the acceptance criteria, that the test data is ready in every service and that the environment runs the version under test; before the report it checks results and bug candidates. Findings come to you as questions. Costs 2–4 extra agent runs per ticket |
-| **ask** | `ask` | The agent asks before each gate whether to run it |
+| **auto** | `auto` | Before a test a separate read-only agent checks that the scenarios really test the acceptance criteria, that the test data is ready in every service and that the environment runs the version under test; before the report it checks results and bug candidates. Findings come to you as questions. Costs 2–4 extra agent runs per ticket |
+| **ask** (suggested, also when nothing is set) | `ask` | The agent asks before each gate whether to run it, so you decide on the cost per ticket |
 | **never** | `never` | No gates; the tester rules (follow the plan, ask before any deviation) still apply |
 
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
