@@ -32,8 +32,9 @@ feature, written before the pull request, not one per commit.
   knowledge, the testing knowledge, the project skills and the product
   config without logins or passwords. Your working directory stays where it
   is; a separate clone is used only to send and fetch, and evidence, notes,
-  configs and `.env.local` never leave your machine. After a ticket that
-  changed the knowledge Claude offers to send it as a pull request (only
+  configs and `.env.local` never leave your machine. When a task changed
+  the knowledge (a ticket, test cases, domain notes), Claude offers at its
+  very end, once everything is written, to send it as a pull request (only
   after your yes, with a secret check first), shows colleagues' open pull
   requests when it starts, and brings their merged changes into your
   folders. A file changed on both sides is never overwritten: you see both
@@ -45,6 +46,13 @@ feature, written before the pull request, not one per commit.
   colleagues' changes arrive (by themselves, ask, only tell, or on request)
   and when to offer sending yours (after a ticket, the next day, or on
   request).
+- Your product's secrets file (`.env.local` in the working directory) is
+  now kept out of git: setup adds it to `.gitignore` next to `config/` when
+  the working directory is inside a git repo, and scripts read it only for
+  the product they are told about, never an app's own `.env.local` found
+  nearby. The update checks your working directories and asks "Add
+  .env.local to .gitignore?", warns when the file is already in a repo, and
+  lists your scripts that need to name the working directory.
 - You decide once what the agent does by itself after a test: confirm the
   test environment, publish the API collection, post the Jira comment, file
   bugs, attach screenshots and videos, add lines to the project skill. Each one
