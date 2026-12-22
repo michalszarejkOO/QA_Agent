@@ -85,7 +85,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      the names and let the user change them; when one account works on every
      environment, one name without the environment part
      (`ACME_BACKOFFICE_EMAIL`) serves every file. Then ask how the values
-     get there, in the user's language, three options:
+     get there, in the user's language, three options (before the first
+     value lands in `<workDir>/.env.local`, gitignore it when the workDir
+     is inside a git repo, as SKILL.md's rule says):
      1. **I'll add it myself** (suggested): give them, on its own line,
         `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
         to run in their own terminal (it asks for the value without showing
@@ -372,8 +374,8 @@ entirely — a product needs at least one of the two, per `validate_environments
    - If `~/.claude/environments/<name>.json` is a real file (written before this
      layout), move it into `<workDir>/config/` and replace it with the symlink,
      after showing the user both paths.
-   - If `<workDir>` is inside a git repo, gitignore `config/` there first (see
-     the rule in SKILL.md).
+   - If `<workDir>` is inside a git repo, gitignore `config/` and `.env.local`
+     there first (see the rule in SKILL.md), before any secret is written.
    - **Project secrets** (with `secrets.source` `1password`, once the files
      are linked, since the script finds the product through them):
      - **The item exists** (a teammate set it up): run

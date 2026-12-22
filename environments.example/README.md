@@ -190,7 +190,10 @@ readable only by you:
 
 `skills/configure-project/scripts/env_secrets.py` reads a name from the
 project file first, then the user file (`get`, `where`, `names`, `init`,
-`set`, `missing`). Each product's `testing-knowledge/setup.md` lists the
+`set`, `missing`). The project file is read only with `--workdir <workDir>`;
+a `.env.local` in the current folder is never picked up, since it may be the
+tested app's own. When the workDir is inside a git repo, `.env.local` is in
+its `.gitignore`. Each product's `testing-knowledge/setup.md` lists the
 names it needs, their level and where to get them.
 
 **A test-account login and password in a config are names, not values.**

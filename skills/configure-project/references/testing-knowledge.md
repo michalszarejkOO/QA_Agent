@@ -134,7 +134,9 @@ what it's for and where to get it (1Password item, Vault path, a person to
 ask). Never a value.
 
 **The values go into one of two local files**, one `NAME=value` per line, on
-each tester's machine, never shared or committed:
+each tester's machine, never shared or committed (when the workDir is
+inside a git repo, `.env.local` is in its `.gitignore`: configure-project
+SKILL.md, "Non-negotiable rules"):
 
 | Level | File | What goes there |
 | --- | --- | --- |
@@ -147,7 +149,10 @@ agent read them only through
 `~/.claude/skills/configure-project/scripts/env_secrets.py` (`get NAME
 --workdir <workDir>` in a shell, `env_secrets.get(...)` in Python), never from
 another repo's env file (an automation repo, a tool's own config), and never
-print a value. `env_secrets.py where NAME...` says which level holds a name
+print a value. The project file is read only with `--workdir` (or
+`workdir=` in Python): a `.env.local` in the current folder is never
+picked up, since it may be the tested app's own. `env_secrets.py where
+NAME... --workdir <workDir>` says which level holds a name
 without showing it; `env_secrets.py init --workdir <workDir>` creates missing
 files readable only by their owner; `env_secrets.py set NAME --workdir
 <workDir>` saves a value read from stdin or from a prompt that doesn't show
@@ -373,7 +378,9 @@ name only: `setup.md` gets a `project` row for every `emailEnv`,
 `usernameEnv` and `passwordEnv` in the
 product's config files. The project skill links to every one of them, so all are created
 even when they start almost empty. Then it runs
-`env_secrets.py init --workdir <workDir>` for the two secrets files.
+`env_secrets.py init --workdir <workDir>` for the two secrets files, after
+making sure `.env.local` is gitignored when the workDir is inside a git
+repo.
 
 `README.md`:
 

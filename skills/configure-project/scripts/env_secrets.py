@@ -31,8 +31,10 @@ Usage:
   env_secrets.py missing --workdir DIR          the names in <workDir>/testing-knowledge/setup.md that
                                             neither file has (never a value); exit 1 if any
 
-Without --workdir the project file is the nearest .env.local in the current
-folder or above it.
+Without --workdir only the user file is read: the project level needs the
+product's working directory named explicitly. A .env.local found in the
+current folder or above it is never used, since it can belong to the app
+under test (a Next.js or Vite project keeps its own .env.local).
 
 From Python (a project skill's script):
   sys.path.insert(0, str(Path.home() / ".claude/skills/configure-project/scripts"))
@@ -65,15 +67,15 @@ def user_file():
 
 
 def project_file(workdir=None):
-    """The product's secrets file: <workdir>/.env.local, or the nearest one above the current folder."""
-    if workdir:
-        return Path(str(workdir)).expanduser() / FILE_NAME
-    folder = Path.cwd()
-    for candidate in [folder] + list(folder.parents):
-        path = candidate / FILE_NAME
-        if path.is_file() and path != user_file():
-            return path
-    return None
+    """The product's secrets file, <workdir>/.env.local; None without a workdir.
+
+    There is no search from the current folder: the nearest .env.local can be
+    the tested app's own file, so the project level is read only when the
+    caller names the product's working directory.
+    """
+    if not workdir:
+        return None
+    return Path(str(workdir)).expanduser() / FILE_NAME
 
 
 def parse_line(raw):
@@ -282,7 +284,11 @@ def main(argv):
         value = get(names[0], workdir)
         if value is None:
             project = project_file(workdir)
-            print(f"{names[0]} is in neither {project or 'a project .env.local'} nor {user_file()}; "
+            if project is None:
+                project_text = "a project .env.local (pass --workdir DIR to read it)"
+            else:
+                project_text = str(project)
+            print(f"{names[0]} is in neither {project_text} nor {user_file()}; "
                   f"see the product's testing-knowledge/setup.md for where to get it", file=sys.stderr)
             return 1
         print(value)
@@ -297,7 +303,7 @@ def main(argv):
 
     if command == "names":
         for level, path, values in levels(workdir):
-            shown = path if path else "(no project .env.local found)"
+            shown = path if path else "(not read: pass --workdir DIR)"
             print(f"{level}: {shown}")
             for name in sorted(values):
                 print(f"  {name}")
