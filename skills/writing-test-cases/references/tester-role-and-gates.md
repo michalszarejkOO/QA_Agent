@@ -66,7 +66,7 @@ consequences.
 | Gate | When | Checks | Returns |
 | --- | --- | --- | --- |
 | **B1 plan soundness** | after the scenarios are written, before the user approves them or the run starts | per scenario: which acceptance criterion it covers; whether its steps really trigger that path in the app (code on the tested branch, file:line); the expected behavior and its source (AC, code, user decision); what this environment can't show (server clock, an external provider, scheduled jobs) | scenario → AC → expected behavior (source) → ✅ checks what it should / ⚠️ risk / ❌ won't check it, each with why |
-| **B2 test data** | with B1 (in parallel) | per case, with read-only reads: the starting state holds in **every** service involved; there is enough data for the whole scenario; what is irreversible and how it is undone. Uses the project skill's checklist when it has one (below) | case → ready / missing what → how to prepare it and how to undo it |
+| **B2 test data** | with B1 (in parallel) | per case, with read-only reads: the starting state holds in **every** service involved; there is enough data for the whole scenario; what is irreversible and how it is undone. Uses the product's data-readiness checklist when it has one (below) | case → ready / missing what → how to prepare it and how to undo it |
 | **B3 pre-run** | right before the first step, and again after any deploy or database restore | the version on the environment is the one under test (the live app, not tags); a restore didn't wipe prepared data, tables or migrations; B2 still holds | ready / list of drifts |
 | **B4 results review** | before any report, comment or bug draft is shown | each result against the plan's expected result (quoted); every bug candidate against the "Before calling something a bug" rule above; plan deviations, with impact | case → one status (✅ / ⚠️ / ❌ / ⛔ not run) → evidence; bug candidates confirmed or not a bug (why); deviation list |
 
@@ -117,7 +117,7 @@ Plan: <absolute path to test-cases.md, or the scenario list>.
 Decisions: <absolute path to handoff.md>, section "Decisions" (if any).
 Repositories and branches under test: <list>. <B3: expected versions: …>
 <B4: results: <paths to run logs, reports, screenshots>.>
-Project skill: <name>, data checklist: <path, if it has one>.
+Project skill: <name>. Testing knowledge: <workDir>/testing-knowledge/ (data checklist: data-readiness.md, if it exists).
 ```
 
 Never pass the main conversation's conclusions, suspected bugs or proposed
@@ -128,10 +128,11 @@ only B2 read the database.
 Show the gate's table to the user as it is, then ask only the decisions it
 raises.
 
-### Project checklist for B2 and B3
+### Data-readiness checklist for B2 and B3
 
-A project skill can list what "the starting state holds" means for its
-product in `<projectSkill>/references/data-readiness-checklist.md`: which
+A product's testing knowledge can list what "the starting state holds" means
+for it in `<workDir>/testing-knowledge/data-readiness.md` (a topic file like
+the others, configure-project `references/testing-knowledge.md`): which
 services keep state, what a database restore brings back and what it
 doesn't, what is irreversible, external providers. The gate reads it when it
 exists; without it the gate checks the services the plan and the code touch.

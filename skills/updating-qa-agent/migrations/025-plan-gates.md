@@ -48,10 +48,11 @@ it on a new machine through this migration.
 4. **Save (runs by itself).** `python3 -I
    ~/.claude/skills/configure-project/scripts/preferences.py set planGates
    <auto|ask|never>`. Show `preferences.py show`.
-5. **Project checklist (runs by itself, information only).** Say that a
-   project skill can add `references/data-readiness-checklist.md` (what the
-   starting state means for that product: services, restores, irreversible
-   actions), which the B2 and B3 gates read; nothing to do now.
+5. **Data-readiness checklist (runs by itself, information only).** Say
+   that a product's testing knowledge can add `data-readiness.md` in
+   `<workDir>/testing-knowledge/` (what the starting state means for that
+   product: services, restores, irreversible actions), which the B2 and B3
+   gates read; nothing to do now.
 
 ## Verify
 

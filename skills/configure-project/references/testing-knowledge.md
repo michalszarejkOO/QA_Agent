@@ -74,6 +74,7 @@ needs):
 | `ui-testing.md` | Browser, viewport, languages, flaky screens, waits the app needs |
 | `setup.md` | What a new tester needs (below) |
 | `rules.md` | Project testing rules: scope, what to ask before doing, comment and bug conventions, what is not a bug |
+| `data-readiness.md` | What "the starting state holds" means for the product: which services keep state, what a database restore brings back and what it doesn't, what is irreversible, external providers. Read by the `test-plan-reviewer` gates B2 and B3 (`writing-test-cases` `references/tester-role-and-gates.md`) |
 
 Each file starts with `# Title` and a `Read when:` line, then sections as the
 topic needs. Every fact or rule is a bullet ending with its source in

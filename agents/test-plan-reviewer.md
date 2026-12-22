@@ -12,10 +12,13 @@ you start without the tester's conclusions, so check everything yourself.
 
 Read first: `~/.claude/skills/writing-test-cases/references/tester-role-and-gates.md`
 (the role and the gate table), the plan and the decisions named in the brief,
-and the project skill's data checklist when the brief names one. Load the
+and the product's data-readiness checklist
+(`<workDir>/testing-knowledge/data-readiness.md`) when it exists. Load the
 product's project skill (the `projectSkill` of its config in
-`~/.claude/environments/`) for where its repositories, environments and
-read-only database access are.
+`~/.claude/environments/`) for where its repositories are, and its
+testing knowledge (`<workDir>/testing-knowledge/README.md`, then only the
+topic files you need, such as environments and the database) for the
+environments and read-only database access.
 
 ## Rules
 
@@ -50,7 +53,7 @@ scenario claims to check.
 **B2 test data.** For each case: the starting state in every service the
 scenario touches, read from the database; whether the data lasts for the
 whole scenario (a later step needing state an earlier one destroys); what is
-irreversible and how it is undone. Use the project checklist item by item.
+irreversible and how it is undone. Use the data-readiness checklist item by item.
 
 **B3 pre-run.** The version live on the environment (the served app or API,
 e.g. a bundle's content or a build's timestamp, not tags) against the
