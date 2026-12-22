@@ -13,7 +13,8 @@ stay on each tester's machine; `.gitignore` lets nothing else in.
 2. When it asks whether your team has a repo with project knowledge, paste
    this repo's URL and pick the products you work on.
 3. Fill `.env.local` in each product's working directory with the names
-   listed in `testing-knowledge/setup.md`, from the places it gives.
+   listed in `testing-knowledge/setup.md`, from the places it gives. When
+   the product keeps them in 1Password, the setup pulls them all at once.
 
 ## Changes
 

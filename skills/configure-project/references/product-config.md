@@ -70,7 +70,29 @@ entirely — a product needs at least one of the two, per `validate_environments
      role-labeled account; just capture which shape this product actually has and any
      role labels that exist (admin vs. auditor, etc.).
    - Is there a server-level Basic Auth wall in front of the whole environment,
-     separate from the app's own sign-in form? If yes, capture `basicAuth`.
+     separate from the app's own sign-in form? If yes, capture `basicAuth`
+     (`username` and `passwordEnv`).
+   - **Passwords never go into the config.** For a fixed account write the
+     login (`email` or username) and, instead of the password,
+     `login.passwordEnv`: the name of the variable that holds it in
+     `<workDir>/.env.local`, `<PRODUCT>_<ENV>_<ROLE>_PASSWORD` in upper case
+     (e.g. `ACME_STAGING_BACKOFFICE_PASSWORD`; Basic Auth:
+     `ACME_STAGING_BASIC_AUTH_PASSWORD` in `basicAuth.passwordEnv`). Offer the
+     name and let the user change it; when one account works on every
+     environment, one name without the environment part
+     (`ACME_BACKOFFICE_PASSWORD`) serves every file. Then ask how the value
+     gets there, in the user's language, three options:
+     1. **I'll add it myself** (suggested): give them, on its own line,
+        `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
+        to run in their own terminal (it asks for the value without showing
+        it), or say they can add the line `<NAME>=...` to `<workDir>/.env.local`.
+     2. **It's in the team's 1Password item**: step 7b points the product at
+        the item and step 9 pulls it.
+     3. **I'll paste it here**: say it then stays in this conversation's
+        history; save it with `env_secrets.py set <NAME> --workdir <workDir>`
+        reading it from stdin, never as a command argument, and don't repeat
+        it.
+     Each name gets its `setup.md` row in step 7.
    - Anything non-obvious a future test run would need to know (which surface a given
      kind of ticket usually touches, how to find the feature branch if the platform's
      PR API is unreachable, which credential group to prefer by default) → the free-form
@@ -239,10 +261,49 @@ entirely — a product needs at least one of the two, per `validate_environments
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py
      init --workdir <workDir>` (the product's and the user's `.env.local`,
      readable only by the owner) and say which names from `setup.md` the
-     user still has to fill in, and in which file. What the user
+     user still has to fill in, and in which file (`env_secrets.py missing
+     --workdir <workDir>`). `setup.md` gets a `project` row for every
+     `passwordEnv` from step 4. What the user
      told the wizard about environments, logins or rules (beyond the config
      fields) goes into the matching topic file with `(user, DATE)`, never
      into the project skill; credentials by name only.
+   - **7b. Where project secrets come from** (asks once per working
+     directory; another environment file of the same product already has a
+     `secrets` block → reuse it and say so). Say in two sentences that the
+     product's secrets (every `passwordEnv` and the `project` rows of
+     `setup.md`) live in `<workDir>/.env.local` on each tester's machine, and
+     that the team can keep that file in one 1Password item so a new tester
+     gets everything at once. Ask "Skąd nowa osoba w zespole bierze sekrety
+     projektu?" (in the user's language):
+     - **1Password** (suggested when the product publishes its collection to
+       1Password or `op` is installed): one Secure Note item in the team's
+       vault holds the product's `.env.local`; setup pulls it, and changes are
+       pushed back. → `"secrets": {"source": "1password", "onePassword":
+       {"vault": ..., "item": ...}}`.
+     - **Ręcznie / manual**: someone hands the values over; `setup.md` says
+       who. → `{"source": "manual"}`.
+     - **Brak / none**: the product has no secrets. → `{"source": "none"}`.
+       Don't offer it as the suggestion when the config has a `passwordEnv`.
+     For **1Password**: the vault defaults to `api.publish.onePassword.vault`
+     of this product (say it comes from that field), otherwise list
+     `~/.claude/skills/testing-api/scripts/op.sh vault list --format json`
+     and ask (one the whole team can open; install `op` first as step 5 says).
+     The item defaults to `<Product> .env.local` (e.g. `Acme .env.local`).
+     Look for it with `op.sh item list --vault "<vault>" --format json`
+     (exact `title`; say 1Password will ask for approval) and remember
+     whether it exists for step 9. The block goes into the JSON of step 8, the
+     same in every environment file of this product. For a product whose
+     files already exist (re-running the wizard), write it with
+     `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py configure --workdir <workDir> --source <source> [--vault "<vault>" --item "<item>"]`
+     instead (show its `--dry-run` output first; it updates every config of
+     this working directory).
+     Finally, when the source is **1Password** and `preferences.py show`
+     lists `publishProjectSecrets` as `(default)` (not chosen yet), ask "Co robić, gdy dodasz albo
+     zmienisz sekret projektu?" (in the user's language): **ask** (suggested:
+     show the names and ask before updating the 1Password item), **auto**
+     (update the item by itself; a conflict still asks), **never** (only
+     remind that the item lacks them). Save with
+     `python3 -I ~/.claude/skills/configure-project/scripts/preferences.py set publishProjectSecrets <value>`.
    - The domain knowledge folder is created by its first build (SKILL.md step
      10 offers it), not here.
    - Either way, link it so it loads in any session:
@@ -283,10 +344,12 @@ entirely — a product needs at least one of the two, per `validate_environments
 
 8. **Assemble and confirm.** Merge `workDir`, `projectSkill` and whichever of `surfaces`/`api`
    blocks apply into one JSON object shaped exactly like the example files (both together if the
-   product has both), show it to the user, and only write it after they confirm —
-   substitute `REPLACE_ME` for any password they didn't want to paste inline, and
-   tell them plainly which fields still need manual editing before the file is
-   fully live.
+   product has both), show it to the user, and only write it after they confirm.
+   It never holds a password, only `passwordEnv` names; `REPLACE_ME` is only for a
+   non-secret value the user doesn't know yet. Tell them plainly which fields
+   still need editing and which `passwordEnv` names have no value in
+   `<workDir>/.env.local` yet (`env_secrets.py where <NAME>... --workdir <workDir>`).
+   The `secrets` block is added in step 7b.
 
 9. **Write the file and link it.** The real file goes to
    `<workDir>/config/<product>-<environment>.json` (`mkdir -p <workDir>/config`);
@@ -301,6 +364,22 @@ entirely — a product needs at least one of the two, per `validate_environments
      after showing the user both paths.
    - If `<workDir>` is inside a git repo, gitignore `config/` there first (see
      the rule in SKILL.md).
+   - **Project secrets** (with `secrets.source` `1password`, once the files
+     are linked, since the script finds the product through them):
+     - **The item exists** (a teammate set it up): run
+       `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>`.
+       It writes `.env.local` (mode 600) and never overwrites a value that
+       differs here: for each name it lists (exit 3), ask which to keep,
+       1Password's or this machine's, and run it again with
+       `--onepassword NAME` / `--local NAME`.
+     - **No item yet** (first on the team): say the first push creates it,
+       run `project_secrets.py push --workdir <workDir> --dry-run`, show the
+       names, and push only after an explicit yes; otherwise it happens
+       later, when a secret is added (testing-knowledge.md, "Hard rules").
+     Then, whatever the source, list what is still missing with
+     `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`,
+     each name with its level and "Where to get it" from `setup.md` (with
+     `manual`, that is whom to ask).
 
 10. **Gather the product's files from elsewhere (asks before every move).** Files
    from before this setup often sit outside `workDir`: collection exports on the

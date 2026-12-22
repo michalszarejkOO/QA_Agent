@@ -117,7 +117,9 @@ knowledge's first build and asks `askDomainQuestions` in step 10.
       topic file over about 300 lines (split a big reference by sub-topic),
       a contents list over 100 lines, and long data lists as
       "search, don't read whole" files.
-   3. **Credentials.** Scan the skill's `scripts/` too: a script that holds a value, reads another repo's env file or needs a variable set by hand is switched to `env_secrets.py` (testing-knowledge.md, "Hard rules"). Scan what would move and what stays (passwords, tokens,
+   3. **Credentials.** Every `passwordEnv` in the product's config files
+      gets a `project` row in `setup.md` (migration 023 moved those
+      passwords out of the configs). Scan the skill's `scripts/` too: a script that holds a value, reads another repo's env file or needs a variable set by hand is switched to `env_secrets.py` (testing-knowledge.md, "Hard rules"). Scan what would move and what stays (passwords, tokens,
       API keys, peppers, JWT secrets, private keys; also run
       `python3 -I ~/.claude/skills/testing-api/scripts/scan_secrets.py` on the
       skill folder when it's there). List each finding by file and line,

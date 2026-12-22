@@ -37,6 +37,7 @@ Read a value with
 | `updateDomainKnowledge` | after any run that returned domain findings (`building-domain-knowledge`) | Apply the findings that need no decision to `<workDir>/domain-knowledge/` and commit. A contradiction, or behaviour nothing says it should have, is asked in every mode (`building-domain-knowledge`, "Always ask") |
 | `askDomainQuestions` | `building-domain-knowledge/scripts/questions_hook.py` (SessionStart hook, at most once a day) | Start asking the domain knowledge's open questions waiting for the user at the first reply. `ask` (default) offers it in one line, `never` stays silent until the user asks ("zadaj mi pytania domenowe"). Not part of the four options below: `configure-project` step 10 asks it |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
+| `publishProjectSecrets` | whoever adds or changes a value in `<workDir>/.env.local` for a product whose `secrets.source` is `1password` ([testing-knowledge.md](./testing-knowledge.md), "Sharing project secrets") | Update the product's 1Password item with `project_secrets.py push` (it still stops on a conflict). `ask` (default) shows the names and asks first; `never` only reminds that the item lacks them. Not part of the four options below: `configure-project` product-config.md step 7b asks it |
 
 Evidence recording keeps its own switch, `mode` in `evidence.json`.
 
@@ -75,6 +76,8 @@ connected" until the key is set.
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or
 environment changed in the Postman app after the check (`updateLocalApp`), a
+project secret changed in 1Password since this machine last synced it, or a
+first upload that creates the product's secrets item (`publishProjectSecrets`), a
 production environment in an upload, secret-scan findings for Confluence, a likely duplicate found by
 `find-duplicates` before filing a bug, a required Jira field with no value, data
 the testing knowledge (or the project skill) says must not be touched, and anything the user's message for

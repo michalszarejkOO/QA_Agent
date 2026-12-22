@@ -171,7 +171,9 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
 
 - `environments/` (symlink to `~/.claude/environments/`, in `.gitignore` — never
   commit) — per-product/per-environment config with access details (Basic Auth, test
-  login) for pinned staging environments, one JSON file per product/env — e.g.
+  login; passwords only by name, the values sit in the product's `.env.local`, and
+  the team can share that file through one 1Password item) for pinned staging
+  environments, one JSON file per product/env — e.g.
   `acme-staging.json` for tickets with prefix `ACME-*`. Global location = the same
   config visible to `qa-tester`/`testing-api` regardless of which project/repo you
   happen to be working in — a new app arrives, you add another

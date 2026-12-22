@@ -13,12 +13,20 @@ block at all) and one class of live drift: a product's `jira.connector`
 naming a connector that either isn't in atlassian-connectors.json at all, or
 is mapped there to a different site than the product's own `jira.site` says.
 
+It also rejects a password written into a config (a `password` key anywhere,
+e.g. `surfaces.<surface>.login.password` or `basicAuth.password`): the config
+names the variable instead (`passwordEnv`), and the value lives in the
+product's <workDir>/.env.local (migration 023 moves old ones). And it checks
+the product-level `secrets` block (where the project secrets come from), which
+every config of one working directory must carry the same.
+
 It does NOT check whether that connector is actually authorized right now —
 only that the files agree with each other. Confirm live authorization
 separately with that connector's own getAccessibleAtlassianResources tool.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +36,8 @@ VALID_EVIDENCE_MODES = {"auto", "ask"}
 VALID_HANDOFF_MODES = {"ask", "auto", "never"}
 VALID_INSTALL_MODES = {"clean", "update", "installed"}
 VALID_CHECK_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+VALID_SECRET_SOURCES = {"1password", "manual", "none"}
+VALID_ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json", "qa-agent-migrations.json",
               "qa-agent-updates.json", "qa-agent-preferences.json"}
 
@@ -214,8 +224,19 @@ def check_product_config(data, connectors):
 
     if "basicAuth" in data:
         ba = data["basicAuth"]
-        if not isinstance(ba, dict) or "username" not in ba or "password" not in ba:
-            errors.append("'basicAuth' needs 'username' and 'password'")
+        if not isinstance(ba, dict) or "username" not in ba or ("passwordEnv" not in ba and "password" not in ba):
+            errors.append("'basicAuth' needs 'username' and 'passwordEnv' (the variable in <workDir>/.env.local)")
+
+    for path in plaintext_password_paths(data):
+        errors.append(f"'{path}' holds a password in the config; it belongs in <workDir>/.env.local, "
+                      f"with 'passwordEnv' naming it here. Run 'update QA_Agent' (migration 023)")
+    for path, name in password_env_fields(data):
+        if not isinstance(name, str) or not VALID_ENV_NAME.match(name):
+            errors.append(f"'{path}' must be a variable name (letters, digits and _, not starting with a digit), "
+                          f"got {name!r}")
+
+    if "secrets" in data:
+        errors += check_secrets_block(data["secrets"])
 
     if "jira" in data:
         jira = data["jira"]
@@ -242,6 +263,88 @@ def check_product_config(data, connectors):
                         f"files is stale"
                     )
 
+    return errors
+
+
+def plaintext_password_paths(node, prefix=""):
+    """Dotted paths of every "password" key in the config (a value never belongs there)."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key == "password":
+                found.append(path)
+            elif isinstance(value, (dict, list)):
+                found += plaintext_password_paths(value, path)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += plaintext_password_paths(value, f"{prefix}[{index}]")
+    return found
+
+
+def password_env_fields(node, prefix=""):
+    """(dotted path, value) of every "passwordEnv" key in the config."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key == "passwordEnv":
+                found.append((path, value))
+            elif isinstance(value, (dict, list)):
+                found += password_env_fields(value, path)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += password_env_fields(value, f"{prefix}[{index}]")
+    return found
+
+
+def check_secrets_block(block):
+    """The product-level "secrets" block: where a new tester gets the project secrets."""
+    if not isinstance(block, dict):
+        return ["'secrets' must be an object"]
+    errors = []
+    source = block.get("source")
+    if source not in VALID_SECRET_SOURCES:
+        errors.append(f"'secrets.source' must be one of {sorted(VALID_SECRET_SOURCES)}, got {source!r}")
+    if source == "1password":
+        one_password = block.get("onePassword")
+        if not isinstance(one_password, dict):
+            errors.append("'secrets.onePassword' with 'vault' and 'item' is required for source '1password'")
+        else:
+            for f in ("vault", "item"):
+                if not isinstance(one_password.get(f), str) or not one_password[f].strip():
+                    errors.append(f"'secrets.onePassword.{f}' is required for source '1password'")
+    return errors
+
+
+def without_notes(block):
+    """The secrets block without its free-text 'notes', which may differ between files."""
+    if not isinstance(block, dict):
+        return block
+    return {key: value for key, value in block.items() if key != "notes"}
+
+
+def secrets_disagreements(products):
+    """Config files of one working directory whose "secrets" blocks differ, as error lines per file.
+
+    products: (file name, data) pairs. The block is per product (one
+    .env.local per working directory), so every environment file of it carries
+    the same one.
+    """
+    by_workdir = {}
+    for name, data in products:
+        work_dir = data.get("workDir")
+        if not isinstance(work_dir, str) or not work_dir.strip():
+            continue
+        key = str(Path(work_dir).expanduser().resolve())
+        by_workdir.setdefault(key, []).append((name, json.dumps(without_notes(data.get("secrets")), sort_keys=True)))
+    errors = {}
+    for work_dir, entries in by_workdir.items():
+        if len({block for _name, block in entries}) > 1:
+            names = ", ".join(name for name, _block in entries)
+            for name, _block in entries:
+                errors[name] = (f"'secrets' differs between the configs of {work_dir} ({names}); "
+                                "one product, one block")
     return errors
 
 
@@ -304,7 +407,7 @@ def check_postman_file(data):
 
 PREF_ACTIONS = {"confirmTicketEnvironment", "publishCollection", "postJiraComment", "fileBugs",
                 "attachEvidence", "updateProjectSkill", "updateDomainKnowledge", "askDomainQuestions",
-                "updateLocalApp"}
+                "updateLocalApp", "publishProjectSecrets"}
 PREF_VALUES = {"ask", "auto", "never"}
 PERMISSION_GROUPS = {"1password-read", "1password-write", "jira-read", "jira-write", "confluence-read",
                      "confluence-write"}
@@ -391,6 +494,7 @@ def main():
         else:
             print(f"{name}: ok")
 
+    loaded = []
     for path in files:
         if path.name in META_FILES:
             continue
@@ -405,7 +509,13 @@ def main():
             print(f"{path.name}: invalid JSON — {e}")
             any_errors = True
             continue
+        loaded.append((path, data))
+
+    cross_file = secrets_disagreements([(path.name, data) for path, data in loaded if isinstance(data, dict)])
+    for path, data in loaded:
         errors = check_product_config(data, connectors)
+        if path.name in cross_file:
+            errors.append(cross_file[path.name])
         if errors:
             any_errors = True
             print(f"{path.name}:")

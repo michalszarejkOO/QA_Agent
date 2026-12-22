@@ -47,6 +47,7 @@ ACTIONS = {
     "updateDomainKnowledge": ("ask", "add the run's domain findings to the product's domain notes (workDir/domain-knowledge/) and commit them"),
     "askDomainQuestions": ("ask", "at most once a day when a session starts, offer to go through the domain knowledge's open questions waiting for the user (ask), start asking them (auto), or stay silent until asked (never)"),
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
+    "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.local, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
 }
 
 # Claude Code permission groups -> rules. Atlassian groups expand per connector
@@ -58,6 +59,12 @@ OP_READ = [f"Bash({cmd} {sub}:*)" for cmd in ("op", OP_WRAPPER, "~/.claude/skill
            for sub in OP_READ_SUB] + [f"Bash({OP_WRAPPER} --auth)"]
 OP_WRITE = [f"Bash({cmd} {sub}:*)" for cmd in ("op", OP_WRAPPER, "~/.claude/skills/testing-api/scripts/op.sh")
             for sub in OP_WRITE_SUB]
+# project_secrets.py reaches 1Password through op.sh: status and pull only read the
+# item (pull writes the local .env.local), push writes it.
+SECRETS_SCRIPT = str(CLAUDE_DIR / "skills" / "configure-project" / "scripts" / "project_secrets.py")
+SECRETS_SCRIPT_PATHS = (SECRETS_SCRIPT, "~/.claude/skills/configure-project/scripts/project_secrets.py")
+OP_READ += [f"Bash(python3 -I {path} {sub}:*)" for path in SECRETS_SCRIPT_PATHS for sub in ("status", "pull")]
+OP_WRITE += [f"Bash(python3 -I {path} push:*)" for path in SECRETS_SCRIPT_PATHS]
 OFFICIAL = {
     "jira-read": ["getAccessibleAtlassianResources", "getJiraIssue", "searchJiraIssuesUsingJql", "discover",
                   "executeRead", "atlassianUserInfo"],

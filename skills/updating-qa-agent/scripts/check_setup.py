@@ -15,13 +15,17 @@ the command that fixes it, and exits 1 if anything FAILed. On top of the quick
 checks it covers the agent link, dangling skill links, git hooks, the config
 validator, every product's paths, the docs it points at (knownCaveatsFile,
 envRefreshProcedure), project skill, testing-knowledge/ and domain notes
-left in the project skill, REPLACE_ME values,
+left in the project skill, REPLACE_ME values, passwords left in a config,
+`passwordEnv` names not set in .env.local, where each product's project
+secrets come from (secrets.source) and setup.md names not set on this machine,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
-agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password), the Postman API key
+agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password or keeps its secrets there), the Postman API key
 reference for postman-sync when a product uses Postman, and the
 auto-compact window against the recommended 350k. Whether each Jira site is reachable through an
 Atlassian MCP server can only be checked from inside Claude; the
-checking-qa-agent skill does that part.
+checking-qa-agent skill does that part, and also compares .env.local with the
+product's 1Password item live (project_secrets.py status), which this script
+doesn't, so a setup.sh run never opens a 1Password prompt.
 """
 import json
 import os
@@ -38,6 +42,9 @@ META = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.j
         "qa-agent-updates.json", "qa-agent-preferences.json"}
 SCRIPTS = REPO / "skills" / "updating-qa-agent" / "scripts"
 WRAPPER = CLAUDE_DIR / "skills" / "testing-apps" / "scripts" / "playwright-mcp.sh"
+SECRETS_SCRIPTS = REPO / "skills" / "configure-project" / "scripts"
+sys.path.insert(0, str(SECRETS_SCRIPTS))
+import env_secrets  # noqa: E402
 
 
 def product_files():
@@ -384,6 +391,80 @@ def knowledge_check(r, products):
                   "in Claude: \"update QA_Agent\" (migration 022 moves them)")
 
 
+def password_fields(node, key_name, prefix=""):
+    """(dotted path, value) of every key called key_name in a config."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key == key_name:
+                found.append((path, value))
+            elif isinstance(value, (dict, list)):
+                found += password_fields(value, key_name, path)
+    elif isinstance(node, list):
+        for value in node:
+            found += password_fields(value, key_name, prefix)
+    return found
+
+
+def describe_source(block):
+    """One phrase on where a product's project secrets come from."""
+    if not isinstance(block, dict) or "source" not in block:
+        return None
+    source = block.get("source")
+    if source == "1password":
+        one_password = block.get("onePassword") or {}
+        return (f"from the 1Password item '{one_password.get('item')}' in vault '{one_password.get('vault')}' "
+                "(project_secrets.py pull)")
+    if source == "manual":
+        return "handed over by a person (testing-knowledge/setup.md says who)"
+    if source == "none":
+        return "none (the product has no secrets)"
+    return f"unknown source {source!r}"
+
+
+def secrets_check(r, products):
+    """Per product: no password in a config, every passwordEnv set, where secrets come from, setup.md names set."""
+    by_workdir = {}
+    for path in products:
+        data = load(path) or {}
+        work_dir = data.get("workDir")
+        if not work_dir:
+            continue
+        by_workdir.setdefault(work_dir, []).append((path, data))
+        plaintext = [field for field, _value in password_fields(data, "password")]
+        if plaintext:
+            r.add("WARN", f"{path.name}: a password is written in the config ({', '.join(plaintext)}); "
+                  "it can't be shared and sits in two places",
+                  "in Claude: \"update QA_Agent\" (migration 023 moves it to <workDir>/.env.local)")
+        missing = []
+        for field, name in password_fields(data, "passwordEnv"):
+            if isinstance(name, str) and env_secrets.where(name, work_dir) == "missing":
+                missing.append(f"{name} ({field})")
+        if missing:
+            r.add("WARN", f"{path.name}: runs can't sign in, not set on this machine: {', '.join(missing)}",
+                  f"add them to {Path(work_dir).expanduser() / '.env.local'}: "
+                  f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} set NAME --workdir {work_dir} "
+                  "(asks for the value without showing it); where to get each: testing-knowledge/setup.md")
+    for work_dir, entries in by_workdir.items():
+        product = entries[0][1].get("product") or entries[0][0].stem
+        source = describe_source(entries[0][1].get("secrets"))
+        if source is None:
+            r.add("INFO", f"{product}: where project secrets come from isn't set (secrets.source)",
+                  "in Claude: \"update QA_Agent\" (migration 023 asks)")
+        else:
+            r.add("INFO", f"{product}: project secrets {source}")
+        rows = env_secrets.setup_rows(work_dir) or []
+        unset = [name for name, _level in rows if env_secrets.where(name, work_dir) == "missing"]
+        if unset:
+            names = ", ".join(unset)
+            fix = "where to get each: testing-knowledge/setup.md"
+            if (entries[0][1].get("secrets") or {}).get("source") == "1password":
+                fix = (f"python3 -I {SECRETS_SCRIPTS / 'project_secrets.py'} pull --workdir {work_dir} "
+                       "(1Password asks for approval); the rest: testing-knowledge/setup.md")
+            r.add("INFO", f"{product}: listed in setup.md but not set on this machine: {names}", fix)
+
+
 def check_configs(r, products):
     if not ENV_DIR.is_dir():
         r.add("FAIL", f"{ENV_DIR} doesn't exist", f"{REPO / 'setup.sh'}")
@@ -564,12 +645,18 @@ def check_tools(r, any_mobile, any_web):
 
 
 def uses_onepassword(products):
-    """Products whose API collection is published to 1Password (api.publish.target, or the
-    old per-part shape before migration 016)."""
+    """Products that need the 1Password CLI: their API collection is published to 1Password
+    (api.publish.target, or the old per-part shape before migration 016), or their project
+    secrets are kept in a 1Password item (secrets.source)."""
     names = []
     for p in products:
-        pub = ((load(p) or {}).get("api") or {}).get("publish") or {}
-        if isinstance(pub, dict) and ("1password" in str(pub.get("target", "")) or "1password" in (pub.get("collection"), pub.get("environments"))):
+        data = load(p) or {}
+        pub = (data.get("api") or {}).get("publish") or {}
+        publishes = isinstance(pub, dict) and (
+            "1password" in str(pub.get("target", "")) or "1password" in (pub.get("collection"), pub.get("environments")))
+        secrets = data.get("secrets")
+        keeps_secrets = isinstance(secrets, dict) and secrets.get("source") == "1password"
+        if publishes or keeps_secrets:
             names.append(p.name)
     return names
 
@@ -579,7 +666,7 @@ def check_onepassword(r, users):
     if not users:
         return
     if not shutil.which("op"):
-        r.add("FAIL", f"1Password CLI (op) not found, but {', '.join(users)} publish(es) to 1Password",
+        r.add("FAIL", f"1Password CLI (op) not found, but {', '.join(users)} use(s) 1Password",
               "brew install --cask 1password-cli, then in the 1Password app: Settings > Developer > "
               "Integrate with 1Password CLI")
         return
@@ -592,7 +679,7 @@ def check_onepassword(r, users):
     if accounts:
         r.add("OK", f"1Password CLI (op) installed, {len(accounts)} account(s)")
     else:
-        r.add("WARN", "1Password CLI (op) has no account yet: publishing to 1Password will fail",
+        r.add("WARN", "1Password CLI (op) has no account yet: publishing to 1Password and pulling project secrets will fail",
               "in the 1Password app: Settings > Developer > Integrate with 1Password CLI, then run `op vault list` and approve the dialog")
 
 
@@ -709,6 +796,7 @@ def full():
     check_compact_window(r)
     handoff_check(r)
     knowledge_check(r, products)
+    secrets_check(r, products)
     user_secrets_check(r)
     domain_questions_check(r)
     days = update_settings()["checkDays"]

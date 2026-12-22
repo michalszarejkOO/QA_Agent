@@ -148,7 +148,14 @@ agent read them only through
 another repo's env file (an automation repo, a tool's own config), and never
 print a value. `env_secrets.py where NAME...` says which level holds a name
 without showing it; `env_secrets.py init --workdir <workDir>` creates missing
-files readable only by their owner.
+files readable only by their owner; `env_secrets.py set NAME --workdir
+<workDir>` saves a value read from stdin or from a prompt that doesn't show
+it (never from the command line); `env_secrets.py missing --workdir <workDir>`
+lists the names of this table that neither file has.
+
+Test-account passwords are rows here too: a product config holds only the
+variable's name (`surfaces.<surface>.login.passwordEnv`,
+`basicAuth.passwordEnv`), so every such name gets a `project` row.
 
 `setup.md` is what tells a colleague which names to put where; the
 "Level" column says `user` or `project`, so they know a `user` one may already
@@ -163,6 +170,40 @@ file (an automation repo's `.env`, a Postman environment) gets it copied, and
 | `PASSWORD_PEPPER` | project | Hashing passwords of test users made in the DB | Vault, `stage/apps/acme` | `acme-automation/.env` |
 | `BITBUCKET_API_TOKEN` | user | Bitbucket API (repos, pipelines) | Bitbucket, Personal settings, API tokens | - |
 ```
+
+### Sharing project secrets
+
+How a new tester gets the `project` values is the product's `secrets.source`
+(in its config, the same in every environment file):
+
+| `source` | What a new tester does |
+| --- | --- |
+| `1password` | One Secure Note item in the team's vault (`secrets.onePassword`) holds the product's `.env.local` as a file. `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.local`; the "Where to get it" column of project rows names that item |
+| `manual` | Asks the person in "Where to get it" for each name, then saves it with `env_secrets.py set` |
+| `none` | Nothing: the product has no secrets |
+
+`project_secrets.py` (all through testing-api's `op.sh`, names only in every
+report, never a value):
+
+- `status` compares `<workDir>/.env.local` with the item and changes nothing.
+- `pull` adds what the machine lacks and never overwrites a value that
+  differs here: it lists those names and exits 3, and runs again with
+  `--onepassword NAME` (take 1Password's) or `--local NAME` (keep this
+  machine's) per name, after the user decides. For a name only changed in
+  1Password since this machine last synced, suggest 1Password's.
+- `push` writes this machine's project values into the item (creates it the
+  first time). Only names `setup.md` lists at level `project` go up; `user`
+  names and names without a row stay on this machine and are listed. A name
+  changed in 1Password since this machine last synced, and changed here too,
+  stops it the same way (`--onepassword` / `--local`). `--dry-run` shows what
+  would be written.
+- With a 1Password service account (testing-api's
+  `references/onepassword-publish.md`, "Signing in"), the account needs read
+  and write access to this vault too; a permission error names the vault.
+- Each pull and push keeps a small record per product in
+  `~/.claude/environments/secrets-sync/` (the item version and salted hashes,
+  never a value, outside every shared folder): that is how a change on one
+  side is told from a stale copy.
 
 ### known-issues/
 
@@ -203,6 +244,18 @@ One line per change, oldest first:
   anywhere in `testing-knowledge/` or the project skill. Name the variable and
   where it comes from (`setup.md`) instead. Found one while writing or moving?
   Stop, say so, and propose the `setup.md` entry that replaces it.
+- **Adding or changing a project secret** (a new variable, a rotated
+  password): save the value with `env_secrets.py set NAME --workdir
+  <workDir>` (the user types it, or pipes it from where it already is; never
+  echo it), add or update its `setup.md` row in the same change, and log it.
+  Then, when the product's `secrets.source` is `1password`, read the
+  `publishProjectSecrets` preference
+  ([preferences.md](./preferences.md)). Always start with
+  `project_secrets.py push --workdir <workDir> --dry-run` (names only): `ask`
+  shows the names it would write and asks; `auto` pushes right away unless
+  the dry run says it would create the item or needs a decision, which are
+  asked in every mode; `never` only says the item lacks them. With `manual`,
+  say who else needs the new value (the "Where to get it" person).
 - Scripts read secrets only through
   `~/.claude/skills/configure-project/scripts/env_secrets.py` (`get NAME
   --workdir <workDir>`): never a value in the code, never another repo's env
@@ -274,7 +327,8 @@ Applying one:
 `configure-project` (product-config.md step 7) creates these files for a new
 product, filled from what the wizard already knows (repos, Jira site, the
 config files in `<workDir>/config/`, the 1Password vault), credentials by
-name only. The project skill links to every one of them, so all are created
+name only: `setup.md` gets a `project` row for every `passwordEnv` in the
+product's config files. The project skill links to every one of them, so all are created
 even when they start almost empty. Then it runs
 `env_secrets.py init --workdir <workDir>` for the two secrets files.
 

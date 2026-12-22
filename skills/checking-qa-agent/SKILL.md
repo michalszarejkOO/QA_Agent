@@ -1,6 +1,6 @@
 ---
 name: checking-qa-agent
-description: Read-only health check of a QA_Agent install — skills and agent links, git hooks, pending migrations, product configs (paths, working directories, project skills, REPLACE_ME values), Playwright/playwright-video/maestro MCP registration, required tools (git, python, node, ffmpeg, agent-device, Xcode/adb, the agent-device iOS signing vars in the shell, the 1Password CLI when a product publishes to 1Password), product files left outside their working directories, the auto-compact window against the recommended 350k, the update-check settings, whether its hook is registered and QA_Agent changes not pulled yet, and, live, whether every Jira site in atlassian-connectors.json is reachable through an Atlassian MCP server in this session. Prints one report with FAIL/WARN/OK/INFO and the exact command to fix each problem; never installs or changes anything. Runs at the end of configure-project and updating-qa-agent ("post setup"), and on request.
+description: Read-only health check of a QA_Agent install — skills and agent links, git hooks, pending migrations, product configs (paths, working directories, project skills, REPLACE_ME values, passwords left in configs, secret names not set, where project secrets come from), Playwright/playwright-video/maestro MCP registration, required tools (git, python, node, ffmpeg, agent-device, Xcode/adb, the agent-device iOS signing vars in the shell, the 1Password CLI when a product uses 1Password), product files left outside their working directories, the auto-compact window against the recommended 350k, the update-check settings, whether its hook is registered and QA_Agent changes not pulled yet, and, live, whether every Jira site in atlassian-connectors.json is reachable through an Atlassian MCP server in this session, and .env.local against the 1Password item. Prints one report with FAIL/WARN/OK/INFO and the exact command to fix each problem; never installs or changes anything. Runs at the end of configure-project and updating-qa-agent ("post setup"), and on request.
 when_to_use: "Trigger on: 'sprawdź setup', 'sprawdź QA_Agent', 'post setup', 'czy wszystko działa', 'check QA_Agent', 'check my setup', 'doctor', 'is the QA agent set up correctly', as the last step of configure-project or updating-qa-agent, or when a run fails in a way that looks like setup (missing tool, MCP server, Jira site, config path). Do NOT trigger to fix anything — it only reports; fixing is the user's call (or updating-qa-agent / configure-project)."
 ---
 
@@ -35,12 +35,31 @@ fixes it, and the user decides.
      site; clear and re-authenticate it in `/mcp`.
    If `atlassian-connectors.json` doesn't exist, report INFO "no Jira connectors
    configured".
-3. **Optional, only if the user asks:** reachability of each product's
+3. **Project secrets against 1Password, live** (only for products whose
+   config has `secrets.source` `1password`; the script part already reported
+   each product's source, passwords left in a config and `passwordEnv` names
+   not set). Say first that 1Password may ask for approval, then for each such
+   working directory run, in one shell command:
+   `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py status --workdir <workDir>`
+   It reads the item and compares it with `<workDir>/.env.local`, names only,
+   and changes nothing (not even its sync record). Report per product:
+   - **OK** `<product>`: `.env.local` matches the item `<item>`.
+   - **WARN** `<product>`: behind the item (the names after "behind
+     1Password"). Fix: `project_secrets.py pull --workdir <workDir>` (asks
+     before overwriting a value that differs).
+   - **INFO** `<product>`: names not in 1Password yet (after "not in
+     1Password yet"), or the item doesn't exist yet. Fix:
+     `project_secrets.py push --workdir <workDir>` after a look at
+     `--dry-run`.
+   - **WARN** the command failed (exit 2): 1Password not reachable; show its
+     one-line error.
+   Never run pull or push here; this skill only reports.
+4. **Optional, only if the user asks:** reachability of each product's
    `surfaces.*.appUrl` and `api.baseUrl` (`curl -s -o /dev/null -w "%{http_code}" --max-time 10`).
    Report as INFO: a timeout or 403 is often just a missing VPN, not a setup
    problem.
-4. **Report** in this order: one summary line ("N problems, M warnings"), then
-   FAIL, WARN, INFO, OK, merging the script's lines with the Jira lines. Keep
+5. **Report** in this order: one summary line ("N problems, M warnings"), then
+   FAIL, WARN, INFO, OK, merging the script's lines with the Jira and secrets lines. Keep
    every fix command exactly as printed so the user can copy it. End with what
    matters most to fix first, in one sentence. Don't offer to run the fixes
    unless the user asks; if they do, `updating-qa-agent` or `configure-project`

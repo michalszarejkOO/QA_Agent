@@ -77,7 +77,7 @@ skipped.
 5. **Post-update check:** run the `checking-qa-agent` skill and include its report.
 6. **Summarize:** each migration applied or skipped (already matched), every file
    moved, created or deleted (full paths), anything left for the user (e.g.
-   `REPLACE_ME` values), and whether Claude Code needs a restart (an MCP server
+   `REPLACE_ME` values, secret names still missing from `.env.local`), and whether Claude Code needs a restart (an MCP server
    was re-registered).
 
 ## Gathering project files again

@@ -3,6 +3,13 @@
   "environment": "staging",
   "workDir": "~/Projects/acme",
   "projectSkill": "~/Projects/acme/skills/acme",
+  "secrets": {
+    "source": "1password",
+    "onePassword": {
+      "vault": "Acme QA",
+      "item": "Acme .env.local"
+    }
+  },
   "ticketPrefixes": [
     "ACME"
   ],

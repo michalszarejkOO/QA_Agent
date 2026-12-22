@@ -40,6 +40,21 @@ web page.
   attempt it. On a physical mobile device signed into the tester's own real account
   (common there, unlike a throwaway browser session), that boundary extends to
   logout/account-deletion too — see the mobile adapter.
+- **Passwords come from `.env.local`, by name, and never leave the sign-in
+  field.** A product config holds no password: `surfaces.<surface>.login.passwordEnv`
+  and `basicAuth.passwordEnv` name a variable. Read it only at the moment you
+  type it:
+  `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py get <NAME> --workdir <workDir>`
+  and pass the output straight to the field (`browser_type` / `browser_fill_form`,
+  `agent-device fill`) or to the Basic Auth step. Never repeat it in your own
+  text, the run's notes, test cases, the report, the Jira comment or bug
+  drafts, evidence file names, a handoff or a URL you write down; refer to it
+  by its variable name. If `get` exits 1, the value isn't on this machine:
+  report a blocker naming the variable and the product's
+  `testing-knowledge/setup.md` (where to get it), and never ask for the value
+  in the chat. A config that still has a plaintext `password` (an install
+  before migration 023) works as before; mention it in the report so the user
+  runs "update QA_Agent".
 - **Never restart, switch, or reconfigure the pinned target.** The delegated app
   URL, device, or app is fixed for the run.
 - **Follow the project skill and the testing knowledge.** Once the target is

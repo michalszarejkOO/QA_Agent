@@ -31,8 +31,11 @@ live on each tester's machine, never shared: the product's in
 in `~/.claude/environments/.env.local`. Read them only with
 `~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir
 {workDir}` (project first, then user), never from another repo's env file,
-and never print one. A new variable goes into the right file and gets a row
-in `setup.md`.
+and never print one. Test-account passwords too: the config names them
+(`passwordEnv`). A new variable goes into the right file and gets a row in
+`setup.md`; when the product keeps its secrets in 1Password
+(`secrets.source` in the config), the `publishProjectSecrets` preference
+decides whether the item is updated too.
 
 **Every file you create for {{PRODUCT_TITLE}} goes into `{workDir}`,
 wherever Claude was opened**: test output goes where the testing skills put it

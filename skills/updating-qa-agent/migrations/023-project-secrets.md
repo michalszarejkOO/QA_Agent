@@ -1,0 +1,149 @@
+# 023: passwords out of the configs, project secrets shareable through 1Password
+
+## What changed
+
+Test-account passwords sat in plain text in the product configs
+(`surfaces.<surface>.login.password`, `basicAuth.password`), so a password
+lived in two places (the config and `<workDir>/.env.local`) and the config
+could never be shared. Now a config holds only the variable's name,
+`passwordEnv` (e.g. `"passwordEnv": "ACME_STAGING_BACKOFFICE_PASSWORD"`), the
+value lives only in `<workDir>/.env.local`, and runs read it with
+`env_secrets.py get NAME --workdir <workDir>` right before typing it. The
+validator rejects a `password` left in a config.
+
+Each product also says where a tester gets its secrets, in a new top-level
+`secrets` block (the same in every environment file of the product):
+`1password` (one Secure Note item in the team's vault holds the product's
+`.env.local`; `configure-project/scripts/project_secrets.py` pulls it into
+`<workDir>/.env.local` and pushes changes back, names only, never
+overwriting a value that differs without a decision), `manual` (a person
+hands the values over; `setup.md` says who) or `none`. A new preference,
+`publishProjectSecrets` (`ask` / `auto` / `never`), decides what happens
+after a project secret is added or changed. The user's own
+`~/.claude/environments/.env.local` never goes to 1Password.
+
+## Is it needed
+
+Needed if any holds:
+- `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py scan`
+  prints a finding (a `password` key in a product config);
+- a product file in `~/.claude/environments/` (or under `$CLAUDE_CONFIG_DIR`)
+  has no `secrets` block;
+- a product's `secrets.source` is `1password` and
+  `preferences.py show` lists `publishProjectSecrets` as `(default)`.
+
+## Fresh install
+
+`skip`: a fresh install has no password in a config, and configure-project
+asks the same questions: product-config.md step 4 writes `passwordEnv` and
+asks how each value reaches `.env.local`, step 7b asks where project secrets
+come from and `publishProjectSecrets`, and step 9 pulls from 1Password.
+
+## Steps
+
+Run every command with the real paths; never print, paste or repeat a
+password. The scripts compare and move values themselves.
+
+1. **Explain (runs by itself).** Say in three or four lines: passwords no
+   longer sit in the product configs; each config names a variable and the
+   value stays only in the product's `<workDir>/.env.local`, so the config
+   can be shared and a password lives in one place. Each product also gets a
+   setting for where a new tester gets its secrets, so with 1Password a new
+   person on the team pulls them all at once.
+2. **Find the passwords (runs by itself).** Run
+   `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py scan`
+   and show its findings as one table per product: file, field, `value` or
+   `placeholder (no value yet)`, proposed variable name, and its note (a name
+   already holding the same value in `.env.local` is reused, a name taken by
+   a different value needs another one, "same value as" another field).
+   Never a value. No findings: say so and go to step 3 for products without
+   a `secrets` block.
+3. **Where project secrets come from (asks once per working directory;
+   tappable, default in bold).** Skip a product whose configs already share
+   a `secrets` block. Ask as `configure-project` product-config.md step 7b
+   does, "Skąd nowa osoba w zespole bierze sekrety projektu?" (in the user's
+   language): **1Password** (suggested when the product publishes its
+   collection to 1Password, `api.publish.onePassword`; otherwise **manual**
+   is suggested), `manual`, `none` (not when step 2 found passwords for it).
+   For 1Password ask the vault (default: `api.publish.onePassword.vault` from
+   the product config, say so; otherwise `op.sh vault list --format json`)
+   and the item (default `<Product> .env.local`); look it up with
+   `~/.claude/skills/testing-api/scripts/op.sh item list --vault "<vault>" --format json`
+   (say 1Password asks for approval) and remember whether it exists. If `op`
+   is missing, install it as product-config.md step 5 says. Show
+   `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py configure --workdir <workDir> --source <source> [--vault "<vault>" --item "<item>"] --dry-run`,
+   then run it without `--dry-run`.
+4. **Variable names (asks once per product; default: the proposed names).**
+   Show the product's rows from step 2 and ask: **Użyj tych nazw** / **Chcę
+   zmienić** (take the new names, e.g. one name for an account shared by
+   every environment, and show the list again). Then show
+   `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py apply --product <product> [--name <file>:<field>=<NAME>]... --where "<where to get it>" --dry-run`
+   and run it without `--dry-run`. `--where` is the "Where to get it" text
+   for the new `setup.md` rows: with 1Password `1Password, item "<item>"
+   (vault <vault>)`; with `manual` ask whom (one question, default "ask the
+   QA lead", a guess). The script saves each value in `<workDir>/.env.local`
+   (mode 600) unless the variable already holds it, checks it reads back the
+   same, replaces `password` with `passwordEnv` in the config (the real file
+   in `<workDir>/config/`, the link stays), and adds the `setup.md` rows and
+   a `log.md` line. Exit 3 lists a variable that already holds a different
+   value: ask for another name and run again; nothing changed for that
+   product. A product without `testing-knowledge/setup.md` (migration 022
+   deferred): the script says which names wait; tell the user they get
+   their rows when the testing knowledge is built (the configs keep them
+   listed as `passwordEnv`), and don't stop. Placeholders (`REPLACE_ME`) get
+   a name with no value: list them as still to fill in, with the command
+   `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
+   for the user's own terminal (it asks without showing the value). If the
+   working directory is a git repo, commit only the `testing-knowledge/`
+   files (`Testing knowledge: secret names from the product config`), never
+   `config/` or `.env.local`; never push.
+5. **After a project secret changes (asks only when a product's source is
+   `1password` and `preferences.py show` lists `publishProjectSecrets` as
+   `(default)`; tappable, default in bold).** "Co robić, gdy dodasz albo
+   zmienisz sekret projektu?": **ask** (show the names and ask before
+   updating the 1Password item), `auto` (update it by itself; a conflict
+   still asks), `never` (only remind that the item lacks them). Save with
+   `python3 -I ~/.claude/skills/configure-project/scripts/preferences.py set publishProjectSecrets <value>`.
+6. **First sync with 1Password (asks per product with source `1password`;
+   default: not now).** Say that 1Password asks for approval, then run
+   `project_secrets.py status --workdir <workDir>` and show its table (names
+   only).
+   - **The item exists** (a teammate migrated first): offer **Pobierz
+     teraz** (suggested) / **Nie teraz**. On yes run `project_secrets.py pull
+     --workdir <workDir>`; for each name it lists (exit 3), ask whether to
+     keep 1Password's value or this machine's, suggesting 1Password's for
+     "changed in 1Password", and run it again with `--onepassword NAME` /
+     `--local NAME`. Then, if `status` still shows names "not in 1Password
+     yet", offer the push below.
+   - **No item yet, or names only here:** show `project_secrets.py push
+     --workdir <workDir> --dry-run` (which names go up; `user` names and names
+     without a `setup.md` row stay here) and ask **Nie teraz** (suggested) /
+     **Wyślij do 1Password**. Push only after that explicit yes, whatever
+     `publishProjectSecrets` says. On a conflict (exit 3) ask per name and run
+     it again with `--onepassword NAME` / `--local NAME`. Show the item and
+     its new version.
+7. **Validate and show the result (runs by itself).** Run
+   `python3 environments.example/validate_environments.py` from the repo root
+   and `config_passwords.py scan` (it must print no finding), then
+   `env_secrets.py missing --workdir <workDir>` per product and `ls -l
+   <workDir>/.env.local`. Show per product: the fields that now hold
+   `passwordEnv` with their names, the `secrets` source, the names still
+   missing on this machine with where to get each, and whether 1Password was
+   synced.
+
+## Verify
+
+- `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py scan`
+  prints "no plaintext passwords in the product configs".
+- `python3 environments.example/validate_environments.py` passes.
+- Every product file has a `secrets` block, the same within one working
+  directory (the validator checks it).
+- `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py where NAME... --workdir <workDir>`
+  finds every `passwordEnv` name of the product, or the user was told which
+  are still missing and how to add them.
+- Each `<workDir>/.env.local` that got values shows `-rw-------` in `ls -l`.
+- With any `1password` source, `preferences.py show` lists
+  `publishProjectSecrets` with the chosen value.
+- `python3 -I ~/.claude/skills/updating-qa-agent/scripts/check_setup.py --full`
+  shows no "a password is written in the config" and no "where project
+  secrets come from isn't set" line.

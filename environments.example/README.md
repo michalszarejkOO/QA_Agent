@@ -16,7 +16,8 @@ a project folder leaves a dangling link: the validator reports it and
 `./setup.sh` removes it. Only the shared files, `atlassian-connectors.json`,
 `evidence.json`, `handoff.json`, `qa-agent-updates.json`, `postman.json`,
 `qa-agent-preferences.json` and `qa-agent-migrations.json`, are real files in
-`~/.claude/environments/`.
+`~/.claude/environments/` (plus `.env.local` and `secrets-sync/`, see
+"Secrets").
 
 Run `./setup.sh` first, then add products with the `configure-project` skill (or by
 hand: write `<workDir>/config/<product>-<env>.json` and symlink it into
@@ -25,7 +26,10 @@ a product that has both a UI and an API collection).
 
 - [`app-with-ui.example.json`](./app-with-ui.example.json) — a product `qa-tester`
   drives through a browser or a mobile app via the `testing-apps` skill: app/
-  backoffice surfaces, login method, Basic Auth, pools of test credentials. A
+  backoffice surfaces, login method, Basic Auth, pools of test credentials
+  (a password only by name: `login.passwordEnv` and `basicAuth.passwordEnv`,
+  see "Secrets" below), and where the product's secrets come from
+  (`secrets`). A
   mobile surface sets `platform` instead of `appUrl`, plus `installMode`. Runs
   test the installed TestFlight/Google Play/App Tester build by default;
   `installMode` only applies when the request asks for a local build: `clean`
@@ -179,9 +183,35 @@ readable only by you:
   own tokens that work in every project (Bitbucket, GitLab, Figma).
 
 `skills/configure-project/scripts/env_secrets.py` reads a name from the
-project file first, then the user file (`get`, `where`, `names`, `init`).
-Each product's `testing-knowledge/setup.md` lists the names it needs, their
-level and where to get them.
+project file first, then the user file (`get`, `where`, `names`, `init`,
+`set`, `missing`). Each product's `testing-knowledge/setup.md` lists the
+names it needs, their level and where to get them.
+
+**A test-account password in a config is a name, not a value.**
+`surfaces.<surface>.login.passwordEnv` and `basicAuth.passwordEnv` hold the
+variable's name (e.g. `ACME_STAGING_BACKOFFICE_PASSWORD`); runs read the value
+with `env_secrets.py get NAME --workdir <workDir>` right before typing it, and
+never print it. The validator rejects a `password` key anywhere in a config;
+migration 023 moves old ones into `<workDir>/.env.local`
+(`skills/updating-qa-agent/scripts/config_passwords.py`).
+
+**Where a new tester gets the project secrets: `secrets`** (top level, the same
+block in every environment file of one `workDir`):
+
+| `source` | Meaning |
+| --- | --- |
+| `1password` | One Secure Note item in the team's vault (`onePassword.vault`, `onePassword.item`) holds the product's `.env.local` as a file. `skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it to `<workDir>/.env.local`, `push` updates the item, `status` compares the two, names only |
+| `manual` | A person hands the values over; `setup.md`'s "Where to get it" column says who |
+| `none` | The product has no secrets |
+
+Only the product file goes to 1Password, never your own
+`~/.claude/environments/.env.local`; with a `setup.md`, only its `project`
+names are pushed. Pull never overwrites a value that differs on this machine
+without your decision, and push stops when the item changed since this
+machine last synced it (a small record per product in
+`~/.claude/environments/secrets-sync/`, hashes only). After a project secret
+is added or changed, the `publishProjectSecrets` preference (`ask`, `auto`,
+`never`) decides whether the item is updated.
 
 Never commit real credentials, even to a private repo — that's exactly why
 `environments/` itself stays gitignored and only these scrubbed examples are
@@ -191,10 +221,13 @@ tracked.
 
 `validate_environments.py` checks every `environments/*.json` file for the
 structural mistakes above (missing required fields, a bad `api.client`, a
-product with neither `api` nor `surfaces`, an incomplete `confluence` block)
-and one cross-file consistency check: that a product's `jira.connector` names
-a connector that actually exists in `atlassian-connectors.json`, and that the
-two files agree on which site it points at.
+product with neither `api` nor `surfaces`, an incomplete `confluence` block,
+a password written into a config, a `passwordEnv` that isn't a variable name,
+a bad `secrets` block) and two cross-file consistency checks: that a product's
+`jira.connector` names a connector that actually exists in
+`atlassian-connectors.json` and that the two files agree on which site it
+points at, and that every config of one working directory has the same
+`secrets` block.
 
 ```
 python3 environments.example/validate_environments.py
