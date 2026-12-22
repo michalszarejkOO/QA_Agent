@@ -79,7 +79,7 @@ draft, no question).
    comment, file the bugs, attach the evidence, publish when the check in
    publishing.md is clean), except at a safety stop (publishing.md, step 4:
    a secret flagged or a newer published version; a bug that may be a
-   duplicate; data the project skill says not to touch): then don't do it and
+   duplicate; data the testing knowledge says not to touch): then don't do it and
    report it as a question. Leave the `ask` and `never` ones as drafts."
 3. **When it stops with a question**, ask the user and continue the same
    subagent with the answer, rather than starting a new one.
@@ -91,7 +91,7 @@ draft, no question).
    the answers; show the `never` ones as drafts without asking. If the product
    has a publish target the subagent didn't handle, do step 8 here, from the
    files it left in the run folder. Relay its summary (run.md, "Keeping the user
-   informed"). **Last**, ask about the proposed project-skill lines
+   informed"). **Last**, ask about the proposed testing-knowledge lines
    (`updateProjectSkill`, `ask` by default) and handle the domain findings
    (`updateDomainKnowledge`, `building-domain-knowledge`, "Collecting findings
    after a run"), together.
@@ -104,7 +104,7 @@ and stop after step 7 (generic) or after the drafts (ticket mode, T4–T5 withou
 the questions). Return, in this order: the report, the Jira comment draft, bug
 drafts, what you did by yourself (links, where you published), the safety
 stops, what's ready to publish (the package in the run folder and the version
-it's based on, `published-base.json`), proposed project-skill lines, domain
+it's based on, `published-base.json`), proposed testing-knowledge lines, domain
 findings (ticket mode), the summary (run.md, "Keeping the user informed") and
 the run log.
 
@@ -190,8 +190,12 @@ generic procedure. Two of its rules, because nothing may slip past them:
      check). Nothing goes to `/tmp`, `~/Desktop` or the session's scratchpad
      directory, even where general instructions suggest it for temporary files. If the file has
      `projectSkill`, read `<projectSkill>/SKILL.md` now (unless this session
-     already loaded it) and follow its rules for this product's collection and
-     test data.
+     already loaded it), then `<workDir>/testing-knowledge/README.md` and the
+     topic files for the collection, environments, test data and rules
+     (`api-collection.md`, `rules.md`, ... whichever exist), and follow them
+     for this product's collection and test data. A regression run of the
+     whole collection also reads `testing-knowledge/known-issues/README.md`,
+     so a known failure is reported as known, not as new.
    - **Not found, but the current directory has a recognizable collection** (a
      `bruno/`-style folder, a `*.postman_collection.json`, or an Insomnia export) →
      infer the client from whichever of those is present, use the cwd as repo root,

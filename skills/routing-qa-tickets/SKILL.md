@@ -120,7 +120,7 @@ skill's [references/preferences.md](../configure-project/references/preferences.
 "After a test run", describes: actions set to `auto` were already done by the
 subagent (relay what it posted or filed, with links); ask about the `ask` ones
 (with "always"/"never" options that are saved); show the `never` ones as drafts;
-ask about the project-skill lines last. If the report has no comment draft or no
+ask about the testing-knowledge lines last. If the report has no comment draft or no
 bug drafts where bugs were found, write them yourself from its scenario results
 before asking. When the comment is posted or a bug filed, put its screenshots
 and videos on Jira as

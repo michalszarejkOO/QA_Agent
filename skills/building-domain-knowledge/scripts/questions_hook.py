@@ -12,11 +12,10 @@ Usage:
                                marks the day as shown.
 
 Products are the files in ~/.claude/environments/ (or $CLAUDE_CONFIG_DIR) with a
-`projectSkill`; their questions are in
-<projectSkill>/references/domain-knowledge/open-questions.md, and a question
-waits for the user when its "- Ask:" line starts with "user" (domain.py
-questions). When the session starts inside a product's workDir or project
-skill, only that product counts; anywhere else every product does.
+`workDir`; their questions are in <workDir>/domain-knowledge/open-questions.md,
+and a question waits for the user when its "- Ask:" line starts with "user"
+(domain.py questions). When the session starts inside a product's workDir or
+project skill, only that product counts; anywhere else every product does.
 
 What the hook does is the `askDomainQuestions` preference
 (qa-agent-preferences.json, per product or for all, see
@@ -39,7 +38,7 @@ CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
 ENV_DIR = CLAUDE_DIR / "environments"
 PREFS = ENV_DIR / "qa-agent-preferences.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "qa-agent" / "domain-questions.json"
-DOMAIN_FOLDER = Path("references") / "domain-knowledge"
+DOMAIN_FOLDER = "domain-knowledge"  # fixed name, inside the product's workDir
 ACTION = "askDomainQuestions"
 VALUES = ("ask", "auto", "never")
 DEFAULT = "ask"
@@ -73,20 +72,24 @@ def preference(prefs, product):
 
 
 def products():
-    """One entry per project skill: {"product", "projectSkill", "folders"} (folders: workDir and projectSkill)."""
+    """One entry per working directory: {"product", "domainFolder", "folders"}.
+
+    domainFolder is <workDir>/domain-knowledge; folders are the workDir and the
+    projectSkill, used to tell which product a session is about.
+    """
     found = {}
     for path in sorted(ENV_DIR.glob("*.json")):
         data = load_json(path)
-        if not isinstance(data, dict) or not data.get("projectSkill"):
+        if not isinstance(data, dict) or not data.get("workDir"):
             continue
-        skill = Path(str(data["projectSkill"])).expanduser()
-        entry = found.setdefault(str(skill), {
+        work_dir = Path(str(data["workDir"])).expanduser()
+        entry = found.setdefault(str(work_dir), {
             "product": data.get("product") or path.stem,
-            "projectSkill": skill,
-            "folders": {skill},
+            "domainFolder": work_dir / DOMAIN_FOLDER,
+            "folders": {work_dir},
         })
-        if data.get("workDir"):
-            entry["folders"].add(Path(str(data["workDir"])).expanduser())
+        if data.get("projectSkill"):
+            entry["folders"].add(Path(str(data["projectSkill"])).expanduser())
     return list(found.values())
 
 
@@ -106,7 +109,7 @@ def in_scope(all_products, cwd):
 
 def counts(domain, product):
     """{"user": n, "po": n, "team": n} open questions for one product, or None without domain knowledge."""
-    folder = product["projectSkill"] / DOMAIN_FOLDER
+    folder = product["domainFolder"]
     if not (folder / "open-questions.md").exists():
         return None
     loaded = domain.load(folder)
@@ -135,7 +138,7 @@ def hook_input():
 
 def context(waiting, mode):
     listing = "; ".join(
-        f"{w['product']}: {w['user']} (folder {w['projectSkill'] / DOMAIN_FOLDER})" for w in waiting)
+        f"{w['product']}: {w['user']} (folder {w['domainFolder']})" for w in waiting)
     out = f"Open domain-knowledge questions waiting for the user's answer: {listing}.\n"
     if mode == "auto":
         out += ("At your first reply in this session, first handle what the user asked, then say in their "
@@ -190,13 +193,13 @@ def run_report():
     domain = load_domain_module()
     all_products = products()
     if not all_products:
-        print("no product with a projectSkill in", ENV_DIR)
+        print("no product with a workDir in", ENV_DIR)
         return 0
     for product in all_products:
         numbers = counts(domain, product)
         mode = preference(prefs, product["product"])
         if numbers is None:
-            print(f"{product['product']}: no domain knowledge yet ({product['projectSkill'] / DOMAIN_FOLDER})")
+            print(f"{product['product']}: no domain knowledge yet ({product['domainFolder']})")
             continue
         print(f"{product['product']}: {numbers['user']} for the user, {numbers['po']} for the PO, "
               f"{numbers['team']} for the team; reminder: {mode}")

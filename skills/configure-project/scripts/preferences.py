@@ -43,8 +43,8 @@ ACTIONS = {
     "postJiraComment": ("ask", "after a test run, post the prepared comment on the tested ticket"),
     "fileBugs": ("ask", "after a test run, create a Jira bug for each bug draft"),
     "attachEvidence": ("ask", "attach screenshots/videos to the posted comment or the filed bug"),
-    "updateProjectSkill": ("ask", "add the run's proposed lines to the product's project skill"),
-    "updateDomainKnowledge": ("ask", "add the run's domain findings to the product's domain notes (projectSkill/references/domain-knowledge/) and commit them"),
+    "updateProjectSkill": ("ask", "add the run's proposed lines to the product's testing knowledge (workDir/testing-knowledge/) and commit them"),
+    "updateDomainKnowledge": ("ask", "add the run's domain findings to the product's domain notes (workDir/domain-knowledge/) and commit them"),
     "askDomainQuestions": ("ask", "at most once a day when a session starts, offer to go through the domain knowledge's open questions waiting for the user (ask), start asking them (auto), or stay silent until asked (never)"),
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
 }

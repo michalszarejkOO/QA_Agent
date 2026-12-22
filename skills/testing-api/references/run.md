@@ -36,10 +36,13 @@ End every run with a point-list summary, after the report and drafts:
   In ticket mode, also say that cases generated this run are only in
   `<run folder>/published-collection/` (and wherever it was published), not in
   the repo checkout.
-- **Proposed additions to the project skill:** each new product-specific finding
-  (a stateful case, an environment quirk, a misleading status code), worded as
-  the line to add to `<projectSkill>/SKILL.md`, or "None". Add them only after
-  the user approves, and never to this skill or Claude's memory.
+- **Proposed additions to the testing knowledge:** each new product-specific
+  finding (a stateful case, an environment quirk, a misleading status code, a
+  known issue), worded as the line to add with its source, and the topic file
+  of `<workDir>/testing-knowledge/` it belongs in (e.g. `api-collection.md`,
+  `environments.md`, `known-issues/`), or "None". Never a credential's value:
+  name the variable for `setup.md`. Add them only after the user approves
+  (`updateProjectSkill`), and never to this skill or Claude's memory.
 
 ## References for the run
 

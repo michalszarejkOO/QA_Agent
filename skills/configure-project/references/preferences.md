@@ -33,8 +33,8 @@ Read a value with
 | `postJiraComment` | after any test run (below) | Post the prepared comment on the tested ticket |
 | `fileBugs` | after any test run (below) | Create a Jira bug for each bug draft |
 | `attachEvidence` | with `postJiraComment` / `fileBugs` | Attach that bug's or run's screenshots and videos |
-| `updateProjectSkill` | after any run that proposed lines for the project skill | Add the proposed lines to `<projectSkill>/SKILL.md` |
-| `updateDomainKnowledge` | after any run that returned domain findings (`building-domain-knowledge`) | Apply the findings that need no decision to `<projectSkill>/references/domain-knowledge/` and commit. A contradiction, or behaviour nothing says it should have, is asked in every mode (`building-domain-knowledge`, "Always ask") |
+| `updateProjectSkill` | after any run that proposed lines for the testing knowledge (the name stays for compatibility) | Add the proposed lines to their topic files in `<workDir>/testing-knowledge/`, with a `log.md` line, and commit ([testing-knowledge.md](./testing-knowledge.md), "Writing to it after a run") |
+| `updateDomainKnowledge` | after any run that returned domain findings (`building-domain-knowledge`) | Apply the findings that need no decision to `<workDir>/domain-knowledge/` and commit. A contradiction, or behaviour nothing says it should have, is asked in every mode (`building-domain-knowledge`, "Always ask") |
 | `askDomainQuestions` | `building-domain-knowledge/scripts/questions_hook.py` (SessionStart hook, at most once a day) | Start asking the domain knowledge's open questions waiting for the user at the first reply. `ask` (default) offers it in one line, `never` stays silent until the user asks ("zadaj mi pytania domenowe"). Not part of the four options below: `configure-project` step 10 asks it |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
 
@@ -49,7 +49,7 @@ options:
 | Option | Writes |
 | --- | --- |
 | **ask** (suggested to start with) | nothing: every action asks the first time, and "Yes, always" / "No, never ask" save the answer for that one action |
-| **auto**: "The agent does everything itself and only asks at the end whether to add knowledge to the project skill and the domain notes" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask` |
+| **auto**: "The agent does everything itself and only asks at the end whether to add what it learned to the testing knowledge and the domain knowledge" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask` |
 | **never**: the agent does the work (test, comment draft, bug drafts, collection) and keeps everything in the chat and on disk; it publishes, posts and files nothing and doesn't ask | all seven → `never` |
 | **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in questions of up to four; `updateProjectSkill` and `updateDomainKnowledge` suggest `ask` |
 
@@ -77,7 +77,7 @@ a newer published version than the run started from, a collection or
 environment changed in the Postman app after the check (`updateLocalApp`), a
 production environment in an upload, secret-scan findings for Confluence, a likely duplicate found by
 `find-duplicates` before filing a bug, a required Jira field with no value, data
-the project skill says must not be touched, and anything the user's message for
+the testing knowledge (or the project skill) says must not be touched, and anything the user's message for
 this run says to ask about. A run whose result
 is in doubt (blocked, or the environment was unreachable) doesn't post or file
 automatically either: it shows the drafts and asks.
@@ -152,8 +152,15 @@ This is the end of every ticket run, web, mobile or API (`qa-tester` via
    (`attachEvidence`, when something was or will be posted or filed): one
    question each, asked together, as above. A `never` action asks nothing; its
    draft is above.
-4. **Knowledge, always last.** If the run proposed lines for the project
-   skill, read `updateProjectSkill` and add them, ask, or leave them listed. If
+4. **Knowledge, always last.** If the run proposed lines for the testing
+   knowledge, read `updateProjectSkill` and add them (to the topic files of
+   `<workDir>/testing-knowledge/` named in each line, as
+   [testing-knowledge.md](./testing-knowledge.md), "Writing to it after a
+   run", says: the line with its source, the index date, a `log.md` line, a
+   commit, never a push), ask (show the lines grouped by file), or leave them
+   listed. A line that is really about how the product works goes to the
+   domain findings instead; one holding a credential is rewritten as a
+   `setup.md` entry by name. If
    it returned domain findings, read `updateDomainKnowledge` and handle them as
    `building-domain-knowledge`, "Collecting findings after a run", says. When
    both are `ask`, ask the two questions together. This comes after every other

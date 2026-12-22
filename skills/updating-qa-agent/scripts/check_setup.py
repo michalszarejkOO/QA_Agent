@@ -14,7 +14,8 @@ Full mode prints one line per check, FAIL / WARN / OK / INFO, each problem with
 the command that fixes it, and exits 1 if anything FAILed. On top of the quick
 checks it covers the agent link, dangling skill links, git hooks, the config
 validator, every product's paths, the docs it points at (knownCaveatsFile,
-envRefreshProcedure), project skill and REPLACE_ME values,
+envRefreshProcedure), project skill, testing-knowledge/ and domain notes
+left in the project skill, REPLACE_ME values,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
 agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password), the Postman API key
 reference for postman-sync when a product uses Postman, and the
@@ -309,6 +310,78 @@ def domain_questions_check(r):
     else:
         r.add("WARN", "domain-questions hook not registered: no reminder of open questions for you",
               f"python3 -I {folder / 'register_questions_hook.py'} (or run setup.sh)")
+
+
+def secrets_file_check(r, path, label):
+    """A .env.local, if it exists, is readable only by its owner (it holds passwords and tokens)."""
+    if not path.is_file():
+        return
+    mode = path.stat().st_mode & 0o777
+    if mode & 0o077:
+        r.add("WARN", f"{label}: {path} can be read by other users of this Mac (mode {oct(mode)[2:]})",
+              f"chmod 600 {path}")
+
+
+def user_secrets_check(r):
+    """The user's own secrets file (tokens used in every project)."""
+    path = ENV_DIR / ".env.local"
+    if not path.is_file():
+        r.add("INFO", f"no user secrets file yet ({path}): your own tokens (Bitbucket, GitLab, Figma) have no place",
+              f"python3 -I {REPO / 'skills/configure-project/scripts/env_secrets.py'} init (or run setup.sh)")
+        return
+    secrets_file_check(r, path, "user secrets")
+
+
+TOPIC_MAX_LINES = 300
+TOPIC_CONTENTS_FROM = 100
+
+
+def topic_size_check(r, product, folder):
+    """Testing-knowledge topic files small enough to be read whole (testing-knowledge.md, "Size")."""
+    if not folder.is_dir():
+        return
+    for path in sorted(folder.rglob("*.md")):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        head = "\n".join(lines[:5])
+        if "Search, don't read whole" in head:
+            continue
+        name = path.relative_to(folder)
+        if len(lines) > TOPIC_MAX_LINES:
+            r.add("INFO", f"{product}: testing-knowledge/{name} has {len(lines)} lines "
+                          f"(over {TOPIC_MAX_LINES}, may not be read whole)",
+                  "split it by sub-topic, see configure-project references/testing-knowledge.md, \"Size\"")
+        sections = [line for line in lines if line.startswith("## ")]
+        has_contents = any(line.strip().lower().startswith(("contents", "## contents", "- [")) for line in lines[:15])
+        if len(lines) > TOPIC_CONTENTS_FROM and len(sections) > 1 and not has_contents:
+            r.add("INFO", f"{product}: testing-knowledge/{name} has {len(lines)} lines and no contents list at the top",
+                  "add one line per ## section under the Read when: line")
+
+
+def knowledge_check(r, products):
+    """Per working directory: testing-knowledge/ exists, and domain notes aren't left in the project skill."""
+    seen = set()
+    for path in products:
+        data = load(path) or {}
+        work_dir = data.get("workDir")
+        if not work_dir or work_dir in seen:
+            continue
+        seen.add(work_dir)
+        product = data.get("product") or path.stem
+        folder = Path(work_dir).expanduser()
+        secrets_file_check(r, folder / ".env.local", f"{product}: project secrets")
+        if folder.is_dir() and not (folder / "testing-knowledge" / "README.md").exists():
+            r.add("INFO", f"{product}: no testing knowledge yet ({folder / 'testing-knowledge'}): "
+                  "how to test it still lives in the project skill or nowhere",
+                  "in Claude: \"update QA_Agent\" (migration 022 builds it from the project skill)")
+        topic_size_check(r, product, folder / "testing-knowledge")
+        skill = data.get("projectSkill")
+        if not skill:
+            continue
+        old = Path(skill).expanduser() / "references" / "domain-knowledge"
+        if old.is_dir():
+            r.add("WARN", f"{product}: domain notes are still in the project skill ({old}), "
+                  f"so runs don't find them in {folder / 'domain-knowledge'}",
+                  "in Claude: \"update QA_Agent\" (migration 022 moves them)")
 
 
 def check_configs(r, products):
@@ -635,6 +708,8 @@ def full():
     check_stray_files(r, products)
     check_compact_window(r)
     handoff_check(r)
+    knowledge_check(r, products)
+    user_secrets_check(r)
     domain_questions_check(r)
     days = update_settings()["checkDays"]
     when = {"daily": "every day", "never": "never"}.get(days) if isinstance(days, str) else ", ".join(days)

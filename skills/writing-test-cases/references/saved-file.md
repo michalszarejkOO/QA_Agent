@@ -72,7 +72,7 @@ account type, which API calls or database change (its SQL file in the ticket's
   blocked it). A case not run in this run isn't listed in its table.
 - Test data names records (account type, establishment, record ID) so the case
   can be repeated; it never holds a password, a token or another secret.
-- English, unless the project skill says otherwise.
+- English, unless the testing knowledge (`rules.md`) or the project skill says otherwise.
 
 ## Who writes it
 

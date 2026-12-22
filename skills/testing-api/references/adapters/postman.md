@@ -83,16 +83,16 @@ go on with the files.
    signed in to the MCP: teammates may each have their own Postman account and
    their own copy, which is fine, since they share through the publish target,
    not through Postman. `getCollections` needs a workspace: list the user's
-   workspaces (`getWorkspaces`); use the one the project skill names only if it
+   workspaces (`getWorkspaces`); use the one the testing knowledge (`api-collection.md`) or the project skill names only if it
    is in that list (workspace ids differ per account), otherwise pick the one
    named after the product, or ask. Then match
    names exactly, never ids: an import gives the collection a new id, so the
    file's `_postman_id` rarely matches the cloud one. The environment file's
    `name` (e.g. `EMTHETAL_STG`) against `getEnvironments`, the collection file's
    `info.name` against `getCollections`. Two matches (a `... Copy`, an old fork):
-   ask which one. Name the workspace and ids you used in the summary. If the
-   project skill names no workspace, propose adding this one, marked with whose
-   account it is on.
+   ask which one. Name the workspace and ids you used in the summary. If
+   neither names a workspace, propose adding this one to
+   `testing-knowledge/api-collection.md`, marked with whose account it is on.
 2. **Environments: pull and merge.** `getEnvironment` for each, then rewrite the
    environment file in the collection folder from the brief (the repo's, or the
    run folder's copy for a product without `repo`) from it:

@@ -396,8 +396,8 @@ description.
    2. Start the `postman-sync` agent (Agent tool, `subagent_type:
       "postman-sync"`) with the product, its config file, the collection folder
       (`<run root>/<collectionPath>`), for a product without `repo` also
-      `<run folder>/published-base.json`, and the workspace the project skill
-      names.
+      `<run folder>/published-base.json`, and the workspace the testing
+      knowledge or the project skill names.
    3. Its questions go to the user; continue the same agent with the answers.
    4. Show the user its report: the warning first if there is one, then its
       Shared Value check with the reminder **word for word, every time**, even

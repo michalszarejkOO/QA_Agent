@@ -1,6 +1,6 @@
 ---
 name: configure-project
-description: Interactive setup wizard that configures this repo's skills (qa-tester, testing-api, routing-qa-tickets, create-quality-metrics, writing-test-cases) for a new team/product after cloning — asks which Atlassian MCP connectors are authorized and for which sites, then asks about each product (ticket prefixes, a required working directory where all of that product's QA output lands, repo path, web/mobile UI and/or API collection, credentials, where updated collections and environments are published (1Password, a local folder, 1Password + local, or Confluence), a project skill for product-specific knowledge), and writes the resulting ~/.claude/environments/*.json files the other skills already read. Never modifies skill files themselves, only generates config.
+description: Interactive setup wizard that configures this repo's skills (qa-tester, testing-api, routing-qa-tickets, create-quality-metrics, writing-test-cases) for a new team/product after cloning — asks which Atlassian MCP connectors are authorized and for which sites, then asks about each product (ticket prefixes, a required working directory where all of that product's QA output lands, repo path, web/mobile UI and/or API collection, credentials, where updated collections and environments are published (1Password, a local folder, 1Password + local, or Confluence), a project skill as a short router plus a testing-knowledge folder in the working directory), and writes the resulting ~/.claude/environments/*.json files the other skills already read. Never modifies skill files themselves, only generates config.
 when_to_use: "Trigger on: 'set up QA_Agent', 'zrób setup', 'skonfiguruj QA_Agent', 'dodaj projekt', 'set up this project for my team', 'configure QA_Agent', 'onboard me onto this repo', 'I just cloned this, how do I set it up', running this after ./setup.sh for the first time, adding a new product's config to an existing setup, or any request to create/update files under ~/.claude/environments/. Do NOT trigger for updating an existing install after pulling QA_Agent changes (that's updating-qa-agent), for editing an existing environments/*.json file by hand (just edit it) or for questions about what a config field means (read environments.example/README.md instead)."
 ---
 
@@ -16,7 +16,8 @@ hand.
 This skill only asks questions, writes JSON config files under
 `~/.claude/environments/` (and, optionally, `additionalDirectories` entries in the
 user settings, `~/.claude/settings.json`), creates each product's working directory, and
-scaffolds and links its project skill. It never edits anything under this
+scaffolds and links its project skill and its `testing-knowledge/` folder. It
+never edits anything under this
 repo's `skills/` or `agents/`.
 
 ## Non-negotiable rules
@@ -31,7 +32,7 @@ repo's `skills/` or `agents/`.
 | MUST | Ask one section at a time (connectors, then one product at a time) and show the generated JSON before writing it, so the user can correct it before it lands on disk. |
 | MUST | Say where every suggestion in a question comes from, inside the question itself: the file (its path), the command (e.g. `op item list`), the tool call or the user's earlier answer. Write "I found the 1Password item `[X] [STG] Login` in `op item list`", never just "I see `[X] [STG] Login`". The user may see only the question dialog, and a suggestion with no source looks like knowledge the agent shouldn't have. If a suggestion is your own guess, say it's a guess. Show URLs and paths in full, never shortened with `…`. |
 | MUST | Get a working directory (`workDir`) from the user for every product before writing its file — it's required, with no silent default. Create it if missing. Every file a run produces for that product (evidence, API run output, worktrees, reports) lands there, so the user can remove a whole project by deleting one folder. |
-| MUST | Offer every product a project skill (`projectSkill`, a skill folder inside its `workDir`, symlinked into `~/.claude/skills/`). It's where everything specific to that product goes, so this repo's skills stay product-agnostic and the knowledge goes away with the project folder. |
+| MUST | Offer every product a project skill (`projectSkill`, a skill folder inside its `workDir`, symlinked into `~/.claude/skills/`) and create its `<workDir>/testing-knowledge/` skeleton. The skill is a short router; how to test the product goes to `testing-knowledge/`, how it works to `domain-knowledge/` (fixed names, both in `workDir`; see [references/testing-knowledge.md](./references/testing-knowledge.md)). So this repo's skills stay product-agnostic and the knowledge goes away, or is shared, with the project folder. |
 | MUST | Use the literal placeholder `REPLACE_ME` for any password/credential the user doesn't want to paste into the conversation, and say plainly that they'll need to edit the file afterward — never invent a fake credential. |
 | MUST | End every run by running `python3 environments.example/validate_environments.py` and showing the result, fixing anything it flags before declaring the run done. |
 | NEVER | Write, stage, or suggest committing anything under `environments/` — it's gitignored on purpose (real credentials live there). Only `environments.example/*` is ever committed. |
@@ -42,7 +43,8 @@ repo's `skills/` or `agents/`.
 | Reference | Load when | Covers |
 | --- | --- | --- |
 | [references/connectors.md](./references/connectors.md) | Every run, before asking about products | Discovering which Atlassian MCP connectors are available this session, resolving each one's site live, writing `atlassian-connectors.json` |
-| [references/product-config.md](./references/product-config.md) | For each product the user wants to configure | The question flow for one product (working directory, UI surfaces, API collection, credentials, where collections and environments are published, project skill) and how to assemble it into one `environments/<product>-<env>.json` file matching the example shapes exactly |
+| [references/product-config.md](./references/product-config.md) | For each product the user wants to configure | The question flow for one product (working directory, UI surfaces, API collection, credentials, where collections and environments are published, project skill and testing knowledge) and how to assemble it into one `environments/<product>-<env>.json` file matching the example shapes exactly |
+| [references/testing-knowledge.md](./references/testing-knowledge.md) | Creating a product's testing knowledge, or writing a run's proposed lines into it | The `testing-knowledge/` format (index, topic files, setup.md, known-issues/, log.md), the no-credentials rule, how lines are added and committed |
 | [references/local-settings.md](./references/local-settings.md) | After all products are configured, if the user wants it | Adding each product's working directory and repos to `additionalDirectories` in the user settings (`~/.claude/settings.json`), so runs can write there from any folder; an optional starter allowlist |
 
 ## Procedure
@@ -108,13 +110,16 @@ repo's `skills/` or `agents/`.
      the computer; "Yes, always" / "No, never ask" remember the answer for that
      one action;
    - **auto**: the agent does everything itself and only asks at the end
-     whether to add knowledge to the project skill and the domain notes;
+     whether to add what it learned to the testing knowledge and the domain
+     knowledge;
    - **never**: the agent does the work and keeps the drafts; it publishes,
      posts and files nothing and doesn't ask;
    - **mix**: one question per action (`ask` / `auto` / `never`), in
-     questions of up to four; suggest `ask` for `updateProjectSkill` and
-     `updateDomainKnowledge` (what a run learned about how the product works,
-     written to the project skill's `references/domain-knowledge/`).
+     questions of up to four; suggest `ask` for `updateProjectSkill` (what
+     a run learned about how to test the product, written to
+     `<workDir>/testing-knowledge/`) and `updateDomainKnowledge` (what it
+     learned about how the product works, written to
+     `<workDir>/domain-knowledge/`).
    Then ask which Claude Code permission groups to allow so its own prompts stop
    too, exactly as [references/preferences.md](./references/preferences.md),
    "Asking about permissions" says: plain labels, read suggested, write only
@@ -165,8 +170,9 @@ repo's `skills/` or `agents/`.
    it shows what's still missing on this machine (tools, playwright-video, Jira
    sites not reachable yet) with the command for each.
 
-9. **Summarize.** List every file written or updated, every working directory
-   and project skill created, and every symlink made (full paths), and remind the
+9. **Summarize.** List every file written or updated, every working directory,
+   project skill and `testing-knowledge/` folder created, and every symlink
+   made (full paths), and remind the
    user of anything still marked `REPLACE_ME` that they need to fill in by hand
    before the config is fully live. Note explicitly that connector *authorization*
    (whether a connector is actually live for its site right now) can drift
@@ -174,7 +180,7 @@ repo's `skills/` or `agents/`.
    by this wizard.
 
 10. **Offer the domain knowledge.** For each product configured in this run
-   whose project skill has no `references/domain-knowledge/README.md`, say in two
+   with no `<workDir>/domain-knowledge/README.md`, say in two
    sentences what it is: notes on how the product works (concepts, statuses,
    rules, roles and how they connect), built from the spec, the code, the Jira
    history and what QA already knows, then grown by every ticket run. It reads

@@ -69,7 +69,7 @@ check the setup at the start of a run and warn when it's out of date.
 sets, per action, whether QA_Agent asks first (`ask`, the default), just does it
 (`auto`) or never does it (`never`): confirming the ticket environment,
 publishing the API collection, posting the Jira comment, filing bugs, attaching
-evidence, adding lines to the project skill. Each question offers "Yes, always"
+evidence, adding lines to the testing knowledge. Each question offers "Yes, always"
 and "No, never ask", which save the answer, so you're asked once. Safety stops (a
 newer published version, a production environment, secrets, a likely duplicate
 bug) always ask. `claudePermissions` in the same file lists which tool groups
@@ -133,7 +133,7 @@ passes 200k costs the same whichever window is set. The 350k window costs a litt
 long QA sessions less often, and it leaves room for the session-handoff hook,
 which by default speaks at 250k, before Claude Code compacts. A longer context isn't
 better quality either: the model keeps track of details less well at 600k than
-after a fresh summary. QA_Agent keeps product knowledge in project skills, so a
+after a fresh summary. QA_Agent keeps product knowledge in files in the product's working directory, so a
 compaction rarely loses anything a ticket needs. Starting each new ticket with
 `/clear` keeps sessions short as well.
 
@@ -234,8 +234,8 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
   drafts. Runs in a subagent; never posts or transitions.
 - `skills/building-domain-knowledge/` — keeps how a product works as a
   business (concepts, statuses and transitions, rules, roles, integrations and
-  the links between them) as linked notes in the project skill's
-  `references/domain-knowledge/`, each fact with its source and confidence. Built once
+  the links between them) as linked notes in the product's
+  `<workDir>/domain-knowledge/`, each fact with its source and confidence. Built once
   from the spec, the code, the Jira history and QA's notes (in subagents), then
   grown by every ticket run's domain findings per the `updateDomainKnowledge`
   preference; contradictions between spec, code and behaviour become open
@@ -416,26 +416,33 @@ e.g. "prepare refinement questions for ACME-1234".
 ## Generic skills here, project knowledge in the project
 
 This repo's skills and agent stay product-agnostic: nothing in `skills/` or
-`agents/` names a real product. Everything specific to one product lives in two
-places outside the repo, both found through the product's
-`environments/<product>-<env>.json`:
+`agents/` names a real product. Everything specific to one product lives
+outside the repo, in the product's working directory (`workDir`), found
+through its `environments/<product>-<env>.json`:
 
 - **Config** (URLs, logins, repos, collection, Jira connector): the JSON file
   itself, kept in `<workDir>/config/` and symlinked into `~/.claude/environments/`.
-- **Knowledge** (gotchas, test-data rules, workflows, links, lessons from runs):
-  the product's own skill, `projectSkill`, a folder inside the product's
-  `workDir`, symlinked into `~/.claude/skills/<product>`.
+- **Project skill** (`projectSkill`, a folder inside `workDir`, symlinked into
+  `~/.claude/skills/<product>`): a short map of the product, where things are,
+  the steps before a task and its scripts. It points to the two folders below.
+- **Testing knowledge** (how to test it: environments and their quirks,
+  logins and test data, DB access, the API collection, rules, what a new
+  tester needs, known issues): `<workDir>/testing-knowledge/`, one file per
+  topic with an index (format:
+  `skills/configure-project/references/testing-knowledge.md`).
 - **Domain knowledge** (how the product works: concepts, statuses, rules, roles
-  and how they connect): `projectSkill/references/domain-knowledge/`, written by
-  `building-domain-knowledge`. The project skill says how to test the product,
-  the domain notes say how it behaves.
+  and how they connect): `<workDir>/domain-knowledge/`, written by
+  `building-domain-knowledge`.
 
 A normal session loads the project skill by its description. A subagent only
 gets the skills in its frontmatter, so `qa-tester` (and `testing-apps` /
-`testing-api` wherever they run) read `projectSkill/SKILL.md` explicitly once
-they've matched the product. When a run turns up something new about the product,
-it's proposed as an addition to that skill, applied only after the user approves,
-and never added to this repo or to Claude's memory. Dropping a project means
+`testing-api` wherever they run) read `projectSkill/SKILL.md` and the testing
+knowledge's index explicitly once they've matched the product. When a run
+turns up something new about testing the product, it's proposed as an
+addition to the testing knowledge (`updateProjectSkill`), and what it learned
+about how the product works as domain findings (`updateDomainKnowledge`);
+both are applied only after the user approves (or by the preference), and
+never added to this repo or to Claude's memory. Dropping a project means
 deleting its `workDir`, and the config, output and knowledge all go with it.
 
 ## Eval suite

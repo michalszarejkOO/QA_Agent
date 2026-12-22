@@ -1,6 +1,6 @@
 ---
 name: {{PRODUCT}}
-description: Project map for {{PRODUCT_TITLE}} (Jira prefix {{TICKET_PREFIXES}}) — where its code, API collection, environment config, Jira/Confluence and tools live, which environment to test on, and the project's known gotchas. Load it first whenever a task touches {{PRODUCT_TITLE}}, then hand off to the generic skills (testing-api, qa-tester, testing-apps, writing-test-cases, reporting-bugs) with the right paths and context.
+description: Project map for {{PRODUCT_TITLE}} (Jira prefix {{TICKET_PREFIXES}}) — what the product is, where its code, API collection, environment config, Jira/Confluence and tools live, and where its testing knowledge (environments, logins, test data, rules, known issues) and domain knowledge (how it works) are kept. Load it first whenever a task touches {{PRODUCT_TITLE}}, then hand off to the generic skills (testing-api, qa-tester, testing-apps, writing-test-cases, reporting-bugs) with the right paths and context.
 when_to_use: "Trigger on any mention of {{PRODUCT_TITLE}}, a {{TICKET_PREFIX_EXAMPLE}}-123 ticket or a {{JIRA_SITE}}/browse/{{TICKET_PREFIX_EXAMPLE}}-… link, or the {{PRODUCT_TITLE}} environment URLs ({{URL_HOSTS}}). Load before testing-api / qa-tester / writing-test-cases for a {{PRODUCT_TITLE}} ticket. Do NOT trigger for other products — they have their own skill."
 ---
 
@@ -8,28 +8,45 @@ when_to_use: "Trigger on any mention of {{PRODUCT_TITLE}}, a {{TICKET_PREFIX_EXA
 
 {{ONE_PARAGRAPH_WHAT_THE_PRODUCT_DOES}}
 
-**This skill is where everything specific to {{PRODUCT_TITLE}} lives**: gotchas,
-test data rules, workflows, links, lessons from earlier runs. When you learn
-something new about this project, propose adding it here (after the user
-approves), never to the generic QA_Agent skills and never to Claude's memory.
-It lives in the project's working directory, so it goes away with the project.
+**This skill is the map, not the knowledge.** What {{PRODUCT_TITLE}} needs
+lives in two folders of its working directory, shared with the team together
+with it:
 
-**Every file you create for {{PRODUCT_TITLE}} goes into its working directory,
-`{{WORK_DIR}}`, wherever Claude was opened**: test output goes where the testing
-skills put it (`qa-evidence/`, `api-runs/`, `worktrees/`, `reports/`). Anything
-else made for one ticket (notes, plans, SQL, scripts, exports, data dumps) goes
-into that ticket's folder, `qa-evidence/<TICKET>/notes/`, next to its test cases
-and evidence. That includes API requests and responses made only to prepare data
-for a test; `api-runs/` is for `testing-api` runs. The top-level `notes/` and `scripts/` hold only what applies to the
-whole project (a shared account setup, a tool, a reusable script), created as
-needed. Never into the current folder, the Desktop,
-`/tmp` or `~/Downloads`. Give the full path of anything you save.
+- `{{WORK_DIR}}/testing-knowledge/`: how to test it (environments and their
+  quirks, logins and test data, DB access, the API collection, rules, setup,
+  known issues). Start at its `README.md`.
+- `{{WORK_DIR}}/domain-knowledge/`: how it works as a business (concepts,
+  statuses, rules, roles), kept by the `building-domain-knowledge` skill.
+
+When you learn something new, propose it for the matching folder (after the
+user approves), never for this file, the generic QA_Agent skills or Claude's
+memory. No passwords, tokens or keys here or in those folders: name the
+variable and where it comes from (`testing-knowledge/setup.md`). The values
+live on each tester's machine, never shared: the product's in
+`{{WORK_DIR}}/.env.local`, the person's own tokens (Bitbucket, GitLab, Figma)
+in `~/.claude/environments/.env.local`. Read them only with
+`~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir
+{{WORK_DIR}}` (project first, then user), never from another repo's env file,
+and never print one. A new variable goes into the right file and gets a row
+in `setup.md`.
+
+**Every file you create for {{PRODUCT_TITLE}} goes into `{{WORK_DIR}}`,
+wherever Claude was opened**: test output goes where the testing skills put it
+(`qa-evidence/`, `api-runs/`, `worktrees/`, `reports/`). Anything else made for
+one ticket (notes, plans, SQL, scripts, exports, data dumps, API calls made
+only to prepare data) goes into `qa-evidence/<TICKET>/notes/`. The top-level
+`notes/` and `scripts/` hold only what applies to the whole project. Never the
+current folder, the Desktop, `/tmp` or `~/Downloads`. Give the full path of
+anything you save.
 
 ## Where things are
 
 | What | Where |
 | --- | --- |
 | Working directory (all QA output: evidence, API runs, worktrees, reports) | `{{WORK_DIR}}` |
+| Testing knowledge (how to test) | `{{WORK_DIR}}/testing-knowledge/README.md` |
+| Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{{WORK_DIR}}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
+| Domain knowledge (how it works) | `{{WORK_DIR}}/domain-knowledge/README.md` |
 | Environment config (URLs, logins, collection, Jira connector) | {{ENV_FILES}} |
 {{REPO_ROWS}}
 | Jira / Confluence | `{{JIRA_SITE}}`, connector `{{JIRA_CONNECTOR}}` |
@@ -39,14 +56,18 @@ needed. Never into the current folder, the Desktop,
 
 {{ENVIRONMENTS_TABLE}}
 
+Quirks of each environment are in `testing-knowledge/environments.md`.
+
 ## Before you start a {{PRODUCT_TITLE}} task
 
 1. Read the ticket with the `reading-jira-tickets` skill (comments, links, PR).
-2. If `references/domain-knowledge/README.md` exists, read the notes on the concepts the
-   ticket touches, as the `building-domain-knowledge` skill says ("Using it for
-   a ticket"). How the product works lives there; this file keeps how to test it.
-3. Check "Rules for this project" below before touching test data.
+2. Read `testing-knowledge/README.md` and the topic files the task touches
+   (always `rules.md` before touching test data). A regression or retest also
+   reads `testing-knowledge/known-issues/README.md`.
+3. If `domain-knowledge/README.md` exists, read the notes on the concepts the
+   ticket touches, as the `building-domain-knowledge` skill says ("Using it
+   for a ticket").
 
-## Rules for this project
+## Scripts
 
-- (none recorded yet)
+- (none yet; list each script in `scripts/` with one line on what it does)

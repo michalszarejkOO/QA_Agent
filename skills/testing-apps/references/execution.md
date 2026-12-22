@@ -42,13 +42,18 @@ web page.
   logout/account-deletion too — see the mobile adapter.
 - **Never restart, switch, or reconfigure the pinned target.** The delegated app
   URL, device, or app is fixed for the run.
-- **Follow the project skill.** Once the target is matched to a product config
-  with `projectSkill`, read `<projectSkill>/SKILL.md` before the first scenario
-  (inside `qa-tester` it's already read). Its rules on test data, logins and
-  environment quirks apply on top of these. When the run turns up something new
-  about the product, propose it as an addition to that skill in the end summary,
-  and add it only after the user approves. Product-specific findings never go
-  into this skill or Claude's memory.
+- **Follow the project skill and the testing knowledge.** Once the target is
+  matched to a product config, read `<projectSkill>/SKILL.md` (when it has
+  `projectSkill`), then `<workDir>/testing-knowledge/README.md` and the topic
+  files the run touches (`ui-testing.md`, `environments.md`,
+  `auth-and-test-data.md`, `rules.md`, ... whichever exist), before the first
+  scenario (inside `qa-tester` they're already read). A regression or
+  exploratory pass also reads `known-issues/README.md`, so a known issue is
+  reported as known. Their rules on test data, logins and environment quirks
+  apply on top of these. When the run turns up something new about testing
+  the product, propose it as an addition to the testing knowledge in the end
+  summary, and add it only after the user approves (`updateProjectSkill`).
+  Product-specific findings never go into this skill or Claude's memory.
 
 ## Recorded evidence (scenario videos and bug folders)
 
@@ -169,8 +174,9 @@ End every run with a point-list summary:
   saved and where).
 - **Not done / skipped:** each scenario, step, or piece of evidence that wasn't
   done, with its reason. If nothing was skipped, write "Nothing skipped."
-- **Proposed additions to the project skill:** each new product-specific finding,
-  worded as the line to add, or "None".
+- **Proposed additions to the testing knowledge:** each new product-specific
+  finding, worded as the line to add with its source, and the topic file of
+  `<workDir>/testing-knowledge/` it belongs in, or "None".
 
 ## Procedure
 

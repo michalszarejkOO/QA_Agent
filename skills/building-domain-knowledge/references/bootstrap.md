@@ -5,7 +5,7 @@ tickets), so the reading happens in subagents and the main conversation only
 sees findings. Expect a long run. Say so at the start, and say which sources
 it will read.
 
-`DIR` below is `<projectSkill>/references/domain-knowledge/`.
+`DIR` below is `<workDir>/domain-knowledge/` (`workDir` from the product config).
 
 ## 1. Skeleton and what's there already
 
@@ -15,22 +15,24 @@ it will read.
   over it.
 - Otherwise `domain.py index DIR` creates `README.md`, `open-questions.md` and
   `concepts/`.
-- Find the sources from the project skill and the product config: the spec
-  pages (Confluence page index, space, or documents), the code repos and the
-  branch that's current (the project skill says which; never assume `main` or
-  `master`), the Jira project key and connector, and the QA material in the
-  working directory (`known-issues/`, `qa-evidence/*/test-cases.md`).
+- Find the sources from the project skill, `testing-knowledge/` and the
+  product config: the spec pages (Confluence page index, space, or
+  documents), the code repos and the branch that's current (the project
+  skill or testing knowledge says which; never assume `main` or `master`),
+  the Jira project key and connector, and the QA material in the working
+  directory (`testing-knowledge/`, its `known-issues/`,
+  `qa-evidence/*/test-cases.md`).
   A source the user didn't pick for this build is left out.
 
 ## 2. The concept list (the user approves it)
 
 Before any deep reading, make the list of concepts, cheaply:
 
-- names from the project skill and the spec page titles,
+- names from the project skill, `testing-knowledge/` and the spec page titles,
 - the main entities and enums of statuses in the code (entity classes,
   `enum ...Status`, DB migrations), and the front ends' top-level routes,
-- the roles (security config, role enums, the accounts the project skill
-  lists).
+- the roles (security config, role enums, the accounts
+  `testing-knowledge/auth-and-test-data.md` lists).
 
 Show it as a table: slug, title, kind, one line on what it is, where the name
 came from. Aim for 10 to 30. Merge synonyms into one concept with aliases (UI
@@ -62,7 +64,7 @@ What each source subagent looks for:
 | Code, back end | Entities, status enums, the service methods that change a status, validation annotations and validators, permission checks (role annotations, guards), controllers per concept, scheduled jobs, outbound calls to integrations | Transitions with their trigger and endpoint, rules with their limit or message, who may call what, what a job changes. Tag `code: repo@branch:path#symbol` |
 | Code, front ends | Routes and screens, what each role sees, the API calls a screen makes, client-side validation and messages | Where in the app, rules the UI enforces, role differences. Tag `code: repo@branch:path` |
 | Jira history | `reading-jira-tickets`, JQL: the project's done stories and bugs, newest first, up to 200, read summary, description and AC | How behaviour was specified and changed, recurring bug areas (as "Where in the app" or rules), terms people use. Tag `ticket: KEY` |
-| QA knowledge | The project skill's SKILL.md and references, `known-issues/`, the saved `test-cases.md` files | What was seen on an environment. Tag `observed: KEY date env` when the file says where and when, else `ticket: KEY` |
+| QA knowledge | The project skill, `testing-knowledge/` with its `known-issues/`, the saved `test-cases.md` files | What was seen on an environment. Tag `observed: KEY date env` when the file says where and when, else `ticket: KEY` |
 
 Split a large source into two subagents (two back-end repos, or Jira by
 year) rather than letting one cut its reading short.
@@ -93,14 +95,15 @@ the findings from all sources into the sections. While merging:
   - the concept map from `domain.py graph DIR --mermaid` in a mermaid block,
   - every open question, one line each with its Q number,
   - what couldn't be read (a page without access, a repo not cloned),
-  - the lines in the project skill's SKILL.md that are about how the product
-    works and could move here (SKILL.md, "Keeping it current"); move none yet.
-- If the project skill's SKILL.md doesn't mention `references/domain-knowledge/`, add a
+  - the lines in the project skill or `testing-knowledge/` that are about
+    how the product works and could move here (SKILL.md, "Keeping it
+    current"); move none yet.
+- If the project skill's SKILL.md doesn't mention `domain-knowledge/`, add a
   step to its "Before you start" list as `configure-project`
   `assets/project-skill-template.md` words it, so a session that loads the
   project skill knows the notes exist.
 - Ask: **Commituj** / **Chcę coś poprawić**. After the yes, commit
-  `references/domain-knowledge/` in the project skill's repo:
+  `domain-knowledge/` in the git repo that contains it (never push):
   `Domain: first build from spec, code, Jira and QA notes`.
 - Close with how it's used from now on: ticket runs read the notes they
   need, return domain findings, and the `updateDomainKnowledge` preference

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Works with a product's domain knowledge: a folder of concept notes linked to each other.
 
-The folder is <projectSkill>/references/domain-knowledge/ (see ../references/note-format.md):
+The folder is <workDir>/domain-knowledge/ (see ../references/note-format.md):
 
     README.md          index of concepts, the table between the index markers is written by `index`
     open-questions.md  contradictions and gaps between spec, code and observed behaviour
@@ -106,8 +106,8 @@ README_TEMPLATE = """# Domain knowledge
 
 How the product works as a business: its concepts, their states, rules and how
 they connect. Written and kept current with the `building-domain-knowledge`
-skill. Testing logistics (environments, logins, test data) stay in the project
-skill's SKILL.md, not here.
+skill. Testing logistics (environments, logins, test data) are in
+../testing-knowledge/, not here.
 
 - One note per concept in `concepts/`, linked with `[[slug]]`.
 - Every fact ends with its source in braces, see the skill's note-format.md.

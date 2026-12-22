@@ -44,7 +44,8 @@ Say in one line which one you used ("Format: Emtethal project skill",
 - **FAILED lists only the problems**, each with the key response or
   behaviour and a link to its bug when one was filed; what worked stays in the
   run's report, so the comment shows at once what has to be fixed. Leave out
-  problems the developers already know about, unless the project skill says
+  problems the developers already know about (the testing knowledge's
+  `known-issues/`), unless the project skill or the testing knowledge says
   otherwise.
 - **Links, not bare keys**: Jira tickets, PRs, commits, Figma nodes, Confluence
   pages. Test data ids (users, records) stay plain text.

@@ -54,7 +54,7 @@ conversation keeps the decisions and everything that goes to other people.
    "Showing and posting"), file the bug (`fileBugs`, `creating-jira-tickets`),
    publish collection changes (`publishCollection`, as `testing-api` step 8
    says). Moving a ticket has no preference: always ask, after fetching its
-   available transitions and naming the one you'd use. Proposed project-skill
+   available transitions and naming the one you'd use. Proposed testing-knowledge
    lines (`updateProjectSkill`) and domain findings (`updateDomainKnowledge`,
    `building-domain-knowledge`, "Collecting findings after a run") come last,
    together. Save each retest as a new run in the saved test-case file
@@ -100,16 +100,22 @@ at "The run", ask nothing, and return in the order of step 8 below.
 2. **What the fix changed:** the PR or branch and its diff (`reading-jira-tickets`,
    "The PR or branch"), and where it was merged. No fix found and no comment
    saying what changed: say so and retest anyway when the ticket is back in QA.
-   When the project skill has `references/domain-knowledge/README.md`, run
-   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+   When `<workDir>/domain-knowledge/README.md` exists, run
+   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <workDir>/domain-knowledge <terms>`
    on the concepts the fix touches (only `[agreed]` and `[intended-only]`
    facts are expected results)
    (`building-domain-knowledge`, "Using it for a ticket"): a linked concept that
    reads the changed status or rule is a good check around the fix.
+   When `<workDir>/testing-knowledge/README.md` exists, read
+   `known-issues/README.md` there: an issue in the same area is a check
+   around the fix, and a known issue this ticket fixes gets its status
+   updated in the proposed testing-knowledge lines (`Fixed DATE, TICKET`,
+   never deleted). Read the topic files the retest touches (environments,
+   test data, rules) as well.
 3. **Is it on the environment.** Map the branch where the fix was merged to an
    environment as
    [target-branch.md](../testing-apps/references/target-branch.md), "From branch
-   to environment", says, and use the project skill's way of checking what is
+   to environment", says, and use the testing knowledge's way of checking what is
    deployed when it has one. No environment in the brief: read
    `confirmTicketEnvironment` (`preferences.md`); at `auto` with
    `api.ticketEnvironment` set, use that one and say so; otherwise stop here
@@ -136,7 +142,7 @@ at "The run", ask nothing, and return in the order of step 8 below.
      look into every failure as run.md step 6 says before calling it Not
      fixed. No case in the collection reproduces the failure: add one to the
      run folder's copy, as a saved example on the existing request unless the
-     project skill says otherwise, its description naming the ticket; then
+     testing knowledge says otherwise, its description naming the ticket; then
      export as run.md step 3 says, so the main conversation can publish it.
      The run folder is `<workDir>/api-runs/<KEY>-retest/` (several keys: the
      first key plus `-and-more`).
@@ -182,7 +188,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    3. Bug drafts for regressions, with possible duplicates.
    4. Collection changes ready to publish: the run folder and the version they
       are based on (`published-base.json`).
-   5. Proposed additions to the project skill, or "None".
+   5. Proposed additions to the testing knowledge (each line with its topic
+      file in `<workDir>/testing-knowledge/`, known issues included), or
+      "None".
    6. Domain findings, in the finding format of `building-domain-knowledge`,
       "Collecting findings after a run": what the retest showed about how the
       product works, each with `concept`, `change`, `section`, `line` (ending

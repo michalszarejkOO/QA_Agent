@@ -72,7 +72,7 @@ T6. **Always finish with the publish step** (SKILL.md step 8) whenever the
     version check in [publishing.md](./publishing.md), step 4, on the user's
     yes or with `publishCollection: auto`, and `apiCollectionsFolder` is
     written as publishing.md, "The API collections folder", says. Ask T4/T5's and this step's questions together,
-    so the user answers once at the end; the project-skill lines come last.
+    so the user answers once at the end; the testing-knowledge lines come last.
 
 ## In a subagent: where the run stops to ask
 
@@ -95,7 +95,7 @@ conversation passes the answers back:
 2. **After the report and drafts** (T4–T6), do the `auto` actions (post the
    comment, file the bugs, attach evidence, publish) and return the links and
    the remaining drafts without asking: the main conversation asks about the
-   actions at `ask`, then the project-skill lines.
+   actions at `ask`, then the testing-knowledge lines.
 3. **Anything else the steps say to ask** (an unreachable environment, two
    items with the same name): stop and return the question with its options.
 
@@ -123,8 +123,8 @@ exists to close that gap without weakening the generic rule for every other requ
    field, a validation rule, a whole case the ticket describes but the code doesn't
    implement), that's a finding for the report's Notes and a candidate for Step 5's
    bug-report draft — not something to quietly test around.
-5. If the project skill has `references/domain-knowledge/README.md`, run
-   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+5. If `<workDir>/domain-knowledge/README.md` exists, run
+   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <workDir>/domain-knowledge <terms>`
    with the ticket's key nouns as terms. It prints the facts of the concepts
    the ticket touches, each with a status. Only `[agreed]` and
    `[intended-only]` facts feed Step 3's business-logic cases as expected
@@ -212,7 +212,7 @@ Cover, at minimum:
   folders stay as they are.
 
 Without `testsCollection`, the cases go into the main collection, following the
-project skill's rules for it.
+testing knowledge's rules for it (`testing-knowledge/api-collection.md`).
 
 If the endpoint depends on a stateful chain (an OTP flow, a token exchange) to
 reach a real success case, build that chain using the collection's existing
@@ -282,7 +282,7 @@ After the report is written:
    concept), `section`, `line` (the fact ending with `{observed: <TICKET>
    <date> <env>}`) and `intended` (what the AC or spec says, with its source,
    or "nothing says"). "None" when nothing new came up. They're handled last, with
-   the project-skill lines, per `updateDomainKnowledge`.
+   the testing-knowledge lines, per `updateDomainKnowledge`.
 
 ## Step 6: Always publish the package
 

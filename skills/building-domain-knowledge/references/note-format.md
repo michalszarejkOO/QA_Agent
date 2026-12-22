@@ -90,7 +90,7 @@ Sources are of two sides, and the difference is the point of this format:
 | `user` | intended | The user (or the PO/BA through them) confirmed it, with the date | `user: 2026-12-03` |
 | `code` | actual | `repo@branch:path[#symbol]`, add `@commit` when it came from a sync | `code: api@stage:OrderService.java#cancel` |
 | `observed` | actual | Ticket, date, environment where it was seen | `observed: ABC-424 2026-12-03 stage` |
-| `bug` | actual | The actual behaviour is a known defect: bug key or known-issues file | `bug: ABC-530` |
+| `bug` | actual | The actual behaviour is a known defect: bug key or a `testing-knowledge/known-issues/` file | `bug: ABC-530` |
 | `inferred` | neither | Why you think so | `inferred: the FE hides the button for this role` |
 
 ### Status of a fact
@@ -158,7 +158,7 @@ concept note updated by the answer:
   to it with `user:` added, so it's agreed; the spec line that said otherwise
   goes as `- Spec is outdated: ...` under the question, for the BA.
 - **"To bug"**: the intended fact stays; a line with the actual behaviour and
-  `{bug: KEY}` (or the known-issues file) goes next to it; offer
+  `{bug: KEY}` (or the `testing-knowledge/known-issues/` file) goes next to it; offer
   `reporting-bugs` when there's no bug yet.
 - **"Nie wiem"**: the question stays open, with who to ask.
 

@@ -24,7 +24,7 @@ your report to the user; you can't ask the user anything yourself.
   repo, or, for a product without `repo`, a copy in the run folder; then the
   brief also names `<run folder>/published-base.json`, whose `updatedAt` stands
   in for the last commit,
-- the workspace the project skill names, if any.
+- the workspace the testing knowledge (`api-collection.md`) or the project skill names, if any.
 
 ## What you do
 

@@ -49,18 +49,21 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   - No matching file: use what the delegation supplied; report a blocker only
     if neither has what you need.
 
-- **Project skill**: if the matched config has `projectSkill`, read
-  `<projectSkill>/SKILL.md` before step 1, plus any file under its `references/`
-  it points you to for the task. It holds that product's rules and gotchas
-  (test data you must not touch, mocked logins, environment quirks, Jira
-  conventions). Follow it wherever it's more specific than this file; it can't
-  override "Boundaries" or "Writing to Jira" below. Nothing else loads it for
-  you.
+- **Project skill and testing knowledge**: if the matched config has
+  `projectSkill`, read `<projectSkill>/SKILL.md` before step 1 (the map: where
+  things are, the steps before a task). Then, if
+  `<workDir>/testing-knowledge/README.md` exists, read it and the topic files
+  the task touches (always `rules.md` when there is one; a regression or
+  retest also reads `known-issues/README.md`). Together they hold that
+  product's rules and gotchas (test data you must not touch, mocked logins,
+  environment quirks, Jira conventions). Follow them wherever they're more
+  specific than this file; they can't override "Boundaries" or "Writing to
+  Jira" below. Nothing else loads them for you.
 
-- **Domain notes**: if `<projectSkill>/references/domain-knowledge/README.md` exists,
+- **Domain notes**: if `<workDir>/domain-knowledge/README.md` exists,
   run, once you've read the ticket, with its key nouns as terms (entities,
   statuses, roles, screens, endpoints):
-  `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+  `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <workDir>/domain-knowledge <terms>`
   It prints the facts of the concepts the ticket touches, each with a status,
   and the linked concepts. Use them like this, and nothing else from the notes:
   - `[agreed]` and `[intended-only]` facts are expected results where the
@@ -242,13 +245,16 @@ Return a structured report, in this order:
    `creating-jira-tickets` attaches them from there when it is filed, never
    from a copy anywhere else. Mention any possible duplicate `find-duplicates`
    found.
-11. **Proposed additions to the project skill** — what this run taught you about
-   the product that the project skill doesn't say yet (an environment quirk, a
-   test-data limit, a login detail, a misleading status code): one bullet each,
-   worded as the line to add, with the section of `<projectSkill>/SKILL.md` it
-   belongs in. The main conversation handles them last, per the
-   `updateProjectSkill` preference; never suggest them for this agent or the generic skills. No project skill → list
-   them anyway and say so. "None" if nothing new came up.
+11. **Proposed additions to the testing knowledge** — what this run taught you
+   about testing the product that `<workDir>/testing-knowledge/` doesn't say
+   yet (an environment quirk, a test-data limit, a login detail, a misleading
+   status code, a known issue): one bullet each, worded as the line to add
+   with its source, with the topic file it belongs in (e.g. `environments.md`,
+   `known-issues/`, or a new file). Never a credential's value: name the
+   variable for `setup.md`. The main conversation handles them last, per the
+   `updateProjectSkill` preference; never suggest them for this agent or the
+   generic skills. No `testing-knowledge/` yet → list them anyway and say so.
+   "None" if nothing new came up.
 12. **Domain findings** — what this run showed about how the product works
    (a status transition and its trigger, a business rule and its message, which
    role is refused, which endpoint serves a screen, a link between concepts)
@@ -264,7 +270,7 @@ Return a structured report, in this order:
    "nothing says"). Testing logistics go to item 11, not here.
    The main conversation handles them last, per `updateDomainKnowledge`.
    "None" if nothing new came up; say "no domain notes yet" when the product
-   has no `references/domain-knowledge/`, and list the findings anyway.
+   has no `domain-knowledge/`, and list the findings anyway.
 
 State a clean pass plainly. Never invent findings to seem thorough.
 

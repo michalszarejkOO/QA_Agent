@@ -1,13 +1,14 @@
 ---
 name: building-domain-knowledge
-description: Builds and keeps current a product's domain knowledge — how the product works as a business (its concepts, their states and transitions, rules, roles, integrations and how they connect) — as linked concept notes in the project skill's references/domain-knowledge/ folder, every fact with its source, keeping how it should work (spec, AC, the user) apart from how it does work (code, environment), so a bug is never learned as a rule; every disagreement is asked. Built once from Confluence, code, Jira history and QA notes, grown by every test run's domain findings (updateDomainKnowledge preference), with a log of what was learned and decided; the links show what a ticket touches. scripts/domain.py indexes, lints, logs and walks relations.
-when_to_use: "Trigger on: 'zbuduj wiedzę domenową', 'jak działa X w aplikacji', 'co jest powiązane z Y', 'dopisz to do wiedzy domenowej', 'odśwież wiedzę domenową', 'zadaj mi pytania domenowe', 'ask me the domain questions', the session-start note about open domain questions, 'build the domain knowledge for ABC', 'how does X work in the product', 'what is linked to Y', domain findings returned by qa-tester, testing-api or retesting-tickets, and the context step of a ticket run, test cases or refinement questions when the product has a references/domain-knowledge/ folder. Do NOT trigger for testing logistics such as environments, logins, test data and gotchas (those stay in the project skill's SKILL.md) or for one ticket's working notes (qa-evidence/ABC-123/notes/)."
+description: Builds and keeps current a product's domain knowledge — how the product works as a business (its concepts, their states and transitions, rules, roles, integrations and how they connect) — as linked concept notes in the domain-knowledge/ folder of the product's working directory, every fact with its source, keeping how it should work (spec, AC, the user) apart from how it does work (code, environment), so a bug is never learned as a rule; every disagreement is asked. Built once from Confluence, code, Jira history and QA notes, grown by every test run's domain findings (updateDomainKnowledge preference), with a log of what was learned and decided; the links show what a ticket touches. scripts/domain.py indexes, lints, logs and walks relations.
+when_to_use: "Trigger on: 'zbuduj wiedzę domenową', 'jak działa X w aplikacji', 'co jest powiązane z Y', 'dopisz to do wiedzy domenowej', 'odśwież wiedzę domenową', 'zadaj mi pytania domenowe', 'ask me the domain questions', the session-start note about open domain questions, 'build the domain knowledge for ABC', 'how does X work in the product', 'what is linked to Y', domain findings returned by qa-tester, testing-api or retesting-tickets, and the context step of a ticket run, test cases or refinement questions when the product has a domain-knowledge/ folder. Do NOT trigger for testing logistics such as environments, logins, test data and gotchas (those go to the product's testing-knowledge/ folder) or for one ticket's working notes (qa-evidence/ABC-123/notes/)."
 ---
 
 # Building domain knowledge
 
-The project skill says **how to test** a product: where things are, which
-environment, which login, what not to touch. This skill keeps **how the product
+A product's `testing-knowledge/` folder says **how to test** it: which
+environment, which login, what not to touch (`configure-project`,
+references/testing-knowledge.md). This skill keeps **how the product
 works**: what an order is, which statuses it moves through and who moves
 it, which rule blocks what, what depends on a payment. It's built once from the
 sources and grows with every ticket, so each session starts knowing more than
@@ -15,21 +16,25 @@ the last one did.
 
 ## Where it lives
 
-`<projectSkill>/references/domain-knowledge/`. `projectSkill` comes from the product file
-in `~/.claude/environments/` (or `$CLAUDE_CONFIG_DIR/environments/`) whose
-`ticketPrefixes` or name match. The folder sits in the project skill's git
-repo, so its history is the history of what was learned.
+`<workDir>/domain-knowledge/`, next to `<workDir>/testing-knowledge/`.
+`workDir` comes from the product file in `~/.claude/environments/` (or
+`$CLAUDE_CONFIG_DIR/environments/`) whose `ticketPrefixes` or name match. The
+name is fixed. The folder travels with the working directory when it's shared
+with the team (a company git repo), and its git history is the history of
+what was learned.
 
 ```
-references/domain-knowledge/
+domain-knowledge/
   README.md          what's here + the concept index (written by domain.py index)
   open-questions.md  contradictions and gaps, Q-001, Q-002, ...
   log.md             what was added, from where and why, every user decision (append only)
   concepts/<slug>.md one note per concept, linked with [[slug]]
 ```
 
-No `projectSkill` → say the product has no project skill and offer
-`configure-project` to create one; don't write domain notes anywhere else.
+No `workDir` → say the product isn't configured and offer `configure-project`;
+don't write domain notes anywhere else. Notes still in the old place,
+`<projectSkill>/references/domain-knowledge/`, are moved by migration
+`022-domain-knowledge`; until then, read them there and don't write to them.
 
 The note format, source tags and fact statuses are in
 [references/note-format.md](./references/note-format.md). Read it before you
@@ -71,7 +76,7 @@ domain folder):
 | MUST | Run `index` and `lint` after every change, fix every ERROR before committing |
 | MUST | Every change to the notes gets a line in `log.md` (`domain.py log`), in the same commit: what changed, which notes (`[[slug]]`), where it came from (ticket, commit, page). Every answer to an "Always ask" question gets a `decision` line with the question and the answer. The log is how anyone later sees why a fact is believed |
 | MUST | Writes follow `updateDomainKnowledge` (`preferences.py get updateDomainKnowledge --product PRODUCT`) only for changes that need no decision (see "Collecting findings"); `auto` never skips a question from "Always ask" |
-| NEVER | Testing logistics here (URLs, accounts, passwords, test data, VPN, tool quirks): they go to the project skill's SKILL.md |
+| NEVER | Testing logistics here (URLs, accounts, test data, VPN, tool quirks): they go to `<workDir>/testing-knowledge/` |
 | NEVER | Secrets, tokens, personal data of real people, or a real customer's records. Use the shape ("a national ID of a citizen"), not the value |
 | NEVER | Product knowledge in QA_Agent's own `skills/` or `agents/` or in Claude's memory |
 
@@ -79,7 +84,7 @@ domain folder):
 
 Used by the context step of `qa-tester`, `testing-api` ticket mode,
 `retesting-tickets`, `writing-test-cases` and `preparing-refinement-questions`,
-whenever `<projectSkill>/references/domain-knowledge/README.md` exists. Cheap by design:
+whenever `<workDir>/domain-knowledge/README.md` exists. Cheap by design:
 it never reads the whole folder.
 
 1. Take the ticket's key nouns: entities, statuses, roles, screens, endpoints
@@ -145,7 +150,7 @@ that's refused (403). Not guesses about the design. "None" when nothing new
 came up. A subagent can't write; it returns the findings and the main
 conversation applies them.
 
-In the main conversation, at the end of the run (after the project-skill lines,
+In the main conversation, at the end of the run (after the testing-knowledge lines,
 see `configure-project` `references/preferences.md`, "After a test run"), split
 the findings in two:
 
@@ -220,10 +225,12 @@ decisions, not the agent's findings.
    example `domain.py log DIR finding "ABC-424: [[order]] Lifecycle PAID to CANCELLED agreed (AC + stage); [[customer-dashboard]] new relation"`.
    An open question created: a `question` line with its Q number.
 5. `domain.py index DIR`, then `domain.py lint DIR`. Fix every ERROR.
-6. Commit in the project skill's repo (`git -C <projectSkill> ...`, its own repo
-   when it is one), message `Domain: <what was learned> (<TICKET>)`, only the
-   files under `references/domain-knowledge/`. No git repo → say the change is saved but
-   not versioned.
+6. Commit in the git repo that contains the folder
+   (`git -C <workDir>/domain-knowledge rev-parse --show-toplevel`), message
+   `Domain: <what was learned> (<TICKET>)`, only the files under
+   `domain-knowledge/`. Never push on your own (a push to a shared repo is the
+   user's call). No git repo →
+   say the change is saved but not versioned.
 
 ## Asking the open questions
 
@@ -243,8 +250,8 @@ or `team` (note-format.md). The ones for the user are asked in batches:
   since; if so, say so in the question.
 - **After each batch**: apply the answers ("Applying a finding" and
   note-format.md: resolved with `Answer`, or `Ask:` moved on), log a
-  `decision` line per answer, `index`, `lint`, and commit in the project
-  skill's repo (`Domain: answers to Q-002, Q-003`). Then say how many are left
+  `decision` line per answer, `index`, `lint`, and commit in the repo that
+  contains the folder (`Domain: answers to Q-002, Q-003`). Then say how many are left
   and ask whether to continue; stop at the first no.
 - **For the PO or the team**: `domain.py questions DIR --for po` gives the list
   to take to refinement (`preparing-refinement-questions` can use it); their
@@ -266,6 +273,11 @@ commit after the user's yes.
   "odśwież wiedzę domenową", check the stale notes against the current code and
   spec, update their sources and `updated:`, and send what changed through
   "Applying a finding".
-- When the project skill's SKILL.md holds lines that are really about how the
-  product works (a status flow, a business limit), propose moving them here and
-  leaving a one-line pointer behind. Move nothing without the user's yes.
+- The project skill is only a router. When its SKILL.md or `references/`
+  still hold product facts, sort them: how the product works (a status flow,
+  a business limit) → here, through "Applying a finding"; how to test it (an
+  environment quirk, a login, a test-data rule) → `<workDir>/testing-knowledge/`
+  (`configure-project`, references/testing-knowledge.md). The same goes for a
+  line in `testing-knowledge/` that is really a business rule. Propose each
+  move, leave a one-line pointer only where a reader would look for it, and
+  move nothing without the user's yes.

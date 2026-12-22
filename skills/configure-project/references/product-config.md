@@ -199,11 +199,21 @@ entirely — a product needs at least one of the two, per `validate_environments
    If the user says it's wrong, write their branch as top-level `"targetBranch"`.
    Otherwise leave the field out so runs keep detecting it.
 
-7. **Project skill.** Everything specific to this product that isn't config
-   (gotchas, test-data rules, workflows, links, lessons from runs) belongs in a
-   skill of its own inside `workDir`, never in this repo's skills and never in
-   Claude's memory. Ask whether the product already has one.
-   - **It has one:** ask for its folder (the one holding `SKILL.md`).
+7. **Project skill and the two knowledge folders.** Everything specific to
+   this product that isn't config lives inside `workDir`, never in this repo's
+   skills and never in Claude's memory, in three places:
+   the project skill (a short router: what the product is, where things are,
+   the steps before a task, its scripts), `<workDir>/testing-knowledge/` (how
+   to test it: environments, logins and test data, rules, setup, known
+   issues; format in [testing-knowledge.md](./testing-knowledge.md)) and
+   `<workDir>/domain-knowledge/` (how it works as a business, kept by
+   `building-domain-knowledge`). The folder names are fixed. Ask whether the
+   product already has a project skill.
+   - **It has one:** ask for its folder (the one holding `SKILL.md`). If it
+     still keeps testing facts in its SKILL.md or `references/`, or has
+     `references/domain-knowledge/`, say that migration
+     `022-domain-knowledge` moves them into the two folders, and offer to run
+     it after this product is written.
    - **It doesn't:** offer to create `<workDir>/skills/<product>/SKILL.md` from
      [../assets/project-skill-template.md](../assets/project-skill-template.md).
      Fill every `{{…}}` placeholder from the answers already collected (repos as
@@ -214,6 +224,22 @@ entirely — a product needs at least one of the two, per `validate_environments
      characters, no `<` or `>`. Show the result before writing. Offer
      `git init` and a first commit in `<workDir>/skills/`, so later additions
      are tracked.
+   - **Testing knowledge skeleton** (runs by itself when
+     `<workDir>/testing-knowledge/README.md` is missing; show the files
+     after): create `README.md` (one-paragraph intro and the empty index
+     table), `log.md` (first line: `- DATE README.md: created by
+     configure-project`), `known-issues/README.md` (empty index) and
+     `setup.md` (the stub from testing-knowledge.md, "Creating it"), all as
+     [testing-knowledge.md](./testing-knowledge.md) shows. Then run
+     `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py
+     init --workdir <workDir>` (the product's and the user's `.env.local`,
+     readable only by the owner) and say which names from `setup.md` the
+     user still has to fill in, and in which file. What the user
+     told the wizard about environments, logins or rules (beyond the config
+     fields) goes into the matching topic file with `(user, DATE)`, never
+     into the project skill; credentials by name only.
+   - The domain knowledge folder is created by its first build (SKILL.md step
+     10 offers it), not here.
    - Either way, link it so it loads in any session:
      `ln -s <skill folder> ~/.claude/skills/<product>` (if something else is at that
      path, show it and ask before replacing it).

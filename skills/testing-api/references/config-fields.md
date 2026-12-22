@@ -85,7 +85,7 @@ collection, as before.
 `*.postman_collection.json` (one product with two collections). All of them
 except the tests collection make up the main collection: published together in
 the package, downloaded together, compared per file. Without
-`testsCollection`, a run executes the file the user or the project skill names,
+`testsCollection`, a run executes the file the user, the testing knowledge or the project skill names,
 otherwise each one in turn, and the report has a row per file.
 
 `publish` says where the package (the collections with their environments) is

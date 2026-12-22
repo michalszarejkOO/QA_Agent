@@ -1,0 +1,232 @@
+# Testing knowledge: how to test one product
+
+Every product keeps two kinds of knowledge as two folders in its working
+directory (`workDir` from the product config), next to each other:
+
+| Folder | Holds | Kept by |
+| --- | --- | --- |
+| `{workDir}/domain-knowledge/` | How the product works as a business: concepts, statuses, rules, roles, how they connect | `building-domain-knowledge` |
+| `{workDir}/testing-knowledge/` | How to test it: environments and their quirks, logins and test data, DB access, payments, the API collection, UI testing rules, what a new tester needs, project rules, what is not a bug, known issues | this file |
+
+The project skill (`projectSkill`) is only the router: what the product is,
+where things are, the steps before a task, its scripts. It points to both
+folders and doesn't repeat them. Both folders travel with the working
+directory when it's shared with the team (a company git repo), and the
+folder names are fixed: skills find them as `{workDir}/domain-knowledge/` and
+`{workDir}/testing-knowledge/`.
+
+A fact about how the product should behave ("an audit request can't be
+cancelled after it's paid") is domain knowledge. How to get there on stage
+("use the admin account from 1Password item X; stage payments are mocked, wait
+10 seconds after login") is testing knowledge.
+
+## Layout
+
+```
+testing-knowledge/
+  README.md            intro + the index of topic files
+  log.md               one line per change, oldest first
+  setup.md             what a new tester needs on their machine
+  environments.md      one file per topic, as the product needs
+  auth-and-test-data.md
+  rules.md
+  ...
+  known-issues/
+    README.md          index of known issues
+    <slug>.md          one file per issue
+```
+
+### README.md
+
+One paragraph on what the folder is, then the index, one row per topic file:
+
+```markdown
+# Testing knowledge: Acme
+
+How to test Acme: environments, logins and test data, tools, rules and known
+issues. How the product works as a business is in ../domain-knowledge/.
+Read this index first, then only the files the task touches.
+
+| Topic | File | Read when | Updated |
+| --- | --- | --- | --- |
+| Environments | [environments.md](environments.md) | Picking or reaching an environment | 2026-12-22 |
+| Rules | [rules.md](rules.md) | Before touching test data | 2026-12-22 |
+```
+
+A new topic file gets its row in the same change; a changed file gets its
+`Updated` date.
+
+### Topic files
+
+Kebab-case names, one topic each. Typical ones (create only what the product
+needs):
+
+| File | What goes in |
+| --- | --- |
+| `environments.md` | Each environment: URL, what it's for, who deploys, quirks (slow login, mocked services, VPN) |
+| `auth-and-test-data.md` | How to log in per role, which accounts and data pools exist and where they're kept, data that must not be touched |
+| `database.md` | How to reach the DB (tool, tunnel, read-only vs change), which schema per environment |
+| `payments.md` | Payment providers per environment, test cards or mocks, what must never be deleted |
+| `api-collection.md` | The collection, its environments, variables that need care, where it's published |
+| `ui-testing.md` | Browser, viewport, languages, flaky screens, waits the app needs |
+| `setup.md` | What a new tester needs (below) |
+| `rules.md` | Project testing rules: scope, what to ask before doing, comment and bug conventions, what is not a bug |
+
+Each file starts with `# Title` and a `Read when:` line, then sections as the
+topic needs. Every fact or rule is a bullet ending with its source in
+parentheses:
+
+```markdown
+# Environments
+
+Read when: picking an environment or when one doesn't respond.
+
+## Stage
+
+- Login is mocked: any national ID from the pool logs in, wait about 10 s for the redirect (observed, ABC-123 2026-12-03 stage)
+- Deployed from the `develop` branch after every merge (user, 2026-12-18, ABC-140)
+```
+
+Sources: `(user, DATE, TICKET)` for what the user said, `(observed, TICKET DATE ENV)`
+for what a run saw, `(doc: page or file)` for a document, `(code: repo@branch:path)`
+for code. One fact in one place: update the existing bullet instead of adding
+a second one, and remove or mark what is no longer true (with the date and
+the source that changed it) rather than leaving two versions side by side.
+
+### Size: so every file is read whole
+
+Claude reads a file only when it decides it needs it, and one read returns
+about 25,000 tokens (roughly 1,500 to 2,500 lines of prose); a longer file
+comes in parts, and a part not read is a rule not known. Everything read also
+stays in the conversation, so a long file read on every ticket crowds out the
+ticket itself. Keep each file small enough to be read whole, every time:
+
+- **A topic file stays under about 300 lines.** When an addition takes it
+  past that, propose splitting it by sub-topic (for example `payments.md` into
+  `payments-sadad.md` and `payments-invoices.md`), each with its own
+  `Read when:` and index row, and nothing lost or duplicated.
+- **Over 100 lines: a contents list at the top**, one line per `##` section,
+  so a partial read still shows what the file covers.
+- **`Read when:` and the index row are specific** ("generating, paying or
+  expiring a payment"), never "always": they are how a run picks the one or
+  two files it needs.
+- **Data to search, not to read** (a list of test IDs, a table of hundreds of
+  rows) goes in its own file whose `Read when:` line starts with
+  `Search, don't read whole:` and names the column to grep for. The size
+  limit doesn't apply to it.
+- **The project skill's SKILL.md stays a map** (the template is about 70
+  lines; well under the 500-line limit for a skill). A rule that grows there
+  moves to a topic file and leaves a pointer.
+
+`check_setup.py --full` lists topic files over the limit or without a
+contents list.
+
+### setup.md
+
+What a new tester needs on their machine, so the shared folder is enough to
+start: accesses to request (Jira, Confluence, the repos, the DB tool), tools
+to install, VPN, and every environment variable or secret **by name**, with
+what it's for and where to get it (1Password item, Vault path, a person to
+ask). Never a value.
+
+**The values go into one of two local files**, one `NAME=value` per line, on
+each tester's machine, never shared or committed:
+
+| Level | File | What goes there |
+| --- | --- | --- |
+| `project` | `<workDir>/.env.local` | what belongs to this product: test account passwords, peppers, environment API keys, DB access |
+| `user` | `~/.claude/environments/.env.local` | what belongs to the person and works in every project: Bitbucket, GitLab, Figma, Postman tokens |
+
+A name is read from the project file first, then from the user file, so a
+product can override a personal value. Scripts in the project skill and the
+agent read them only through
+`~/.claude/skills/configure-project/scripts/env_secrets.py` (`get NAME
+--workdir <workDir>` in a shell, `env_secrets.get(...)` in Python), never from
+another repo's env file (an automation repo, a tool's own config), and never
+print a value. `env_secrets.py where NAME...` says which level holds a name
+without showing it; `env_secrets.py init --workdir <workDir>` creates missing
+files readable only by their owner.
+
+`setup.md` is what tells a colleague which names to put where; the
+"Level" column says `user` or `project`, so they know a `user` one may already
+be there from another project. A tool that needs the same value in its own
+file (an automation repo's `.env`, a Postman environment) gets it copied, and
+"Also in" says so.
+
+```markdown
+| Name | Level | What for | Where to get it | Also in |
+| --- | --- | --- | --- | --- |
+| `STAGE_DB_PASSWORD` | project | Read-only DB access on stage | 1Password, item "Acme stage DB" | - |
+| `PASSWORD_PEPPER` | project | Hashing passwords of test users made in the DB | Vault, `stage/apps/acme` | `acme-automation/.env` |
+| `BITBUCKET_API_TOKEN` | user | Bitbucket API (repos, pipelines) | Bitbucket, Personal settings, API tokens | - |
+```
+
+### known-issues/
+
+`known-issues/README.md` indexes the issues:
+
+```markdown
+| File | Area | Status | Found |
+| --- | --- | --- | --- |
+| [login-timeout.md](login-timeout.md) | Login | Open, ABC-530 | 2026-12-03 |
+| [pdf-export-arabic.md](pdf-export-arabic.md) | Reports | Fixed 2026-12-20, ABC-561 | 2026-11-14 |
+```
+
+One file per issue: what happens, where (environment, screen or endpoint),
+the ticket, how to recognise it in a run, and the workaround if any. A fixed
+issue gets the status `Fixed DATE, TICKET` and stays: it's what a regression
+check retests. Regression and retest runs read the index before they start.
+
+### log.md
+
+One line per change, oldest first:
+
+```markdown
+- 2026-12-22 rules.md: never delete SADAD payment records, archive them instead (ABC-530, approved by the user)
+```
+
+## Hard rules
+
+- No passwords, tokens, API keys, peppers, JWT secrets or other credentials
+  anywhere in `testing-knowledge/` or the project skill. Name the variable and
+  where it comes from (`setup.md`) instead. Found one while writing or moving?
+  Stop, say so, and propose the `setup.md` entry that replaces it.
+- Personal data (your own e-mail, your own VPN profile name) only when a step
+  needs it, marked as personal: the folder is shared with the team.
+- How the product works as a business goes to `domain-knowledge/`, not here.
+- Nothing product-specific in QA_Agent's own `skills/` or `agents/`, or in
+  Claude's memory.
+
+## Writing to it after a run
+
+A run returns **proposed additions to the testing knowledge**: one bullet
+each, worded as the line to add, with the topic file it belongs in (or a new
+topic file). The main conversation handles them last, per the
+`updateProjectSkill` preference (the name stays for compatibility; it now
+means the testing knowledge), as `references/preferences.md`, "After a test
+run", step 4 says. Applying one:
+
+1. Add or update the bullet in its topic file, with its source. A new topic
+   file starts with `# Title` and `Read when:` and gets a row in `README.md`.
+   If the file then passes the size limit ("Size" above), propose the split
+   in the same answer.
+   A known issue goes to `known-issues/` with its index row.
+2. Set the file's `Updated` date in the `README.md` index.
+3. Add a line to `log.md`: date, file, what, ticket, who approved it.
+4. Commit in the git repo that contains the folder, if any
+   (`git -C {workDir}/testing-knowledge rev-parse --show-toplevel`), only the
+   files under `testing-knowledge/`, message
+   `Testing knowledge: <what> (<TICKET>)`. Never push on your own: a push
+   to a shared repo is the user's call. No repo → say it's saved but not versioned.
+
+## Creating it
+
+`configure-project` (product-config.md step 7) creates the skeleton for a
+new product: `README.md` with the intro and an empty index, `log.md` with its
+first line, `known-issues/README.md` with an empty index, and a `setup.md`
+stub with what the wizard already knows (the repos to clone, the Jira site,
+the 1Password vault, the config file in `<workDir>/config/` that holds the
+logins), credentials by name only, and the two secrets files the user fills
+in (`env_secrets.py init --workdir <workDir>`).
+For an existing install, migration `022-domain-knowledge` builds it from the
+project skill.

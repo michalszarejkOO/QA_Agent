@@ -57,6 +57,8 @@ done
 # postman.json, qa-agent-preferences.json).
 mkdir -p "$ENV_DIR"
 link "$ENV_DIR" "$REPO_ROOT/environments"
+# The user's own secrets (tokens used in every project), readable only by them.
+python3 -I "$REPO_ROOT/skills/configure-project/scripts/env_secrets.py" init | grep -v '^exists:' || true
 for cfg in "$ENV_DIR"/*.json; do
   if [ -L "$cfg" ] && [ ! -e "$cfg" ]; then
     echo "removed: $cfg (dangling, pointed at $(readlink "$cfg"))"

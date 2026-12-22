@@ -48,8 +48,10 @@ run `/compact` once the screenshot is no longer needed.
 
 1. **Context first,** before looking at frames, so you know what correct looks
    like: the ticket with the `reading-jira-tickets` skill (acceptance criteria,
-   comments, the steps of a bug), and the product's project skill when the
-   brief names one (its gotchas often explain what's on screen).
+   comments, the steps of a bug), and the product's project skill and
+   `<workDir>/testing-knowledge/` (its environment and known-issue files) when
+   the brief names the product (their gotchas often explain what's on
+   screen).
 2. **Frames.**
    - An image file: read it as it is.
    - A recording: run

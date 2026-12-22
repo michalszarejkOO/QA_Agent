@@ -10,7 +10,8 @@ environment facts into the skills/agent themselves.
 Each product file is a **symlink** to the real file in that product's working
 directory, `<workDir>/config/<product>-<env>.json`, the same way skills are linked
 into `~/.claude/skills/`. So everything about a product (config, project skill,
-evidence, run output) lives in its own folder and goes away with it. Deleting
+testing and domain knowledge, evidence, run output) lives in its own folder and
+goes away with it. Deleting
 a project folder leaves a dangling link: the validator reports it and
 `./setup.sh` removes it. Only the shared files, `atlassian-connectors.json`,
 `evidence.json`, `handoff.json`, `qa-agent-updates.json`, `postman.json`,
@@ -90,7 +91,10 @@ a product that has both a UI and an API collection).
 - [`qa-agent-preferences.example.json`](./qa-agent-preferences.example.json) — one
   file for this machine, saved as `environments/qa-agent-preferences.json`. Per
   action (`confirmTicketEnvironment`, `publishCollection`, `postJiraComment`,
-  `fileBugs`, `attachEvidence`, `updateProjectSkill`): `ask` (the default),
+  `fileBugs`, `attachEvidence`, `updateProjectSkill` (adds a run's proposed
+  lines to the product's `testing-knowledge/`; the name stays for
+  compatibility), `updateDomainKnowledge`, `askDomainQuestions`,
+  `updateLocalApp`): `ask` (the default; `updateLocalApp` defaults to `never`),
   `auto` or `never`, in `actions` for every product and in `products.<product>`
   for one. `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
@@ -140,20 +144,44 @@ offer to move them into `workDir`, always asking first.
 
 ## Project skill (`projectSkill`)
 
-Optional but offered for every product: the folder of a skill that holds
-everything specific to the product that isn't config (gotchas, test-data rules,
-workflows, links, lessons from runs). It lives inside `workDir` (usually
-`<workDir>/skills/<product>/`) and is symlinked into `~/.claude/skills/`, so it
-loads in any session. `qa-tester`, `testing-apps` and `testing-api` read its
-`SKILL.md` once they've matched the product, and propose additions to it instead
-of to this repo's skills or Claude's memory. `configure-project` scaffolds it from
+Optional but offered for every product: the folder of a skill that is the
+product's map (what it is, where things are, the steps before a task, its
+scripts). It lives inside `workDir` (usually `<workDir>/skills/<product>/`)
+and is symlinked into `~/.claude/skills/`, so it loads in any session.
+`configure-project` scaffolds it from
 `skills/configure-project/assets/project-skill-template.md`.
+
+The knowledge itself is in two folders of `workDir` with fixed names, not
+config fields: `testing-knowledge/` (how to test the product: environments,
+logins and test data, rules, setup, known issues; format in
+`skills/configure-project/references/testing-knowledge.md`) and
+`domain-knowledge/` (how it works as a business; `building-domain-knowledge`).
+`qa-tester`, `testing-apps` and `testing-api` read the project skill and the
+testing knowledge's index once they've matched the product, and propose
+additions to the testing knowledge instead of to this repo's skills or
+Claude's memory.
 
 Runs without a ticket (generic API runs, standalone app runs) test the
 product's staging-like branch. They detect it from merged MRs/PRs with
 `skills/testing-apps/scripts/detect_env_branch.py`. To skip detection, set an
 optional top-level `"targetBranch"` (e.g. `"staging"`) in the product's file.
 Leave it out to keep detection on.
+
+## Secrets (`.env.local`)
+
+Passwords, tokens and keys are never in a config file, a project skill or
+the knowledge folders. They live in two local files, `NAME=value` per line,
+readable only by you:
+
+- `<workDir>/.env.local`: what belongs to one product (test account
+  passwords, peppers, environment API keys, DB access).
+- `~/.claude/environments/.env.local` (or under `$CLAUDE_CONFIG_DIR`): your
+  own tokens that work in every project (Bitbucket, GitLab, Figma).
+
+`skills/configure-project/scripts/env_secrets.py` reads a name from the
+project file first, then the user file (`get`, `where`, `names`, `init`).
+Each product's `testing-knowledge/setup.md` lists the names it needs, their
+level and where to get them.
 
 Never commit real credentials, even to a private repo — that's exactly why
 `environments/` itself stays gitignored and only these scrubbed examples are

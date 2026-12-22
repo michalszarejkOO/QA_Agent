@@ -21,7 +21,7 @@ Whoever drives the app reads
 [references/execution.md](./references/execution.md) before the first action
 and follows it: `qa-tester`, a subagent doing a standalone run, and the main
 conversation for a single look alike. It holds the shared discipline (sign-in,
-the payment hard stop, the pinned target, the project skill), recorded
+the payment hard stop, the pinned target, the project skill and testing knowledge), recorded
 evidence, keeping the user informed, the adapter table and the procedure. This
 file only decides where a standalone run happens and on which branch.
 
@@ -49,7 +49,7 @@ execution itself.
    save (`mode: ask` in evidence.json; two options, videos and screenshots or
    screenshots only, as "Recorded evidence" in
    [execution.md](./references/execution.md) lists them), and the product's working
-   directory and project skill if the target matches a product config. For a
+   directory, project skill and testing knowledge if the target matches a product config. For a
    physical phone with no connection order saved, ask Wi-Fi or cable first and
    save it (mobile adapter, "Physical devices: cable or Wi-Fi"). Resolve
    the branch and environment per "Standalone runs: which branch and
