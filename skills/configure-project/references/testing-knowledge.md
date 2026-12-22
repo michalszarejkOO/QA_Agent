@@ -32,6 +32,8 @@ testing-knowledge/
   auth-and-test-data.md
   rules.md
   ...
+  sql/                 SQL recipes, one per file, indexed in sql/README.md
+  files/               other reusable data (request bodies, mock fixtures)
   known-issues/
     README.md          index of known issues
     <slug>.md          one file per issue
@@ -212,9 +214,12 @@ One line per change, oldest first:
   hard-coded home path.
 - Self-contained: the knowledge never points to a file only one tester has
   (`qa-evidence/`, `api-runs/`, `notes/`, a download, an archive). What a
-  topic needs from such a file (an SQL with its revert, a request body, a
-  recipe) is copied into the topic file as a code block, with its source
-  ticket; a one-off pointer is dropped and the ticket key kept (Jira holds
+  topic needs from such a file is copied into the testing knowledge itself:
+  an SQL recipe into `sql/<name>.sql` (a comment header with what it does,
+  the environment, the source ticket and the revert; indexed in
+  `sql/README.md`), other reusable data (request bodies, mock fixtures) into
+  `files/<name>`, and the topic links to it relatively. Never an SQL body in
+  a SKILL.md or a README description. A one-off pointer is dropped and the ticket key kept (Jira holds
   the evidence). Paths inside the working directory are written as
   `{workDir}/...` (each tester's own, from the product config), links
   between the two knowledge folders are relative, and other repos are named,
