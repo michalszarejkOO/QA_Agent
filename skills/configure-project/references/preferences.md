@@ -34,6 +34,8 @@ Read a value with
 | `fileBugs` | after any test run (below) | Create a Jira bug for each bug draft |
 | `attachEvidence` | with `postJiraComment` / `fileBugs` | Attach that bug's or run's screenshots and videos |
 | `updateProjectSkill` | after any run that proposed lines for the project skill | Add the proposed lines to `<projectSkill>/SKILL.md` |
+| `updateDomainKnowledge` | after any run that returned domain findings (`building-domain-knowledge`) | Apply the findings that need no decision to `<projectSkill>/references/domain-knowledge/` and commit. A contradiction, or behaviour nothing says it should have, is asked in every mode (`building-domain-knowledge`, "Always ask") |
+| `askDomainQuestions` | `building-domain-knowledge/scripts/questions_hook.py` (SessionStart hook, at most once a day) | Start asking the domain knowledge's open questions waiting for the user at the first reply. `ask` (default) offers it in one line, `never` stays silent until the user asks ("zadaj mi pytania domenowe"). Not part of the four options below: `configure-project` step 10 asks it |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
 
 Evidence recording keeps its own switch, `mode` in `evidence.json`.
@@ -47,11 +49,11 @@ options:
 | Option | Writes |
 | --- | --- |
 | **ask** (suggested to start with) | nothing: every action asks the first time, and "Yes, always" / "No, never ask" save the answer for that one action |
-| **auto**: "The agent does everything itself and only asks at the end whether to add knowledge to the project skill" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill` → `ask` |
-| **never**: the agent does the work (test, comment draft, bug drafts, collection) and keeps everything in the chat and on disk; it publishes, posts and files nothing and doesn't ask | all six → `never` |
-| **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in two questions of three; `updateProjectSkill` suggests `ask` |
+| **auto**: "The agent does everything itself and only asks at the end whether to add knowledge to the project skill and the domain notes" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask` |
+| **never**: the agent does the work (test, comment draft, bug drafts, collection) and keeps everything in the chat and on disk; it publishes, posts and files nothing and doesn't ask | all seven → `never` |
+| **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in questions of up to four; `updateProjectSkill` and `updateDomainKnowledge` suggest `ask` |
 
-Full `auto` for `updateProjectSkill` too is set through **mix** or later with
+Full `auto` for `updateProjectSkill` and `updateDomainKnowledge` too is set through **mix** or later with
 "zmień ustawienia QA_Agent". End with one sentence: every action can be changed
 later.
 
@@ -150,10 +152,12 @@ This is the end of every ticket run, web, mobile or API (`qa-tester` via
    (`attachEvidence`, when something was or will be posted or filed): one
    question each, asked together, as above. A `never` action asks nothing; its
    draft is above.
-4. **The project skill, always last.** If the run proposed lines for the project
-   skill, read `updateProjectSkill` and add them, ask, or leave them listed. This
-   comes after every other action and question, so the user answers it with the
-   whole run in view.
+4. **Knowledge, always last.** If the run proposed lines for the project
+   skill, read `updateProjectSkill` and add them, ask, or leave them listed. If
+   it returned domain findings, read `updateDomainKnowledge` and handle them as
+   `building-domain-knowledge`, "Collecting findings after a run", says. When
+   both are `ask`, ask the two questions together. This comes after every other
+   action and question, so the user answers it with the whole run in view.
 5. Close with one line per action: what was done (with link), or "kept as draft".
 
 ## Claude Code permissions

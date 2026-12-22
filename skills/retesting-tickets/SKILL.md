@@ -55,7 +55,9 @@ conversation keeps the decisions and everything that goes to other people.
    publish collection changes (`publishCollection`, as `testing-api` step 8
    says). Moving a ticket has no preference: always ask, after fetching its
    available transitions and naming the one you'd use. Proposed project-skill
-   lines (`updateProjectSkill`) come last. Save each retest as a new run in the saved test-case file
+   lines (`updateProjectSkill`) and domain findings (`updateDomainKnowledge`,
+   `building-domain-knowledge`, "Collecting findings after a run") come last,
+   together. Save each retest as a new run in the saved test-case file
    (`~/.claude/skills/writing-test-cases/references/saved-file.md`) of the
    ticket, or of the story the bug was found in when only that one has a
    file, and give its path.
@@ -98,6 +100,12 @@ at "The run", ask nothing, and return in the order of step 8 below.
 2. **What the fix changed:** the PR or branch and its diff (`reading-jira-tickets`,
    "The PR or branch"), and where it was merged. No fix found and no comment
    saying what changed: say so and retest anyway when the ticket is back in QA.
+   When the project skill has `references/domain-knowledge/README.md`, run
+   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+   on the concepts the fix touches (only `[agreed]` and `[intended-only]`
+   facts are expected results)
+   (`building-domain-knowledge`, "Using it for a ticket"): a linked concept that
+   reads the changed status or rule is a good check around the fix.
 3. **Is it on the environment.** Map the branch where the fix was merged to an
    environment as
    [target-branch.md](../testing-apps/references/target-branch.md), "From branch
@@ -175,3 +183,11 @@ at "The run", ask nothing, and return in the order of step 8 below.
    4. Collection changes ready to publish: the run folder and the version they
       are based on (`published-base.json`).
    5. Proposed additions to the project skill, or "None".
+   6. Domain findings, in the finding format of `building-domain-knowledge`,
+      "Collecting findings after a run": what the retest showed about how the
+      product works, each with `concept`, `change`, `section`, `line` (ending
+      with `{observed: <TICKET> <date> <env>}`) and `intended` (what the AC or
+      spec says, or "nothing says"). A fix that
+      changes behaviour the domain notes describe is a finding (`contradicts`,
+      naming the fixed ticket), so the note is rewritten to the new state.
+      "None" when nothing new came up.

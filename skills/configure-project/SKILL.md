@@ -108,11 +108,13 @@ repo's `skills/` or `agents/`.
      the computer; "Yes, always" / "No, never ask" remember the answer for that
      one action;
    - **auto**: the agent does everything itself and only asks at the end
-     whether to add knowledge to the project skill;
+     whether to add knowledge to the project skill and the domain notes;
    - **never**: the agent does the work and keeps the drafts; it publishes,
      posts and files nothing and doesn't ask;
-   - **mix**: one question per action (`ask` / `auto` / `never`), two questions
-     of three; suggest `ask` for `updateProjectSkill`.
+   - **mix**: one question per action (`ask` / `auto` / `never`), in
+     questions of up to four; suggest `ask` for `updateProjectSkill` and
+     `updateDomainKnowledge` (what a run learned about how the product works,
+     written to the project skill's `references/domain-knowledge/`).
    Then ask which Claude Code permission groups to allow so its own prompts stop
    too, exactly as [references/preferences.md](./references/preferences.md),
    "Asking about permissions" says: plain labels, read suggested, write only
@@ -170,3 +172,22 @@ repo's `skills/` or `agents/`.
    (whether a connector is actually live for its site right now) can drift
    independently of these files — that's checked live by each skill at run time, not
    by this wizard.
+
+10. **Offer the domain knowledge.** For each product configured in this run
+   whose project skill has no `references/domain-knowledge/README.md`, say in two
+   sentences what it is: notes on how the product works (concepts, statuses,
+   rules, roles and how they connect), built from the spec, the code, the Jira
+   history and what QA already knows, then grown by every ticket run. It reads
+   a lot and takes a while. Ask per product: **Później** (suggested; say the
+   phrase "zbuduj wiedzę domenową dla PRODUCT" starts it any time) /
+   **Teraz**. On **Teraz**, ask which sources to read (multi-select: spec,
+   code, Jira history, what QA already knows; all suggested) and follow
+   `building-domain-knowledge`, references/bootstrap.md.
+   Then, once for all products, ask about the open questions: the notes keep
+   what only a person can settle (spec and app disagree, nothing says how it
+   should work) in `open-questions.md`, and a reminder when Claude starts can
+   bring the ones for the user. "Czy przypominać o pytaniach, które czekają na
+   Twoją odpowiedź?": **ask** (suggested: at most once a day, offer to go
+   through them) / `auto` (start asking them at the first reply) / `never`
+   (only when you say "zadaj mi pytania domenowe"). Save with
+   `scripts/preferences.py set askDomainQuestions <value>`.

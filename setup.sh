@@ -99,6 +99,9 @@ python3 -I "$REPO_ROOT/skills/updating-qa-agent/scripts/register_update_hook.py"
 # fresh session (session-handoff skill). What it does is set in
 # environments/handoff.json (ask / auto / never).
 python3 -I "$REPO_ROOT/skills/session-handoff/scripts/register_handoff_hook.py" || true
+# Remind, at most once a day, that the domain knowledge has open questions for
+# the user (building-domain-knowledge). askDomainQuestions: ask / auto / never.
+python3 -I "$REPO_ROOT/skills/building-domain-knowledge/scripts/register_questions_hook.py" || true
 # The context status line (ctx turns yellow at the handoff threshold, red 20k
 # later), only for those who chose it ("statusLine": "qa-agent" in handoff.json).
 if [ "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("statusLine",""))' "$ENV_DIR/handoff.json" 2>/dev/null)" = "qa-agent" ]; then

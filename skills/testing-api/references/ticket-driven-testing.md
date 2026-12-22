@@ -123,6 +123,16 @@ exists to close that gap without weakening the generic rule for every other requ
    field, a validation rule, a whole case the ticket describes but the code doesn't
    implement), that's a finding for the report's Notes and a candidate for Step 5's
    bug-report draft — not something to quietly test around.
+5. If the project skill has `references/domain-knowledge/README.md`, run
+   `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+   with the ticket's key nouns as terms. It prints the facts of the concepts
+   the ticket touches, each with a status. Only `[agreed]` and
+   `[intended-only]` facts feed Step 3's business-logic cases as expected
+   results; `[actual-only]`, `[inferred]` and `[none]` never do (the app may do
+   it, nothing says it should: list it as a question); `[known-bug]` means the
+   intended line is expected. A ticket AC that differs from an `[agreed]` fact
+   goes to the report's Notes as a question; linked concepts are listed as
+   optional checks.
 
 ## Step 2: Resolve the latest collection
 
@@ -263,6 +273,16 @@ After the report is written:
    comment or a bug go up as
    `~/.claude/skills/creating-jira-tickets/references/jira-attachments.md` says,
    from where the run saved them.
+4. List the run's **domain findings** in the finding format of
+   `building-domain-knowledge`, "Collecting findings after a run": what the
+   responses showed about how the product works (a status after a call, a rule
+   and its error message, a role refused, a link between concepts) that the
+   domain notes don't say, confirm or contradict. Each with five lines:
+   `concept`, `change` (new fact / confirms / contradicts / new relation / new
+   concept), `section`, `line` (the fact ending with `{observed: <TICKET>
+   <date> <env>}`) and `intended` (what the AC or spec says, with its source,
+   or "nothing says"). "None" when nothing new came up. They're handled last, with
+   the project-skill lines, per `updateDomainKnowledge`.
 
 ## Step 6: Always publish the package
 

@@ -232,6 +232,20 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
   checks around the fix through the API or the app, and returns Fixed, Not
   fixed, Fixed with a regression or Can't verify per ticket with comment
   drafts. Runs in a subagent; never posts or transitions.
+- `skills/building-domain-knowledge/` — keeps how a product works as a
+  business (concepts, statuses and transitions, rules, roles, integrations and
+  the links between them) as linked notes in the project skill's
+  `references/domain-knowledge/`, each fact with its source and confidence. Built once
+  from the spec, the code, the Jira history and QA's notes (in subagents), then
+  grown by every ticket run's domain findings per the `updateDomainKnowledge`
+  preference; contradictions between spec, code and behaviour become open
+  questions. Ticket runs, test cases and refinement questions read only the
+  notes the ticket touches (`scripts/domain.py related`), and the links point
+  to side effects worth checking.
+  Open questions sit in one file, each marked with who answers it (`user`,
+  `po`, `team`); a SessionStart hook reminds you at most once a day of the
+  ones waiting for you (`askDomainQuestions`: ask / auto / never), and
+  "zadaj mi pytania domenowe" goes through them any time.
 - `skills/analyzing-recordings/` — looks at a screen recording or screenshot
   the user gives as a file path, in the context of its product and ticket,
   inside a subagent: extracts only the frames where the screen changes
@@ -411,6 +425,10 @@ places outside the repo, both found through the product's
 - **Knowledge** (gotchas, test-data rules, workflows, links, lessons from runs):
   the product's own skill, `projectSkill`, a folder inside the product's
   `workDir`, symlinked into `~/.claude/skills/<product>`.
+- **Domain knowledge** (how the product works: concepts, statuses, rules, roles
+  and how they connect): `projectSkill/references/domain-knowledge/`, written by
+  `building-domain-knowledge`. The project skill says how to test the product,
+  the domain notes say how it behaves.
 
 A normal session loads the project skill by its description. A subagent only
 gets the skills in its frontmatter, so `qa-tester` (and `testing-apps` /

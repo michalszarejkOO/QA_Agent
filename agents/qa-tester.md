@@ -57,6 +57,23 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   override "Boundaries" or "Writing to Jira" below. Nothing else loads it for
   you.
 
+- **Domain notes**: if `<projectSkill>/references/domain-knowledge/README.md` exists,
+  run, once you've read the ticket, with its key nouns as terms (entities,
+  statuses, roles, screens, endpoints):
+  `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py related <projectSkill>/references/domain-knowledge <terms>`
+  It prints the facts of the concepts the ticket touches, each with a status,
+  and the linked concepts. Use them like this, and nothing else from the notes:
+  - `[agreed]` and `[intended-only]` facts are expected results where the
+    ticket is silent; name the note as the source.
+  - `[actual-only]`, `[inferred]` and `[none]` are never expected results: the
+    app may do it, nothing says it should. Note it as a question in item 12.
+  - `[known-bug]`: the bug is still open; the intended line is the expected
+    result.
+  - A ticket AC that differs from an `[agreed]` fact: a question for the
+    report, not something you settle.
+  - Linked concepts are possible side effects: list them as optional checks,
+    not scope.
+
 - **Ticket, PR and design link**: read them with the `reading-jira-tickets`
   skill (preloaded): connector, the ticket with every comment and web link, the
   Figma link, the PR or branch and its diff. If it isn't loaded and
@@ -232,6 +249,22 @@ Return a structured report, in this order:
    belongs in. The main conversation handles them last, per the
    `updateProjectSkill` preference; never suggest them for this agent or the generic skills. No project skill → list
    them anyway and say so. "None" if nothing new came up.
+12. **Domain findings** — what this run showed about how the product works
+   (a status transition and its trigger, a business rule and its message, which
+   role is refused, which endpoint serves a screen, a link between concepts)
+   that the domain notes don't say yet, confirm, or contradict. One entry
+   each, with these five lines:
+   `concept` (existing slug, or "new: slug, Title, kind"),
+   `change` (new fact / confirms / contradicts / new relation / new concept),
+   `section` (Lifecycle / Rules / Relations / Where in the app),
+   `line` (the fact as it would go in the note, ending with its source tag:
+   `{observed: <TICKET> <date> <env>}`, or `{code: repo@branch:path}` for what
+   you read in the PR),
+   `intended` (what the AC or spec says about it, with its source, or
+   "nothing says"). Testing logistics go to item 11, not here.
+   The main conversation handles them last, per `updateDomainKnowledge`.
+   "None" if nothing new came up; say "no domain notes yet" when the product
+   has no `references/domain-knowledge/`, and list the findings anyway.
 
 State a clean pass plainly. Never invent findings to seem thorough.
 

@@ -42,7 +42,10 @@ needed. Never into the current folder, the Desktop,
 ## Before you start a {{PRODUCT_TITLE}} task
 
 1. Read the ticket with the `reading-jira-tickets` skill (comments, links, PR).
-2. Check "Rules for this project" below before touching test data.
+2. If `references/domain-knowledge/README.md` exists, read the notes on the concepts the
+   ticket touches, as the `building-domain-knowledge` skill says ("Using it for
+   a ticket"). How the product works lives there; this file keeps how to test it.
+3. Check "Rules for this project" below before touching test data.
 
 ## Rules for this project
 

@@ -1,0 +1,271 @@
+---
+name: building-domain-knowledge
+description: Builds and keeps current a product's domain knowledge — how the product works as a business (its concepts, their states and transitions, rules, roles, integrations and how they connect) — as linked concept notes in the project skill's references/domain-knowledge/ folder, every fact with its source, keeping how it should work (spec, AC, the user) apart from how it does work (code, environment), so a bug is never learned as a rule; every disagreement is asked. Built once from Confluence, code, Jira history and QA notes, grown by every test run's domain findings (updateDomainKnowledge preference), with a log of what was learned and decided; the links show what a ticket touches. scripts/domain.py indexes, lints, logs and walks relations.
+when_to_use: "Trigger on: 'zbuduj wiedzę domenową', 'jak działa X w aplikacji', 'co jest powiązane z Y', 'dopisz to do wiedzy domenowej', 'odśwież wiedzę domenową', 'zadaj mi pytania domenowe', 'ask me the domain questions', the session-start note about open domain questions, 'build the domain knowledge for ABC', 'how does X work in the product', 'what is linked to Y', domain findings returned by qa-tester, testing-api or retesting-tickets, and the context step of a ticket run, test cases or refinement questions when the product has a references/domain-knowledge/ folder. Do NOT trigger for testing logistics such as environments, logins, test data and gotchas (those stay in the project skill's SKILL.md) or for one ticket's working notes (qa-evidence/ABC-123/notes/)."
+---
+
+# Building domain knowledge
+
+The project skill says **how to test** a product: where things are, which
+environment, which login, what not to touch. This skill keeps **how the product
+works**: what an order is, which statuses it moves through and who moves
+it, which rule blocks what, what depends on a payment. It's built once from the
+sources and grows with every ticket, so each session starts knowing more than
+the last one did.
+
+## Where it lives
+
+`<projectSkill>/references/domain-knowledge/`. `projectSkill` comes from the product file
+in `~/.claude/environments/` (or `$CLAUDE_CONFIG_DIR/environments/`) whose
+`ticketPrefixes` or name match. The folder sits in the project skill's git
+repo, so its history is the history of what was learned.
+
+```
+references/domain-knowledge/
+  README.md          what's here + the concept index (written by domain.py index)
+  open-questions.md  contradictions and gaps, Q-001, Q-002, ...
+  log.md             what was added, from where and why, every user decision (append only)
+  concepts/<slug>.md one note per concept, linked with [[slug]]
+```
+
+No `projectSkill` → say the product has no project skill and offer
+`configure-project` to create one; don't write domain notes anywhere else.
+
+The note format, source tags and fact statuses are in
+[references/note-format.md](./references/note-format.md). Read it before you
+write or change a note.
+
+**The key idea: how it should work is not how it works.** Spec, ticket AC and
+the user's answers say how the product *should* work (intended). Code and what
+an environment shows say how it *does* work (actual), bugs included. Actual is
+never taken as true on its own: a fact is usable as an expected result only
+with an intended source, and every disagreement goes to the user (next
+sections).
+
+`scripts/domain.py` (run with `python3 -I`, path
+`~/.claude/skills/building-domain-knowledge/scripts/domain.py`, `DIR` = the
+domain folder):
+
+| Command | What for |
+| --- | --- |
+| `new DIR slug --title "Title" --kind entity` | A new concept note from the template |
+| `index DIR` | Rewrite the index in README.md, after every change |
+| `log DIR kind "what happened"` | Append a dated line to log.md (`build`, `finding`, `decision`, `question`, `refresh`, `fix`) |
+| `lint DIR` | Broken links, missing front matter (errors); facts without a source, unlinked or stale notes, outdated index (warnings) |
+| `related DIR term ... [--depth 1]` | The concepts a ticket is about, the ones linked to them, their open questions and note paths |
+| `find DIR text` | Every fact that mentions a status, endpoint, field or rule |
+| `graph DIR [--mermaid]` | All relations, as lines or a diagram |
+| `stats DIR` | Concepts, relations, facts per status, open questions |
+| `questions DIR [--for user\|po\|team\|all] [--count]` | The open questions waiting for that person (default `user`), each in full |
+
+## Rules
+
+| Severity | Rule |
+| --- | --- |
+| MUST | Every fact carries its source in braces at the end of the line. A fact you can't source is `{inferred: why}`, never a bare claim |
+| MUST | One fact in one place: update the existing line (add a source, change the text) instead of adding a second line that says the same or the opposite |
+| MUST | Anything doubtful is asked, always, in every mode (see "Always ask"). Nothing becomes agreed knowledge without an intended source or the user's answer |
+| MUST | A contradiction never overwrites a fact. It goes to `open-questions.md` with both sides and their sources, and to the user as a question |
+| NEVER | Code or observed behaviour as the expected result of a test, or as a rule in an answer, without an intended source. Quote it as "the app does X; nothing confirms it should" |
+| MUST | Present tense, the current state of the product. When a fix changes behaviour, rewrite the fact and cite the ticket; the old state lives in git history |
+| MUST | Run `index` and `lint` after every change, fix every ERROR before committing |
+| MUST | Every change to the notes gets a line in `log.md` (`domain.py log`), in the same commit: what changed, which notes (`[[slug]]`), where it came from (ticket, commit, page). Every answer to an "Always ask" question gets a `decision` line with the question and the answer. The log is how anyone later sees why a fact is believed |
+| MUST | Writes follow `updateDomainKnowledge` (`preferences.py get updateDomainKnowledge --product PRODUCT`) only for changes that need no decision (see "Collecting findings"); `auto` never skips a question from "Always ask" |
+| NEVER | Testing logistics here (URLs, accounts, passwords, test data, VPN, tool quirks): they go to the project skill's SKILL.md |
+| NEVER | Secrets, tokens, personal data of real people, or a real customer's records. Use the shape ("a national ID of a citizen"), not the value |
+| NEVER | Product knowledge in QA_Agent's own `skills/` or `agents/` or in Claude's memory |
+
+## Using it for a ticket (reading)
+
+Used by the context step of `qa-tester`, `testing-api` ticket mode,
+`retesting-tickets`, `writing-test-cases` and `preparing-refinement-questions`,
+whenever `<projectSkill>/references/domain-knowledge/README.md` exists. Cheap by design:
+it never reads the whole folder.
+
+1. Take the ticket's key nouns: entities, statuses, roles, screens, endpoints
+   (for example `order`, `CANCELLED`, `approver`, `/orders`).
+2. Run `domain.py related DIR term1 term2 ... --depth 1`. It prints the facts of
+   the matching concepts with their statuses, so usually no note needs opening;
+   open a linked concept's note only when its side effect matters to the case.
+3. Use what they say:
+   - **Expected results.** An **agreed** or **intended-only** rule or
+     transition is an expected result when the ticket doesn't say otherwise.
+     Name the note as its source. An **actual-only**, **known-bug** or
+     **inferred** fact is never an expected result: an actual-only one becomes
+     a question ("the app does X; should it?"), a known-bug one says the bug is
+     still open.
+   - **Conflicts with the ticket.** The ticket's acceptance criteria say
+     something different from an agreed fact: that's either a deliberate
+     change or a mistake in the ticket. Raise it as a question; don't pick a
+     side yourself.
+   - **Impact.** The linked concepts (depth 1) are candidates for side effects,
+     for example a status change that a dashboard, a payment or a second role
+     also reads. Offer them as extra checks; they're not the ticket's scope
+     until the user agrees.
+   - **Open questions** on these concepts: check whether the ticket answers
+     one, and say so in the findings.
+4. No match → "the domain notes don't cover this yet". Carry on from the ticket
+   and the code, and return what you learn as findings (below).
+
+## Answering a question about the product
+
+"Jak działa X", "co jest powiązane z Y", "co się stanie, gdy Z": run `related`
+and `find`, read the notes they point to, answer, and give each statement its
+source and status ("agreed: the spec says so and it works so on stage",
+"only in the spec", "the app does it, nothing confirms it should",
+"known bug ABC-530"). Never present an actual-only fact as how the product
+should work. When the notes don't cover it, say so, check the source that
+would (the code on the current branch, the Confluence spec), answer from there,
+and offer to add what you found.
+
+## Collecting findings after a run (growing)
+
+Every ticket run that reads the product (`qa-tester`, `testing-api` ticket
+mode, `retesting-tickets`) returns a **Domain findings** section: what the run
+learned about how the product works that the domain notes don't say yet, or say
+differently. Each finding, in this shape:
+
+```
+- concept: order (existing)          or  new concept: refund, "Refund", entity
+  change: new fact | confirms | contradicts | new relation | new concept
+  section: Lifecycle | Rules | Relations | Where in the app
+  line: PAID → CANCELLED: the customer cancels before shipping {observed: ABC-424 2026-12-03 stage}
+  intended: what the ticket AC or spec says about it, with its source, or "nothing says"
+  why: one sentence, only for contradicts (what the note says now and which source is behind it)
+```
+
+The `intended` line is required: a run that only saw behaviour must say
+whether anything it read (the ticket's AC, a spec) says the same, says
+something else, or says nothing. That's what decides whether the finding
+needs a question.
+
+Report only what a run actually showed or read: an observed status change, a
+validation message and its rule, an endpoint that serves a screen, a role
+that's refused (403). Not guesses about the design. "None" when nothing new
+came up. A subagent can't write; it returns the findings and the main
+conversation applies them.
+
+In the main conversation, at the end of the run (after the project-skill lines,
+see `configure-project` `references/preferences.md`, "After a test run"), split
+the findings in two:
+
+**A. Need a decision** (the list in "Always ask" below): asked always, whatever
+`updateDomainKnowledge` says, one question per finding, before anything else
+from this section is written.
+
+**B. Need no decision**: the actual side agrees with an intended source the
+note or the ticket already has (`confirms`, or a new fact whose `intended`
+line quotes the same), a new "Where in the app" line, a new relation both
+sides already state, a ticket for "Tested in". For these read
+`updateDomainKnowledge`:
+
+- `auto`: apply them (next section), commit, then list what changed in one line
+  per finding, with the note path.
+- `ask`: show them as the lines that would change, grouped by note, and ask
+  once: **Tak** / **Tak, zawsze** (save `auto`) / **Nie** / **Nie, nigdy**
+  (save `never`), with `preferences.py set updateDomainKnowledge auto|never`.
+- `never`: list them, write nothing.
+
+## Always ask
+
+These come to the user as questions in every mode, `auto` and `never`
+included, because each one could be a bug taken for a rule or a rule taken
+for a bug. Never resolve them yourself.
+
+1. **Contradiction**: the run saw or read something different from a fact in
+   the notes, or from the ticket's AC or the spec.
+2. **Nothing says it should be so**: behaviour or code with no intended
+   source (a new rule, limit, message, transition or permission the AC and
+   spec don't mention).
+3. **The intended side changes**: a new spec version or a ticket says
+   something different from an agreed fact.
+4. **Resolving an open question**, also when a run looks like it answers one.
+
+Ask one question per item, at most four at a time (more → in batches, and
+say how many are left), each standing on its own: the concept, what the notes
+or spec say (with the source), what the app does (with the source: commit,
+ticket, environment, date). Options, in the user's language:
+
+- **Tak ma działać**: the actual behaviour is right. The fact is written with
+  `{user: today}` added (agreed); for a contradiction with the spec, note
+  "spec is outdated" in the open question for the BA.
+- **To bug**: the intended fact stays (or is written from the AC/spec); the
+  actual behaviour is recorded next to it as known-bug; offer `reporting-bugs`
+  when there's no bug yet.
+- **Nie wiem / zapytam**: `Q-NNN` stays open (or is created) with who to ask
+  next (its `Ask:` line moves on, e.g. from `user` to `po`);
+  the fact is written as actual-only at most, never as a rule.
+
+Only the answer writes; then follow "Applying a finding", and log it:
+`domain.py log DIR decision "Q-007 [[order]]: cancel after packing refused with 409. User: to bug, ABC-530"`. With `never`, the
+questions are still asked and the answers written: they are the user's
+decisions, not the agent's findings.
+
+## Applying a finding
+
+1. Find the note (`related DIR concept`). A new concept: `domain.py new`, write
+   its definition and at least one relation, so it isn't left unlinked.
+2. Apply by `change`:
+   - **new fact** / **new relation**: add the line in its section.
+   - **confirms**: add the new source to the existing line's tag; don't repeat
+     the line. An actual source added to an intended-only fact makes it
+     agreed; nothing else changes a status without the user.
+   - **contradicts** / **nothing says it should be so**: only after the user's
+     answer ("Always ask"). Until then: leave the fact, add `Q-NNN` to
+     `open-questions.md` (format in note-format.md) with both sides and
+     sources, link the concepts, and add `- see Q-NNN` under the note's "Open
+     questions".
+3. Add the ticket to "Tested in", set `updated:` to today.
+4. Log it: one `finding` line per run (or per note when there are many), for
+   example `domain.py log DIR finding "ABC-424: [[order]] Lifecycle PAID to CANCELLED agreed (AC + stage); [[customer-dashboard]] new relation"`.
+   An open question created: a `question` line with its Q number.
+5. `domain.py index DIR`, then `domain.py lint DIR`. Fix every ERROR.
+6. Commit in the project skill's repo (`git -C <projectSkill> ...`, its own repo
+   when it is one), message `Domain: <what was learned> (<TICKET>)`, only the
+   files under `references/domain-knowledge/`. No git repo → say the change is saved but
+   not versioned.
+
+## Asking the open questions
+
+`open-questions.md` is the one place where everything still to be asked is
+kept. Each question's `- Ask:` line starts with who answers it: `user`, `po`
+or `team` (note-format.md). The ones for the user are asked in batches:
+
+- **When**: the session-start reminder (`scripts/questions_hook.py`, at most
+  once a day, per the `askDomainQuestions` preference: `ask` offers, `auto`
+  starts asking, `never` stays silent), or on request ("zadaj mi pytania
+  domenowe", "ask me the domain questions").
+- **How**: `domain.py questions DIR` for each product in scope (the one the
+  session is about, else every product with questions). Ask as in "Always ask":
+  at most four at a time, each standing on its own, with the options **Tak ma
+  działać** / **To bug** / **Nie wiem / zapytam**, plus **Pomiń** (leave it
+  as it is). Before asking, check whether the code or a ticket has settled it
+  since; if so, say so in the question.
+- **After each batch**: apply the answers ("Applying a finding" and
+  note-format.md: resolved with `Answer`, or `Ask:` moved on), log a
+  `decision` line per answer, `index`, `lint`, and commit in the project
+  skill's repo (`Domain: answers to Q-002, Q-003`). Then say how many are left
+  and ask whether to continue; stop at the first no.
+- **For the PO or the team**: `domain.py questions DIR --for po` gives the list
+  to take to refinement (`preparing-refinement-questions` can use it); their
+  answers come back through the user and are written the same way.
+
+## Building it the first time (bootstrap)
+
+On request ("zbuduj wiedzę domenową dla ABC"), from the setup wizard, or from
+the migration that offers it. It reads a lot, so it runs in subagents and only
+findings reach the main conversation. Follow
+[references/bootstrap.md](./references/bootstrap.md): skeleton, a concept list
+the user approves, one read-only subagent per source (spec, code, Jira history,
+what QA already knows), merge, lint, the summary with the open questions, and a
+commit after the user's yes.
+
+## Keeping it current
+
+- `lint` warns about notes not updated for 180 days (`--stale-days N`). On
+  "odśwież wiedzę domenową", check the stale notes against the current code and
+  spec, update their sources and `updated:`, and send what changed through
+  "Applying a finding".
+- When the project skill's SKILL.md holds lines that are really about how the
+  product works (a status flow, a business limit), propose moving them here and
+  leaving a one-line pointer behind. Move nothing without the user's yes.

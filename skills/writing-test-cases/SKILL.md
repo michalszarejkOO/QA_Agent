@@ -48,6 +48,14 @@ Same sources of truth as manual QA execution, used the same way:
 - **Figma design**, if linked — adds states/variants (empty, error, loading) worth
   their own test case even when the ticket doesn't mention them. In Confluence mode
   this is required, not optional — see Step B.
+- **Domain notes**, when the product's project skill has
+  `references/domain-knowledge/README.md` (`building-domain-knowledge`, "Using it for a
+  ticket") — `domain.py related` prints the facts of the concepts the ticket
+  touches with a status. Only `[agreed]` and `[intended-only]` facts give
+  expected results the ticket leaves out; an `[actual-only]` one (the app does
+  it, nothing says it should) is a question, never an expected result. Linked
+  concepts suggest side-effect cases, offered as optional, not added to the
+  ticket's scope.
 
 Missing all three (no ticket, no diff, no feature description) → ask what to write
 test cases for rather than inventing scope.

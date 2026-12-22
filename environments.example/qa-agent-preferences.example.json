@@ -7,6 +7,8 @@
     "fileBugs": "ask",
     "attachEvidence": "ask",
     "updateProjectSkill": "ask",
+    "updateDomainKnowledge": "ask",
+    "askDomainQuestions": "ask",
     "updateLocalApp": "never"
   },
   "products": {

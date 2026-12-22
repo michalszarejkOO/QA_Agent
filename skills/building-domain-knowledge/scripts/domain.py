@@ -1,0 +1,722 @@
+#!/usr/bin/env python3
+"""Works with a product's domain knowledge: a folder of concept notes linked to each other.
+
+The folder is <projectSkill>/references/domain-knowledge/ (see ../references/note-format.md):
+
+    README.md          index of concepts, the table between the index markers is written by `index`
+    open-questions.md  contradictions and gaps between spec, code and observed behaviour
+    log.md             what was added, from where and why, and every decision the user made, oldest first
+    concepts/<slug>.md one note per concept, linked with [[slug]]
+
+Usage (DIR is the domain folder):
+
+    domain.py new DIR <slug> --title "Audit request" --kind entity
+        create a concept note from the template (refuses to overwrite)
+    domain.py index DIR
+        rewrite the concept table in README.md (creates README.md, open-questions.md and log.md if missing)
+    domain.py log DIR <kind> "<what happened>"
+        append a dated line to log.md; kind is one of build, finding, decision, question, refresh, fix
+    domain.py lint DIR [--stale-days 180]
+        check links, front matter and sources; exit 1 on errors, warnings are printed only
+    domain.py related DIR <term> [<term> ...] [--depth 1] [--no-facts]
+        the concepts a ticket is about with their facts and statuses, the concepts linked to them,
+        their open questions; enough to use the notes without opening them
+    domain.py find DIR <text>
+        every fact line that mentions the text, with its concept and section
+    domain.py graph DIR [--mermaid]
+        every relation between concepts, as lines or as a Mermaid diagram
+    domain.py stats DIR
+        how many concepts, facts per status (agreed, intended-only, actual-only, ...), open questions
+    domain.py questions DIR [--for user|po|team|all] [--count]
+        the open questions waiting for that person (default: user), each in full, so they can be
+        asked without opening the file; --count prints only how many
+
+Only the Python standard library is used.
+"""
+
+import re
+import sys
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+KINDS = ("entity", "role", "process", "integration", "term")
+REQUIRED_FRONT_MATTER = ("name", "title", "kind", "updated")
+
+INDEX_START = "<!-- index:start -->"
+INDEX_END = "<!-- index:end -->"
+
+LINK = re.compile(r"\[\[([a-z0-9][a-z0-9-]*)\]\]")
+SOURCE_TAG = re.compile(r"\{([^{}]+)\}\s*$")
+RELATION_LINE = re.compile(r"^-\s+(?P<verb>[^\[\]]+?)\s+\[\[(?P<target>[a-z0-9][a-z0-9-]*)\]\](?P<rest>.*)$")
+OPEN_QUESTION_HEADING = re.compile(r"^###\s+(?P<id>Q-\d+)\b(?P<title>.*)$")
+OPEN_QUESTION_STATUS = re.compile(r"^-\s+Status:\s*(?P<status>\w+)", re.IGNORECASE)
+OPEN_QUESTION_ASK = re.compile(r"^-\s+Ask:\s*(?P<ask>.*)$", re.IGNORECASE)
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+HOW_TO_USE_FACTS = """How to use these facts (building-domain-knowledge, note-format.md):
+  [agreed] [intended-only]   may be an expected result; name the note as the source
+  [actual-only]              the app does it, nothing says it should: NOT an expected result, ask about it
+  [known-bug]                a known defect, the intended line next to it is the expected result
+  [inferred] [none]          a guess: NOT an expected result
+  Report anything that disagrees with these as a domain finding, never settle it yourself.
+"""
+
+# Who an open question waits for: the first word of its "- Ask:" line ("the" left out).
+ASKEES = ("user", "po", "team")
+
+LOG_KINDS = ("build", "finding", "decision", "question", "refresh", "fix")
+
+# Sections whose bullets are facts and must carry a {source} tag.
+SECTIONS_WITHOUT_SOURCES = ("tested in", "open questions")
+
+# Intended sources say how the product should work, actual ones how it does work (bugs included).
+# Only an intended source makes a fact usable as an expected result; see note-format.md.
+INTENDED_KINDS = ("spec", "ticket", "user")
+ACTUAL_KINDS = ("code", "observed", "bug")
+SOURCE_KINDS = INTENDED_KINDS + ACTUAL_KINDS + ("inferred",)
+STATUSES = ("agreed", "intended-only", "actual-only", "known-bug", "inferred", "none")
+
+NOTE_TEMPLATE = """---
+name: {slug}
+title: {title}
+kind: {kind}
+aliases:
+updated: {today}
+---
+
+# {title}
+
+What it is, who uses it and why it exists, in two or three sentences. {{inferred: not written yet}}
+
+## Lifecycle
+
+## Rules
+
+## Relations
+
+## Where in the app
+
+## Tested in
+
+## Open questions
+"""
+
+README_TEMPLATE = """# Domain knowledge
+
+How the product works as a business: its concepts, their states, rules and how
+they connect. Written and kept current with the `building-domain-knowledge`
+skill. Testing logistics (environments, logins, test data) stay in the project
+skill's SKILL.md, not here.
+
+- One note per concept in `concepts/`, linked with `[[slug]]`.
+- Every fact ends with its source in braces, see the skill's note-format.md.
+- Contradictions and gaps: [open-questions.md](open-questions.md).
+- What was added, from where and why, and the user's decisions: [log.md](log.md).
+
+{start}
+{end}
+"""
+
+LOG_TEMPLATE = """# Log
+
+What happened to the domain notes, oldest first, one line each: the date, the
+kind (build, finding, decision, question, refresh, fix), what changed, the
+notes it touched and where it came from (ticket, commit, page, the user).
+Append only; never edit or remove a line. Written with `domain.py log`.
+
+"""
+
+OPEN_QUESTIONS_TEMPLATE = """# Open questions
+
+Places where the spec, the code and the observed behaviour disagree, or where
+nothing says how the product should behave. One entry per question; resolved
+entries stay with the answer.
+
+"""
+
+
+@dataclass
+class Relation:
+    source: str
+    verb: str
+    target: str
+    note: str
+
+
+@dataclass
+class Fact:
+    concept: str
+    section: str
+    text: str
+    sources: list
+
+
+@dataclass
+class Concept:
+    slug: str
+    path: Path
+    front_matter: dict
+    body: str
+    relations: list = field(default_factory=list)
+    mentions: set = field(default_factory=set)
+    facts: list = field(default_factory=list)
+
+    @property
+    def title(self):
+        return self.front_matter.get("title", self.slug)
+
+    @property
+    def kind(self):
+        return self.front_matter.get("kind", "")
+
+    @property
+    def aliases(self):
+        raw = self.front_matter.get("aliases", "")
+        raw = raw.strip().strip("[]")
+        if not raw:
+            return []
+        return [alias.strip() for alias in raw.split(",") if alias.strip()]
+
+
+@dataclass
+class OpenQuestion:
+    question_id: str
+    title: str
+    status: str
+    concepts: set
+    ask: str = ""
+    lines: list = field(default_factory=list)
+
+    @property
+    def askee(self):
+        """user / po / team from the "- Ask:" line, "" when it has none or names someone else."""
+        words = re.findall(r"[a-z]+", self.ask.lower())
+        if words and words[0] == "the":
+            words = words[1:]
+        if words and words[0] in ASKEES:
+            return words[0]
+        return ""
+
+
+@dataclass
+class Domain:
+    root: Path
+    concepts: dict
+    open_questions: list
+
+
+def split_front_matter(text):
+    """Returns (front matter as a dict, body). Front matter is simple `key: value` lines between --- lines."""
+    if not text.startswith("---\n"):
+        return {}, text
+    end = text.find("\n---", 4)
+    if end == -1:
+        return {}, text
+    header = text[4:end]
+    body = text[end + 4:].lstrip("\n")
+    values = {}
+    for line in header.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        values[key.strip()] = value.strip()
+    return values, body
+
+
+def parse_sources(tag_text):
+    """'{spec: Statuses page; code: api@stage:Foo.java}' content -> ['spec: Statuses page', 'code: ...']."""
+    return [part.strip() for part in tag_text.split(";") if part.strip()]
+
+
+def source_kind(source):
+    return source.split(":", 1)[0].strip().lower()
+
+
+def read_concept(path):
+    text = path.read_text(encoding="utf-8")
+    front_matter, body = split_front_matter(text)
+    concept = Concept(slug=path.stem, path=path, front_matter=front_matter, body=body)
+
+    section = ""
+    for line in body.splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip()
+            continue
+        for linked in LINK.findall(line):
+            if linked != concept.slug:
+                concept.mentions.add(linked)
+        if not line.startswith("- "):
+            continue
+        if section.lower() == "relations":
+            match = RELATION_LINE.match(line)
+            if match:
+                note = SOURCE_TAG.sub("", match.group("rest")).strip().lstrip(":").strip()
+                concept.relations.append(Relation(concept.slug, match.group("verb").strip(), match.group("target"), note))
+        tag = SOURCE_TAG.search(line)
+        sources = parse_sources(tag.group(1)) if tag else []
+        concept.facts.append(Fact(concept.slug, section, line[2:].strip(), sources))
+    return concept
+
+
+def read_open_questions(path):
+    if not path.exists():
+        return []
+    questions = []
+    current = None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        heading = OPEN_QUESTION_HEADING.match(line)
+        if heading:
+            current = OpenQuestion(heading.group("id"), heading.group("title").strip(" -:"), "open", set())
+            current.lines.append(line)
+            questions.append(current)
+            continue
+        if current is None:
+            continue
+        if line.startswith("#"):
+            current = None
+            continue
+        if line.strip():
+            current.lines.append(line)
+        ask = OPEN_QUESTION_ASK.match(line)
+        if ask:
+            current.ask = ask.group("ask").strip()
+        status = OPEN_QUESTION_STATUS.match(line)
+        if status:
+            current.status = status.group("status").lower()
+        current.concepts.update(LINK.findall(line))
+    return questions
+
+
+def load(root):
+    root = Path(root).expanduser()
+    concepts_dir = root / "concepts"
+    concepts = {}
+    if concepts_dir.is_dir():
+        for path in sorted(concepts_dir.glob("*.md")):
+            concept = read_concept(path)
+            concepts[concept.slug] = concept
+    open_questions = read_open_questions(root / "open-questions.md")
+    return Domain(root=root, concepts=concepts, open_questions=open_questions)
+
+
+def fact_status(fact):
+    """agreed / intended-only / actual-only / known-bug / inferred / none, from the fact's source tag.
+
+    Code and observed behaviour show what the product does, not what it should do,
+    so they never make a fact agreed without an intended source next to them.
+    """
+    kinds = {source_kind(source) for source in fact.sources}
+    if not kinds:
+        return "none"
+    if "bug" in kinds:
+        return "known-bug"
+    has_intended = bool(kinds & set(INTENDED_KINDS))
+    has_actual = bool(kinds & set(ACTUAL_KINDS))
+    if has_intended and has_actual:
+        return "agreed"
+    if has_intended:
+        return "intended-only"
+    if has_actual:
+        return "actual-only"
+    return "inferred"
+
+
+def status_counts(concept):
+    counts = {}
+    for fact in concept.facts:
+        if fact.section.lower() in SECTIONS_WITHOUT_SOURCES:
+            continue
+        status = fact_status(fact)
+        counts[status] = counts.get(status, 0) + 1
+    return counts
+
+
+def open_question_count(domain, slug):
+    return sum(1 for question in domain.open_questions if question.status == "open" and slug in question.concepts)
+
+
+def neighbours(domain, slug):
+    """Concepts linked to `slug` in either direction: list of (other slug, how they're linked)."""
+    found = []
+    concept = domain.concepts.get(slug)
+    if concept:
+        related_by_relation = set()
+        for relation in concept.relations:
+            found.append((relation.target, f"{relation.verb} [[{relation.target}]]" + (f": {relation.note}" if relation.note else "")))
+            related_by_relation.add(relation.target)
+        for mentioned in sorted(concept.mentions - related_by_relation):
+            found.append((mentioned, f"mentions [[{mentioned}]]"))
+    for other in domain.concepts.values():
+        if other.slug == slug:
+            continue
+        for relation in other.relations:
+            if relation.target == slug:
+                found.append((other.slug, f"[[{other.slug}]] {relation.verb} this" + (f": {relation.note}" if relation.note else "")))
+        if slug in other.mentions and all(relation.target != slug for relation in other.relations):
+            found.append((other.slug, f"[[{other.slug}]] mentions this"))
+    return found
+
+
+def match_terms(domain, terms):
+    """Concepts whose slug, title or alias contains a term; if none, concepts whose text contains it."""
+    matched = {}
+    for term in terms:
+        needle = term.lower()
+        by_name = []
+        for concept in domain.concepts.values():
+            names = [concept.slug, concept.title.lower()] + [alias.lower() for alias in concept.aliases]
+            if any(needle in name for name in names):
+                by_name.append(concept.slug)
+        if by_name:
+            for slug in by_name:
+                matched.setdefault(slug, f"name matches '{term}'")
+            continue
+        for concept in domain.concepts.values():
+            if needle in concept.body.lower():
+                matched.setdefault(concept.slug, f"text mentions '{term}'")
+    return matched
+
+
+def cmd_new(args):
+    if len(args) < 2:
+        sys.exit("usage: new DIR <slug> --title \"Title\" --kind entity|role|process|integration|term")
+    root, slug = Path(args[0]).expanduser(), args[1]
+    if not SLUG.match(slug):
+        sys.exit(f"slug must be lowercase words joined by '-', got {slug!r}")
+    title = option(args, "--title") or slug.replace("-", " ").capitalize()
+    kind = option(args, "--kind") or "entity"
+    if kind not in KINDS:
+        sys.exit(f"kind must be one of {', '.join(KINDS)}")
+    path = root / "concepts" / f"{slug}.md"
+    if path.exists():
+        sys.exit(f"{path} already exists; edit it instead")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(NOTE_TEMPLATE.format(slug=slug, title=title, kind=kind, today=date.today().isoformat()), encoding="utf-8")
+    ensure_skeleton(root)
+    print(path)
+
+
+def ensure_skeleton(root):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "concepts").mkdir(exist_ok=True)
+    readme = root / "README.md"
+    if not readme.exists():
+        readme.write_text(README_TEMPLATE.format(start=INDEX_START, end=INDEX_END), encoding="utf-8")
+    questions = root / "open-questions.md"
+    if not questions.exists():
+        questions.write_text(OPEN_QUESTIONS_TEMPLATE, encoding="utf-8")
+    log = root / "log.md"
+    if not log.exists():
+        log.write_text(LOG_TEMPLATE, encoding="utf-8")
+
+
+def index_table(domain):
+    lines = [
+        "| Concept | Kind | Also called | Linked to | Open questions | Updated |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for concept in sorted(domain.concepts.values(), key=lambda item: (item.kind, item.title.lower())):
+        linked = sorted({relation.target for relation in concept.relations})
+        linked_text = ", ".join(linked) if linked else "-"
+        aliases = ", ".join(concept.aliases) if concept.aliases else "-"
+        questions = open_question_count(domain, concept.slug)
+        lines.append(
+            f"| [{concept.title}](concepts/{concept.slug}.md) | {concept.kind} | {aliases} | {linked_text} "
+            f"| {questions if questions else '-'} | {concept.front_matter.get('updated', '-')} |"
+        )
+    return "\n".join(lines)
+
+
+def cmd_index(args):
+    if not args:
+        sys.exit("usage: index DIR")
+    root = Path(args[0]).expanduser()
+    ensure_skeleton(root)
+    domain = load(root)
+    readme = root / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    if INDEX_START not in text or INDEX_END not in text:
+        text = text.rstrip("\n") + f"\n\n{INDEX_START}\n{INDEX_END}\n"
+    before = text.split(INDEX_START)[0]
+    after = text.split(INDEX_END, 1)[1]
+    readme.write_text(f"{before}{INDEX_START}\n{index_table(domain)}\n{INDEX_END}{after}", encoding="utf-8")
+    print(f"{readme}: {len(domain.concepts)} concepts")
+
+
+def cmd_lint(args):
+    if not args:
+        sys.exit("usage: lint DIR [--stale-days 180]")
+    root = Path(args[0]).expanduser()
+    stale_days = int(option(args, "--stale-days") or 180)
+    domain = load(root)
+    errors = []
+    warnings = []
+
+    if not domain.concepts:
+        errors.append(f"no concept notes in {root / 'concepts'}")
+
+    for concept in domain.concepts.values():
+        name = concept.path.name
+        for key in REQUIRED_FRONT_MATTER:
+            if not concept.front_matter.get(key):
+                errors.append(f"{name}: front matter has no '{key}'")
+        if concept.front_matter.get("name") and concept.front_matter["name"] != concept.slug:
+            errors.append(f"{name}: 'name' is {concept.front_matter['name']!r}, the file name says {concept.slug!r}")
+        if concept.kind and concept.kind not in KINDS:
+            errors.append(f"{name}: kind {concept.kind!r} is not one of {', '.join(KINDS)}")
+        for linked in sorted(concept.mentions | {relation.target for relation in concept.relations}):
+            if linked not in domain.concepts:
+                errors.append(f"{name}: [[{linked}]] has no note (concepts/{linked}.md)")
+        for fact in concept.facts:
+            if fact.section.lower() in SECTIONS_WITHOUT_SOURCES:
+                continue
+            if not fact.sources:
+                warnings.append(f"{name} / {fact.section}: no {{source}} on '{shorten(fact.text)}'")
+            for source in fact.sources:
+                if source_kind(source) not in SOURCE_KINDS:
+                    warnings.append(f"{name}: unknown source kind in '{source}' (use {', '.join(SOURCE_KINDS)})")
+        unconfirmed = status_counts(concept).get("actual-only", 0)
+        if unconfirmed:
+            warnings.append(f"{name}: {unconfirmed} actual-only facts (code or behaviour, nothing says it should be so); "
+                            "ask the user before using them as rules")
+        if not neighbours(domain, concept.slug):
+            warnings.append(f"{name}: not linked to or from any other concept")
+        updated = concept.front_matter.get("updated", "")
+        try:
+            age = (date.today() - datetime.strptime(updated, "%Y-%m-%d").date()).days
+            if age > stale_days:
+                warnings.append(f"{name}: updated {age} days ago, check it against the current code")
+        except ValueError:
+            if updated:
+                errors.append(f"{name}: 'updated' must be YYYY-MM-DD, got {updated!r}")
+
+    for question in domain.open_questions:
+        for linked in sorted(question.concepts):
+            if linked not in domain.concepts:
+                errors.append(f"open-questions.md {question.question_id}: [[{linked}]] has no note")
+        if question.status == "open" and not question.askee:
+            warnings.append(f"open-questions.md {question.question_id}: '- Ask:' must start with "
+                            f"{', '.join(ASKEES)}, so `questions` and the session-start reminder find it")
+
+    log = root / "log.md"
+    if domain.concepts and not log.exists():
+        warnings.append("no log.md: run `domain.py index` to create it, and log what was built")
+    elif log.exists():
+        for linked in sorted(set(LINK.findall(log.read_text(encoding="utf-8")))):
+            if linked not in domain.concepts:
+                warnings.append(f"log.md: [[{linked}]] has no note (renamed or removed?)")
+
+    readme = root / "README.md"
+    if readme.exists() and domain.concepts:
+        text = readme.read_text(encoding="utf-8")
+        if index_table(domain) not in text:
+            warnings.append("README.md index is out of date: run `domain.py index`")
+
+    for line in errors:
+        print(f"ERROR {line}")
+    for line in warnings:
+        print(f"WARN  {line}")
+    if not errors and not warnings:
+        print("ok")
+    elif not errors:
+        print(f"ok with {len(warnings)} warnings")
+    sys.exit(1 if errors else 0)
+
+
+def cmd_related(args):
+    positional = without_option(args, "--depth")
+    if len(positional) < 2:
+        sys.exit("usage: related DIR <term> [<term> ...] [--depth 1]")
+    depth = int(option(args, "--depth") or 1)
+    show_facts = "--no-facts" not in positional
+    positional = [arg for arg in positional if arg != "--no-facts"]
+    domain = load(positional[0])
+    matched = match_terms(domain, positional[1:])
+    if not matched:
+        print("no concept matches; the domain notes don't cover this yet")
+        return
+
+    distance = {slug: 0 for slug in matched}
+    reached_by = {}
+    queue = deque(matched)
+    while queue:
+        slug = queue.popleft()
+        if distance[slug] >= depth:
+            continue
+        for other, how in neighbours(domain, slug):
+            if other not in domain.concepts or other in distance:
+                continue
+            distance[other] = distance[slug] + 1
+            reached_by[other] = f"from [[{slug}]]: {how}"
+            queue.append(other)
+
+    print(HOW_TO_USE_FACTS)
+    print("About the ticket:")
+    for slug, why in matched.items():
+        concept = domain.concepts[slug]
+        print(f"  {slug} ({why}, {open_question_count(domain, slug)} open questions)")
+        print(f"    {concept.path}")
+        if show_facts:
+            for fact in concept.facts:
+                if fact.section.lower() in SECTIONS_WITHOUT_SOURCES:
+                    continue
+                print(f"    [{fact_status(fact)}] {fact.section}: {fact.text}")
+    linked = [slug for slug in distance if slug not in matched]
+    if linked:
+        print("Linked to them (candidates for impact, not scope by themselves):")
+        for slug in sorted(linked, key=lambda item: (distance[item], item)):
+            print(f"  {slug} (depth {distance[slug]}; {reached_by[slug]})")
+            print(f"    {domain.concepts[slug].path}")
+    questions = [q for q in domain.open_questions if q.status == "open" and q.concepts & set(distance)]
+    if questions:
+        print("Open questions on these concepts:")
+        for question in questions:
+            print(f"  {question.question_id} {question.title}")
+
+
+def cmd_log(args):
+    if len(args) < 3:
+        sys.exit(f"usage: log DIR <kind> \"<what happened>\"; kind is one of {', '.join(LOG_KINDS)}")
+    root, kind = Path(args[0]).expanduser(), args[1]
+    if kind not in LOG_KINDS:
+        sys.exit(f"kind must be one of {', '.join(LOG_KINDS)}")
+    message = " ".join(args[2:]).strip()
+    if not message:
+        sys.exit("say what happened")
+    ensure_skeleton(root)
+    line = f"- {date.today().isoformat()} {kind}: {message}\n"
+    with (root / "log.md").open("a", encoding="utf-8") as log:
+        log.write(line)
+    print(line.strip())
+
+
+def cmd_find(args):
+    if len(args) < 2:
+        sys.exit("usage: find DIR <text>")
+    domain = load(args[0])
+    needle = " ".join(args[1:]).lower()
+    hits = 0
+    for concept in domain.concepts.values():
+        for fact in concept.facts:
+            if needle in fact.text.lower():
+                hits += 1
+                print(f"{concept.slug} / {fact.section} [{fact_status(fact)}]: {fact.text}")
+    if not hits:
+        print("no fact mentions it")
+
+
+def cmd_graph(args):
+    if not args:
+        sys.exit("usage: graph DIR [--mermaid]")
+    domain = load(args[0])
+    relations = [relation for concept in domain.concepts.values() for relation in concept.relations]
+    if "--mermaid" in args:
+        print("flowchart LR")
+        for concept in domain.concepts.values():
+            print(f'  {mermaid_id(concept.slug)}["{concept.title}"]')
+        for relation in relations:
+            print(f"  {mermaid_id(relation.source)} -- \"{relation.verb}\" --> {mermaid_id(relation.target)}")
+        return
+    for relation in relations:
+        print(f"{relation.source} --{relation.verb}--> {relation.target}")
+
+
+def cmd_stats(args):
+    if not args:
+        sys.exit("usage: stats DIR")
+    domain = load(args[0])
+    counts = {}
+    for concept in domain.concepts.values():
+        for status, count in status_counts(concept).items():
+            counts[status] = counts.get(status, 0) + count
+    relations = sum(len(concept.relations) for concept in domain.concepts.values())
+    open_count = sum(1 for question in domain.open_questions if question.status == "open")
+    print(f"concepts: {len(domain.concepts)}")
+    print(f"relations: {relations}")
+    for status in STATUSES:
+        if counts.get(status):
+            print(f"facts {status}: {counts[status]}")
+    print(f"open questions: {open_count} open, {len(domain.open_questions) - open_count} resolved")
+
+
+def open_for(domain, who):
+    """Open questions waiting for `who` (user, po, team), or all open ones for "all"."""
+    return [question for question in domain.open_questions
+            if question.status == "open" and (who == "all" or question.askee == who)]
+
+
+def cmd_questions(args):
+    positional = without_option(args, "--for")
+    if not positional:
+        sys.exit("usage: questions DIR [--for user|po|team|all] [--count]")
+    who = option(args, "--for") or "user"
+    if who not in ASKEES + ("all",):
+        sys.exit(f"--for must be one of {', '.join(ASKEES)}, all")
+    questions = open_for(load(positional[0]), who)
+    if "--count" in positional:
+        print(len(questions))
+        return
+    if not questions:
+        print(f"no open questions for {who}")
+        return
+    print(f"{len(questions)} open questions for {who}:\n")
+    for question in questions:
+        print("\n".join(question.lines))
+        print()
+
+
+def mermaid_id(slug):
+    return slug.replace("-", "_")
+
+
+def shorten(text, limit=70):
+    if len(text) <= limit:
+        return text
+    return text[: limit - 3] + "..."
+
+
+def option(args, name):
+    if name in args:
+        position = args.index(name)
+        if position + 1 < len(args):
+            return args[position + 1]
+    return None
+
+
+def without_option(args, name):
+    """The arguments with `name` and the value after it left out."""
+    remaining = []
+    skip_next = False
+    for arg in args:
+        if skip_next:
+            skip_next = False
+            continue
+        if arg == name:
+            skip_next = True
+            continue
+        remaining.append(arg)
+    return remaining
+
+
+COMMANDS = {
+    "new": cmd_new,
+    "index": cmd_index,
+    "lint": cmd_lint,
+    "related": cmd_related,
+    "log": cmd_log,
+    "find": cmd_find,
+    "graph": cmd_graph,
+    "stats": cmd_stats,
+    "questions": cmd_questions,
+}
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        sys.exit(__doc__)
+    COMMANDS[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

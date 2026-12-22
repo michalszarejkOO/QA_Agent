@@ -20,6 +20,12 @@ picked up for dev/QA refinement).
   what's already pasted in. A question already answered in a comment isn't a question.
 - A linked Figma design, if referenced — states/variants it shows that the ticket
   text doesn't mention are exactly the kind of gap this skill surfaces.
+- The product's domain notes, when its project skill has
+  `references/domain-knowledge/README.md` (`building-domain-knowledge`, "Using it for a
+  ticket"): a ticket that contradicts how the product works today, a linked
+  concept it may affect without saying so (a status another screen or role
+  reads), and open questions in `open-questions.md` on the same concepts are
+  all questions worth asking. Name the note or Q number behind each.
 
 No ticket content available at all → ask for it rather than inventing questions
 about nothing.

@@ -92,7 +92,9 @@ draft, no question).
    has a publish target the subagent didn't handle, do step 8 here, from the
    files it left in the run folder. Relay its summary (run.md, "Keeping the user
    informed"). **Last**, ask about the proposed project-skill lines
-   (`updateProjectSkill`, `ask` by default).
+   (`updateProjectSkill`, `ask` by default) and handle the domain findings
+   (`updateDomainKnowledge`, `building-domain-knowledge`, "Collecting findings
+   after a run"), together.
 
 **If you are that subagent:** the brief and the setup check are done. Read
 [run.md](./references/run.md) now if you haven't. Start at step 0 with the
@@ -102,8 +104,9 @@ and stop after step 7 (generic) or after the drafts (ticket mode, T4–T5 withou
 the questions). Return, in this order: the report, the Jira comment draft, bug
 drafts, what you did by yourself (links, where you published), the safety
 stops, what's ready to publish (the package in the run folder and the version
-it's based on, `published-base.json`), proposed project-skill lines, the
-summary (run.md, "Keeping the user informed") and the run log.
+it's based on, `published-base.json`), proposed project-skill lines, domain
+findings (ticket mode), the summary (run.md, "Keeping the user informed") and
+the run log.
 
 Stays in the main conversation, with no subagent: an export only ("wyeksportuj
 kolekcję"), publishing an export that already exists, or a run whose results

@@ -293,6 +293,24 @@ def handoff_check(r):
               f"python3 -I {folder / 'register_handoff_hook.py'} (or run setup.sh)")
 
 
+def domain_questions_check(r):
+    """The domain-questions reminder: registered, and how many questions wait (questions_hook.py)."""
+    folder = REPO / "skills/building-domain-knowledge/scripts"
+    report = subprocess.run([sys.executable, "-I", str(folder / "questions_hook.py")],
+                            capture_output=True, text=True)
+    for line in report.stdout.strip().splitlines():
+        if "no domain knowledge yet" not in line and "no product" not in line:
+            r.add("INFO", f"domain questions: {line}",
+                  "say \"zadaj mi pytania domenowe\" / \"ask me the domain questions\" to answer them")
+    reg = subprocess.run([sys.executable, "-I", str(folder / "register_questions_hook.py"), "--check"],
+                         capture_output=True, text=True)
+    if reg.returncode == 0:
+        r.add("OK", "domain-questions reminder runs when Claude starts (SessionStart hook)")
+    else:
+        r.add("WARN", "domain-questions hook not registered: no reminder of open questions for you",
+              f"python3 -I {folder / 'register_questions_hook.py'} (or run setup.sh)")
+
+
 def check_configs(r, products):
     if not ENV_DIR.is_dir():
         r.add("FAIL", f"{ENV_DIR} doesn't exist", f"{REPO / 'setup.sh'}")
@@ -617,6 +635,7 @@ def full():
     check_stray_files(r, products)
     check_compact_window(r)
     handoff_check(r)
+    domain_questions_check(r)
     days = update_settings()["checkDays"]
     when = {"daily": "every day", "never": "never"}.get(days) if isinstance(days, str) else ", ".join(days)
     r.add("INFO", f"update check: {when}" + ("" if days == "never" else " (first session that day)"),
