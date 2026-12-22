@@ -11,18 +11,24 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
-- Share QA projects with your team: one company repo (GitHub or Bitbucket)
-  with a branch for the QA agent and one folder per project, so your Claude
-  and a colleague's work on the same project skill, notes, test cases and
-  ticket handoffs. Before a project goes in, a scan shows what is shared and
-  what stays on your machine (credentials, collections, videos, screenshots
-  and data, which Jira already holds) and why. A colleague joining a project
-  is asked only for personal things (logins, local paths); joining a project
-  you already have locally asks about every difference. Colleagues' changes
-  arrive when Claude starts, a ticket shows who works on it, and every push
-  asks first and warns when someone else changed the same ticket. The update
-  asks "Does your team share QA projects through a company repo?" (not now,
-  or connect this machine).
+- Share what the agent knows about a product with your team through a team
+  knowledge repo on any git host (GitHub, Bitbucket, GitLab): the domain
+  knowledge, the testing knowledge, the project skills and the product
+  config without logins or passwords. Your working directory stays where it
+  is; a separate clone is used only to send and fetch, and evidence, notes,
+  configs and `.env.local` never leave your machine. After a ticket that
+  changed the knowledge Claude offers to send it as a pull request (only
+  after your yes, with a secret check first), shows colleagues' open pull
+  requests when it starts, and brings their merged changes into your
+  folders. A file changed on both sides is never overwritten: you see both
+  versions and decide. When a colleague removes an environment, you're asked
+  whether to delete it here too. A new tester answers "Does your team have
+  a knowledge repo?", picks the products and gets the folders, the configs
+  and the secrets from 1Password in one go. The update asks whether to
+  connect a team repo (not now, connect, or create a new one), how
+  colleagues' changes arrive (by themselves, ask, only tell, or on request)
+  and when to offer sending yours (after a ticket, the next day, or on
+  request).
 - You decide once what the agent does by itself after a test: confirm the
   test environment, publish the API collection, post the Jira comment, file
   bugs, attach screenshots and videos, add lines to the project skill. Each one
@@ -155,8 +161,9 @@ feature, written before the pull request, not one per commit.
   and never hold a value; `setup.md` lists every name, whether it is the
   product's or yours, and where to get it. The update offers to move secrets
   kept in another repo's env file.
-- Test-account passwords leave the product configs: a config names the
-  variable, the value lives only in the product's `.env.local`. A product's
+- Test-account logins and passwords leave the product configs: a config
+  names the variables (e-mail, username, password, Basic Auth), the values
+  live only in the product's `.env.local`. A product's
   `.env.local` can be kept in one 1Password item in the team's vault, so a
   new tester pulls all its secrets at once; 1Password is the source of
   truth, and a value that differs on both sides is never overwritten without
@@ -166,7 +173,7 @@ feature, written before the pull request, not one per commit.
   nobody has to guess what a value is for. The 1Password item is named
   `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default, one per product, holding every
   variable the agent may read for it. The update moves
-  each password from the config into `.env.local` (names only, values never
+  each login and password from the config into `.env.local` (names only, values never
   shown) and asks where each product's secrets come from (1Password, handed
   over by a person, or none), whether to keep the proposed variable names,
   what to do after you add or change a project secret (ask, auto, never),
