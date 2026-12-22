@@ -28,6 +28,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
@@ -69,8 +70,37 @@ def call(method, path, api_key, body=None):
         fail(f"{method} {path} failed: {error.reason}")
 
 
+def parse_timestamp(text):
+    """An ISO 8601 time as a datetime, or None when it can't be read.
+
+    Postman writes the same instant in different shapes ("2026-12-09T15:38:49Z" and
+    "2026-12-09T15:38:49.000Z"), so times are compared as instants, not as text.
+    Python 3.9's fromisoformat accepts neither "Z" nor a fraction that isn't 3 or 6
+    digits, so both are normalised first.
+    """
+    if not text:
+        return None
+    normalised = text.strip().replace("Z", "+00:00")
+    fraction_match = re.search(r"\.(\d+)", normalised)
+    if fraction_match:
+        six_digit_fraction = fraction_match.group(1)[:6].ljust(6, "0")
+        normalised = normalised.replace(fraction_match.group(0), "." + six_digit_fraction, 1)
+    try:
+        return datetime.fromisoformat(normalised)
+    except ValueError:
+        return None
+
+
+def same_instant(current_updated_at, expected_updated_at):
+    current_time = parse_timestamp(current_updated_at)
+    expected_time = parse_timestamp(expected_updated_at)
+    if current_time is None or expected_time is None:
+        return current_updated_at == expected_updated_at
+    return current_time == expected_time
+
+
 def stop_if_changed(kind, current_updated_at, expected_updated_at):
-    if current_updated_at != expected_updated_at:
+    if not same_instant(current_updated_at, expected_updated_at):
         print(f"{kind} changed in Postman since the check: updatedAt {current_updated_at}, "
               f"expected {expected_updated_at}. Nothing written.")
         sys.exit(EXIT_CHANGED)

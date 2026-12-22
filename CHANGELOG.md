@@ -78,7 +78,9 @@ feature, written before the pull request, not one per commit.
   never while an agent is still working. The update asks at what size Claude
   Code should compact, how the handoff should behave (ask, auto or never) and
   at what size, and whether to install a status line that shows the context
-  size in colour.
+  size in colour. The status line shows the real context size even when
+  Claude Code compacts earlier than the model's window (it used to show about
+  three times too much with a 350k compact limit on a 1M model).
 - New skills: retest fixed bugs and reworked tickets ("retest IP-330"),
   analyse a screen recording or screenshot you point to, and draft the QA
   comment for Jira in your product's format. Every skill now reads the whole
