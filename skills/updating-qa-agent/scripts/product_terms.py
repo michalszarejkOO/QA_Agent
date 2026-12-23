@@ -18,7 +18,8 @@ Usage:
 Terms come from every product config in ~/.claude/environments: the product
 name, the Jira connector name, the hostnames of its URLs and Jira site, the
 1Password vault names, the Jira ticket prefixes (as PREFIX-123) and the home
-folder path. CHANGELOG.md is skipped in --tree (past entries are history).
+folder path. In CHANGELOG.md --tree checks only `## Unreleased` (released
+entries are history).
 A deliberate exception: commit with `git commit --no-verify`.
 """
 import json
@@ -49,7 +50,10 @@ SHARED_DOMAINS = {"atlassian.net", "atlassian.com", "github.com", "github.io", "
 GENERIC_WORDS = {"app", "api", "web", "test", "demo", "stage", "staging", "acme", "example"}
 # The ticket prefix the repo's examples use.
 EXAMPLE_PREFIXES = {"ABC"}
-SKIPPED_IN_TREE = {"CHANGELOG.md"}
+# Files whose released sections are history: --tree checks only the part before
+# the first released version heading (## 1.2.0).
+HISTORY_FILES = {"CHANGELOG.md"}
+RELEASED_HEADING = re.compile(r"^## (?!Unreleased)")
 MIN_LENGTH = 3
 
 
@@ -195,8 +199,6 @@ def tree_matches(pattern):
     listed = git("ls-files", "--cached", "--others", "--exclude-standard").stdout.splitlines()
     matches = []
     for relative in listed:
-        if Path(relative).name in SKIPPED_IN_TREE:
-            continue
         path = REPO / relative
         if not path.is_file():
             continue
@@ -204,7 +206,10 @@ def tree_matches(pattern):
             text = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        is_history = Path(relative).name in HISTORY_FILES
         for number, line in enumerate(text.splitlines(), start=1):
+            if is_history and RELEASED_HEADING.match(line):
+                break
             found = pattern.search(line)
             if found:
                 matches.append((relative, number, found.group(0)))

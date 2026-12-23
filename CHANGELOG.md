@@ -197,7 +197,7 @@ feature, written before the pull request, not one per commit.
     findings, decisions, drafts and whether they were posted, open questions
     and the next step. It's a short file (about 80 lines) that points to the
     files holding the details (drafts, test cases, evidence), so Claude reads
-    it in seconds. You run `/clear`, and "continue IP-123" starts a fresh,
+    it in seconds. You run `/clear`, and "continue ABC-123" starts a fresh,
     small session from that file. Unlike a compact summary, it's written for
     carrying on with this ticket, so what the next step needs is kept, and
     the file stays after you close Claude Code. "Save the state" does it at
@@ -210,7 +210,7 @@ feature, written before the pull request, not one per commit.
   size in colour. The status line shows the real context size even when
   Claude Code compacts earlier than the model's window (it used to show about
   three times too much with a 350k compact limit on a 1M model).
-- New skills: retest fixed bugs and reworked tickets ("retest IP-330"),
+- New skills: retest fixed bugs and reworked tickets ("retest ABC-330"),
   analyse a screen recording or screenshot you point to, and draft the QA
   comment for Jira in your product's format. Every skill now reads the whole
   ticket, comments included, which often change the acceptance criteria. The
