@@ -1,10 +1,11 @@
 # 023: logins and passwords out of the configs, project secrets shareable through 1Password
 
 > Since migration 033 the product's secrets file is
-> `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`). Where this
-> migration says `<workDir>/.env.local`, the scripts it runs already use the
-> new file; migration 033, later in the same update, renames an old
-> `.env.local`. Your own `~/.claude/environments/.env.local` keeps its name.
+> `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`); before it,
+> it was `<workDir>/.env.local`. The scripts this migration runs use the new
+> file. An old `<workDir>/.env.local` is not read: migration 033, later in
+> the same update, merges it into the new file, so steps 6 and 7 below wait
+> for it. Your own `~/.claude/environments/.env.local` keeps its name.
 
 ## What changed
 
@@ -12,12 +13,13 @@ Test-account logins and passwords sat in plain text in the product configs
 (`surfaces.<surface>.login.email`, `surfaces.<surface>.login.username`,
 `surfaces.<surface>.login.password`, `basicAuth.username`,
 `basicAuth.password`), so login data lived in two places (the config and
-`<workDir>/.env.local`) and the config could never be shared. Now a config
+the product's secrets file) and the config could never be shared. Now a config
 holds only the variables' names, `emailEnv` / `usernameEnv` / `passwordEnv`
 (e.g. `"emailEnv": "ACME_STAGING_REVIEWER_EMAIL"`,
 `"passwordEnv": "ACME_STAGING_REVIEWER_PASSWORD"`: the name says whose
 account it is, see migration 028), the values live only in
-`<workDir>/.env.local` (and the product's 1Password item, below), and runs
+`<workDir>/.env.project.<product>` (and the product's 1Password item,
+below), and runs
 read them with `env_secrets.py get NAME --workdir <workDir>` right before
 typing them. The validator rejects a `password` left anywhere in a config
 and an `email` or `username` left in a `login` or `basicAuth` block.
@@ -25,8 +27,8 @@ and an `email` or `username` left in a `login` or `basicAuth` block.
 Each product also says where a tester gets its secrets, in a new top-level
 `secrets` block (the same in every environment file of the product):
 `1password` (one Secure Note item in the team's vault holds the product's
-`.env.local`; `configure-project/scripts/project_secrets.py` pulls it into
-`<workDir>/.env.local` and pushes changes back, names only, never
+secrets file; `configure-project/scripts/project_secrets.py` pulls it into
+`<workDir>/.env.project.<product>` and pushes changes back, names only, never
 overwriting a value that differs without a decision), `manual` (a person
 hands the values over; `setup.md` says who) or `none`. A new preference,
 `publishProjectSecrets` (`ask` / `auto` / `never`), decides what happens
@@ -49,7 +51,7 @@ Needed if any holds:
 `skip`: a fresh install has no login or password in a config, and
 configure-project asks the same questions: product-config.md step 4 writes
 `emailEnv` / `usernameEnv` / `passwordEnv` and asks how each value reaches
-`.env.local`, step 7b asks where project secrets
+`.env.project.<product>`, step 7b asks where project secrets
 come from and `publishProjectSecrets`, and step 9 pulls from 1Password.
 
 ## Steps
@@ -60,7 +62,7 @@ login or a password. The scripts compare and move values themselves.
 1. **Explain (runs by itself).** Say in three or four lines: test-account
    logins (e-mail, username) and passwords no longer sit in the product
    configs; each config names a variable and the value stays only in the
-   product's `<workDir>/.env.local`, so the config can be shared and a login
+   product's `<workDir>/.env.project.<product>`, so the config can be shared and a login
    lives in one place. Each product also gets a
    setting for where a new tester gets its secrets, so with 1Password a new
    person on the team pulls them all at once.
@@ -106,8 +108,8 @@ login or a password. The scripts compare and move values themselves.
    (without it the script refuses to write). `--where` is the "Where to get it" text
    for the new `setup.md` rows: with 1Password `1Password, item "<item>"
    (vault <vault>)`; with `manual` ask whom (one question, default "ask the
-   QA lead", a guess). The script saves each value in `<workDir>/.env.local`
-   (mode 600) unless the variable already holds it, checks it reads back the
+   QA lead", a guess). The script saves each value in
+   `<workDir>/.env.project.<product>` (mode 600) unless the variable already holds it, checks it reads back the
    same, replaces `email` / `username` / `password` with `emailEnv` /
    `usernameEnv` / `passwordEnv` in the config (the real file
    in `<workDir>/config/`, the link stays), and adds the `setup.md` rows and
@@ -123,7 +125,7 @@ login or a password. The scripts compare and move values themselves.
    value comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6) before step 5. If the
    working directory is a git repo, commit only the `testing-knowledge/`
    files (`Testing knowledge: secret names from the product config`), never
-   `config/` or `.env.local`; never push.
+   `config/` or a secrets file; never push.
 5. **After a project secret changes (asks only when a product's source is
    `1password` and `preferences.py show` lists `publishProjectSecrets` as
    `(default)`; tappable, default in bold).** "Co robić, gdy dodasz albo
@@ -132,7 +134,13 @@ login or a password. The scripts compare and move values themselves.
    still asks), `never` (only remind that the item lacks them). Save with
    `python3 -I ~/.claude/skills/configure-project/scripts/preferences.py set publishProjectSecrets <value>`.
 6. **First sync with 1Password (asks per product with source `1password`;
-   default: not now).** Say that 1Password asks for approval, then run
+   default: not now).** First, when the working directory still has an old
+   `<workDir>/.env.local` (any script prints "note: ... .env.local is not
+   read"), don't sync here: its names aren't in the new file yet, so a push
+   would leave them out and `missing` would ask for values the user already
+   has. Say migration 033 merges it later in this update and offers the push
+   there; skip steps 6 and 7's `missing` for that working directory.
+   Otherwise say that 1Password asks for approval, then run
    `project_secrets.py status --workdir <workDir>` and show its table (names
    only).
    - **The item exists** (a teammate migrated first): offer **Pobierz
@@ -143,8 +151,10 @@ login or a password. The scripts compare and move values themselves.
      `--local NAME`. Then, if `status` still shows names "not in 1Password
      yet", offer the push below.
    - **No item yet, or names only here:** show `project_secrets.py push
-     --workdir <workDir> --dry-run` (which names go up; `user` names and names
-     without a `setup.md` row stay here) and ask **Nie teraz** (suggested) /
+     --workdir <workDir> --dry-run` (which names go up: every name of the
+     project file with a value; an empty name stops it until it is filled
+     in, and a personal name, or one that looks personal, stops it until
+     the user moves it to their own file or says it is the project's) and ask **Nie teraz** (suggested) /
      **Wyślij do 1Password**. Push only after that explicit yes, whatever
      `publishProjectSecrets` says. On a conflict (exit 3) ask per name and run
      it again with `--onepassword NAME` / `--local NAME`. Show the item and
@@ -152,11 +162,16 @@ login or a password. The scripts compare and move values themselves.
 7. **Validate and show the result (runs by itself).** Run
    `python3 environments.example/validate_environments.py` from the repo root
    and `config_passwords.py scan` (it must print no finding), then
-   `env_secrets.py missing --workdir <workDir>` per product and `ls -l
-   <workDir>/.env.local`. Show per product: the fields that now hold
+   `env_secrets.py missing --workdir <workDir>` per product (not while an
+   old `.env.local` waits for migration 033, step 6) and `ls -l
+   <workDir>/.env.project.<product>`. Show per product: the fields that now hold
    `emailEnv` / `usernameEnv` / `passwordEnv` with their names, the
-   `secrets` source, the names still missing on this machine with where to
-   get each, and whether 1Password was synced.
+   `secrets` source, and whether 1Password was synced. Names still missing
+   on this machine are not only listed: ask **Uzupełnij teraz** (suggested)
+   / Później, and on yes run configure-project
+   `references/testing-knowledge.md`, "Filling in missing secrets" (the
+   add-names or edit command `missing` prints, the user types the values,
+   check names only).
 
 ## Verify
 
@@ -167,9 +182,9 @@ login or a password. The scripts compare and move values themselves.
   directory (the validator checks it).
 - `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py where NAME... --workdir <workDir>`
   finds every `emailEnv`, `usernameEnv` and `passwordEnv` name of the
-  product, or the user was told which
-  are still missing and how to add them.
-- Each `<workDir>/.env.local` that got values shows `-rw-------` in `ls -l`.
+  product, or the user said to fill the rest in later.
+- Each `<workDir>/.env.project.<product>` that got values shows
+  `-rw-------` in `ls -l`.
 - With any `1password` source, `preferences.py show` lists
   `publishProjectSecrets` with the chosen value.
 - `python3 -I ~/.claude/skills/updating-qa-agent/scripts/check_setup.py --full`

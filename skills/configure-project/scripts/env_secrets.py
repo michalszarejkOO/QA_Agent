@@ -18,7 +18,9 @@ Two levels, both on this machine only, never in a repo:
 folder, in lower case (Acme -> .env.project.acme), so the file says whose it
 is and doesn't clash with the tested app's own .env.local or .env.<mode>.
 Before migration 033 the project file was <workDir>/.env.local; that old file
-is not read any more (the commands say so when it is still there).
+is not read any more (the commands say so when it is still there, also
+next to the new file when the old one still holds names the new one lacks;
+only names are compared, never values).
 
 A name is looked up in the project file first, then in the user file, so a
 product can override a personal value (another account for one product).
@@ -32,7 +34,9 @@ spaces included, and anything after the closing quote is a comment. In an
 unquoted value, a # right after a space or tab starts a comment (NAME=abc
 # note gives abc); a # with no whitespace before it is part of the value
 (NAME=ab#c gives ab#c). Writing quotes a value that would read back
-otherwise.
+otherwise. A value typed by hand that has spaces or " #" goes in single
+quotes (NAME='ab #c'): edit says so, and missing warns about a line cut
+by " #".
 
 Usage:
   env_secrets.py get NAME [--workdir DIR]       prints the value (for $(...) in a shell);
@@ -40,13 +44,24 @@ Usage:
   env_secrets.py where NAME... [--workdir DIR]  prints NAME: project | user | missing (never a value)
   env_secrets.py names [--workdir DIR]          every name in both files with its level (never a value)
   env_secrets.py init [--workdir DIR]           creates the missing files, empty, readable only by you
-  env_secrets.py set NAME --workdir DIR         saves a value in the project file; the value comes from
-  env_secrets.py set NAME --user                stdin, or a prompt that doesn't show it, never from the
-                                            command line. --user saves it in the user file instead
+  env_secrets.py set NAME --workdir DIR [--project NAME]
+  env_secrets.py set NAME --user                saves a value in the project file; the value comes from
+                                            stdin, or a prompt that doesn't show it, never from the
+                                            command line. --user saves it in the user file instead.
+                                            For a script or a pipe: run by the agent it has no
+                                            terminal, so a value the user types goes in with
+                                            add-names --confirmed and edit instead. A name that
+                                            looks personal (looks_personal) stops it until the user
+                                            picks: --user, or --project NAME
   env_secrets.py missing --workdir DIR          the names neither file has a value for (never a value):
                                             rows of <workDir>/testing-knowledge/setup.md and the
                                             login variables (emailEnv, usernameEnv, passwordEnv) of
-                                            the product configs whose workDir is DIR; exit 1 if any
+                                            the product configs whose workDir is DIR; exit 1 if any.
+                                            Names not in the file yet get the add-names command,
+                                            names with an empty NAME= line the edit command. It
+                                            also warns (names only) about a filled line whose
+                                            unquoted value has text after " #", which is read as
+                                            a comment
   env_secrets.py add-names NAME... --workdir DIR | --user [--confirmed] [--project NAME]...
                                             appends an empty NAME= line to the project file (or, with
                                             --user, to the user file) for each name it doesn't have yet
@@ -210,11 +225,41 @@ def old_file_note(workdir):
         return None
     old = old_project_file(workdir)
     new = project_file(workdir)
-    if not old.is_file() or new.exists():
+    if not old.is_file():
         return None
+    if new.exists():
+        left_behind = old_names_left_behind(workdir, old, new)
+        if not left_behind:
+            return None
+        merge = Path(__file__).resolve().parents[2] / "updating-qa-agent" / "scripts" / "project_secrets_file.py"
+        return (f"note: {old} is not read, and it still holds QA_Agent names that {new.name} lacks: "
+                f"{', '.join(left_behind)}. Before pushing or filling them in again, merge them after the user's "
+                f"yes (names only, values unseen; --dry-run first): python3 -I {merge} apply --workdir {workdir} "
+                f"--rename (or --only-known when the app uses that .env.local too)")
     return (f"note: {old} is not read: the product's secrets file is now {new.name}. If {old.name} holds "
             f"QA_Agent's secrets, run the update (in Claude: \"update QA_Agent\", migration 033 renames it); "
             f"if it is the app's own file, create the new one with: env_secrets.py init --workdir {workdir}")
+
+
+def old_names_left_behind(workdir, old, new):
+    """Names with a value in the old file that the new one lacks and that are QA_Agent's.
+
+    QA_Agent's: a setup.md row, a login variable of the product configs, or
+    the product's prefix (ACME_...). An app's own .env.local in the same
+    folder holds other names, so it never triggers the note. Names only.
+    """
+    try:
+        old_values = filled(parse(old))
+    except (OSError, UnicodeDecodeError):
+        return []
+    new_values = filled(parse(new))
+    ours = {name for name, _why in needed_names(workdir)}
+    try:
+        prefix = re.sub(r"[^A-Z0-9]+", "_", product_of(workdir).upper()).strip("_") + "_"
+    except ProductNotFound:
+        prefix = None
+    return sorted(name for name in old_values
+                  if name not in new_values and (name in ours or (prefix and name.startswith(prefix))))
 
 
 NOTE_OLD_FILE = True   # a caller that reports the old file itself (check_setup.py) turns this off
@@ -764,6 +809,37 @@ def line_of(path, name):
     return found
 
 
+def cut_by_comment(path):
+    """Names whose filled, unquoted value has text after " #" (read as a comment, so the value is cut).
+
+    Only names: the agent tells the user to put that value in single quotes.
+    """
+    if path is None or not path.is_file():
+        return []
+    found = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        parsed = parse_line(raw)
+        if parsed is None or not parsed[1]:
+            continue
+        text = EXPORT_PREFIX.sub("", raw.strip(), count=1).split("=", 1)[1].strip()
+        if text and text[0] in QUOTES:
+            continue
+        comment = INLINE_COMMENT.search(text)
+        if comment and text[comment.end():].strip() and parsed[0] not in found:
+            found.append(parsed[0])
+    return found
+
+
+def print_cut_by_comment(path):
+    """A warning (names only) for values cut at " #"; returns the names."""
+    names = cut_by_comment(path)
+    if names:
+        print(f"check: {', '.join(names)} in {path} have text after ' #', which is read as a comment, so only the "
+              f"part before it counts. If the ' #...' is part of the value, the user puts the whole value in "
+              f"single quotes (NAME='...'); a note after a real value may stay")
+    return names
+
+
 SCRIPT = Path(__file__).resolve()
 FILL_IN_MARK = "EMPTY (fill in before anything else):"
 
@@ -922,6 +998,13 @@ def main(argv):
     if command == "set":
         to_user_file = "--user" in names
         names = [name for name in names if name != "--user"]
+        project_ok = []
+        while "--project" in names:
+            position = names.index("--project")
+            if position + 1 >= len(names):
+                sys.exit("--project needs a variable name")
+            project_ok.append(names[position + 1])
+            names = names[:position] + names[position + 2:]
         if len(names) != 1:
             sys.exit("usage: env_secrets.py set NAME --workdir DIR | set NAME --user (the value comes from stdin)")
         name = names[0]
@@ -933,11 +1016,20 @@ def main(argv):
             if reason:
                 sys.exit(f"{name} is personal ({reason}): it goes into your own file, which is never "
                          f"shared. Run: env_secrets.py set {name} --user")
+            why = looks_personal(name, workdir)
+            if why and name not in project_ok:
+                print(f"looks personal: {name} ({why}); nothing saved. Ask the user: their own file "
+                      f"(set {name} --user, then personal --add {name}) or the project's "
+                      f"(set {name} --workdir {workdir} --project {name})", file=sys.stderr)
+                return 3
         else:
             sys.exit("set needs --workdir DIR (project file) or --user (your own file)")
         value = read_secret_input(name)
         if not value:
-            sys.exit(f"{name}: empty value, nothing saved")
+            scope = "--user" if to_user_file else f"--workdir {workdir}"
+            sys.exit(f"{name}: empty value, nothing saved. A value the user types goes in through the file: "
+                     f"env_secrets.py add-names {name} {scope} --confirmed (after the user's yes), then "
+                     f"env_secrets.py edit {scope} --name {name}")
         try:
             set_value(name, value, target)
         except ValueError as error:
@@ -955,21 +1047,27 @@ def main(argv):
             print("no names to check: no setup.md rows and no login variables in the product configs")
             return 0
         missing_names = [(name, why) for name, why in needed if where(name, workdir) == "missing"]
+        files = {"project": project_file(workdir), "user": user_file()}
+        print_cut_by_comment(files["project"])
+        print_cut_by_comment(files["user"])
         if not missing_names:
             print(f"all {len(needed)} name(s) are set")
             return 0
         levels_by_name = setup_levels(workdir)
-        files = {"project": project_file(workdir), "user": user_file()}
+        lines_in = {level: set(parse(path)) for level, path in files.items()}
         for name, why in missing_names:
             level = target_level(name, levels_by_name)
-            print(f"{name}: missing, goes into the {level} file {files[level]} ({why})")
-        project_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "project"]
-        user_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "user"]
-        if project_names:
-            print(f"add them after the user's yes: env_secrets.py add-names {' '.join(project_names)} "
-                  f"--workdir {workdir} --confirmed")
-        if user_names:
-            print(f"add them after the user's yes: env_secrets.py add-names {' '.join(user_names)} --user --confirmed")
+            state = "empty line, type the value" if name in lines_in[level] else "not in the file"
+            print(f"{name}: missing ({state}), goes into the {level} file {files[level]} ({why})")
+        for level, scope in (("project", f"--workdir {workdir}"), ("user", "--user")):
+            of_level = [name for name, _why in missing_names if target_level(name, levels_by_name) == level]
+            absent = [name for name in of_level if name not in lines_in[level]]
+            empty = [name for name in of_level if name in lines_in[level]]
+            if absent:
+                print(f"add them after the user's yes: env_secrets.py add-names {' '.join(absent)} {scope} "
+                      f"--confirmed")
+            if empty:
+                print(f"{FILL_IN_MARK} {', '.join(empty)} -> python3 -I {SCRIPT} edit {scope} --name {empty[0]}")
         return 1
 
     if command == "add-names":
@@ -1080,6 +1178,7 @@ def main(argv):
         if empty:
             listed = ", ".join(f"{name} (line {line_of(target, name)})" for name in empty)
             print(f"empty, the user types each value after =, saves and says it's done: {listed}")
+            print("a value with spaces or # goes in single quotes: NAME='value with # or spaces'")
         else:
             print("no empty names in the file")
         return 0

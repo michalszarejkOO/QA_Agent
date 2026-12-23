@@ -131,14 +131,27 @@ print names only.
    `testing-knowledge/log.md` line ("secrets file renamed to
    .env.project.<product>, migration 033"); when the workDir is a git repo,
    commit there only if the user asks.
-8. **1Password (runs by itself).** Say in one line that the 1Password item
-   is unchanged (same name, same file inside), so nothing needs pushing for
-   the rename and colleagues on an older QA_Agent keep pulling. When the
+8. **1Password (asks).** Say in one line that the 1Password item is
+   unchanged (same name, same file inside), so the rename alone needs no
+   push and colleagues on an older QA_Agent keep pulling. When the
    product's `secrets.source` is `1password` and the user agrees that
    1Password may ask for approval, run `project_secrets.py status --workdir
-   <workDir>` and report "personal name in the 1Password item" lines: those
-   were pushed before this guard; the user removes them from the item in
-   the 1Password app (whoever added them keeps them in their own file).
+   <workDir>` and:
+   - report "personal name in the 1Password item" lines: those were pushed
+     before this guard; the user removes them from the item in the
+     1Password app (whoever added them keeps them in their own file);
+   - when it lists names "not in 1Password yet" (often the ones the merge
+     in step 6 brought over from the old file, which migration 023 left out
+     of its first sync), show `project_secrets.py push --workdir <workDir>
+     --dry-run` and ask **Wyślij do 1Password** (suggested) / Nie teraz,
+     whatever `publishProjectSecrets` says; push after the yes, and on a
+     conflict (exit 3) ask per name (`--onepassword NAME` / `--local
+     NAME`);
+   - when it says "behind 1Password", offer `project_secrets.py pull
+     --workdir <workDir>` the same way;
+   - when it lists "empty in 1Password, nobody filled it in", ask whether to
+     add those names here and run configure-project
+     `references/testing-knowledge.md`, "Filling in missing secrets".
 9. **Show the result.** Run `project_secrets_file.py scan` again and show,
    per working directory: the file now used, its mode, names moved to your
    own file, the `.gitignore` line, and anything the user chose to leave.

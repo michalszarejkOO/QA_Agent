@@ -22,19 +22,28 @@ Guard: a personal name in the project file (setup.md level user, or a known
 personal token name, see env_secrets.py "Personal names") stops the push,
 with the command that moves it to the user file. Pull never writes such a
 name into the project file and says so; status lists the ones already in
-the item.
+the item. A name that only looks personal (env_secrets.looks_personal: a
+tool's token such as SONAR_TOKEN, or an e-mail or token name without the
+product's prefix) stops the push too, and pull leaves it out, until the
+user says it is the project's: a setup.md row with level `project`, or
+--project NAME for this one run.
+
+A name the item holds with an empty value that this machine doesn't have
+("empty in 1Password, nobody filled it in") is listed by status and pull
+with the add-names command that gives it an empty line here (after the
+user's yes); then the fill-in flow starts (env_secrets.py, "edit").
 
 Usage:
   project_secrets.py source --workdir DIR
       prints the source (and vault and item) from the product config
   project_secrets.py status --workdir DIR
       compares .env.project.<product> with the 1Password item, names only; changes nothing
-  project_secrets.py pull --workdir DIR [--onepassword NAME]... [--local NAME]...
+  project_secrets.py pull --workdir DIR [--onepassword NAME]... [--local NAME]... [--project NAME]...
       writes the item's values into .env.project.<product> (mode 600); 1Password is the
       source of truth: a value changed only in 1Password since the last sync
       is taken, one changed on this machine too is never overwritten without
       a decision
-  project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--dry-run] [--allow-empty]
+  project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--project NAME]... [--dry-run] [--allow-empty]
       writes this machine's project file into the item (creates it if missing);
       a name changed in 1Password since this machine last synced needs a decision.
       An empty NAME= line in the project file stops it (exit 3, also with
@@ -161,13 +170,16 @@ class NameState:
     """One variable: how it compares, and what pull and push would do with it.
 
     personal holds why the name belongs in the user's own file (empty when it
-    doesn't): pull skips it, push stops on it.
+    doesn't): pull skips it, push stops on it. looks_personal holds why a
+    name on no list still looks like a person's token or e-mail: pull leaves
+    it out and push stops until the user says it is the project's.
     """
     name: str
     state: str
     personal: str
     pull_action: str = ""
     push_action: str = ""
+    looks_personal: str = ""
 
 
 # ---------------------------------------------------------------- product config
@@ -233,6 +245,54 @@ def require_onepassword(settings):
 def personal_in(settings, names):
     """{name: why it is personal} for the names that belong in the user's own file."""
     return env_secrets.personal_names(names, settings.workdir)
+
+
+def looking_personal_in(settings, names, project_ok=()):
+    """{name: why} for names on no personal list that still look like a person's own (looks_personal).
+
+    A setup.md row with level project, or --project NAME, says the user chose
+    "the project's" for it.
+    """
+    found = {}
+    for name in names:
+        if name in project_ok:
+            continue
+        why = env_secrets.looks_personal(name, settings.workdir)
+        if why:
+            found[name] = why
+    return found
+
+
+def print_looking_personal(found, settings, command):
+    """The names that look personal and the two answers the user picks from (never a value)."""
+    for name, why in sorted(found.items()):
+        print(f"  looks personal: {name} ({why})")
+    names = " ".join(sorted(found))
+    print(f"Ask the user for each: their own (move it: python3 -I {SCRIPTS / 'env_secrets.py'} move-to-user "
+          f"{names} --workdir {settings.workdir}, then env_secrets.py personal --add NAME) or the project's "
+          f"(give it a setup.md row with level project, or run {command} again with --project NAME)")
+
+
+def empty_nobody_filled(settings, remote, local_text):
+    """Names the item holds empty that this machine's project file doesn't have at all.
+
+    Nobody filled them in yet, and without a line here nobody would notice.
+    Personal names are left out (they never go into the project file).
+    """
+    if remote is None:
+        return []
+    present = set(env_secrets.parse_text(local_text))
+    personal = personal_in(settings, remote.empty)
+    return [name for name in sorted(remote.empty) if name not in present and name not in personal]
+
+
+def print_empty_nobody_filled(names, settings):
+    """The empty-in-1Password names and the command that adds them here, after the user's yes."""
+    if not names:
+        return
+    print(f"empty in 1Password, nobody filled it in: {', '.join(names)}. Ask the user (Dodaj / Nie dodawaj), then: "
+          f"python3 -I {SCRIPTS / 'env_secrets.py'} add-names {' '.join(names)} --workdir {settings.workdir} "
+          f"--confirmed; it ends with the EMPTY line that opens the file for the values")
 
 
 # ---------------------------------------------------------------- 1Password
@@ -474,11 +534,12 @@ PUSH_ACTIONS = {
 }
 
 
-def compare(settings, local_values, remote, base):
+def compare(settings, local_values, remote, base, project_ok=()):
     """One NameState per name on either side, sorted by name."""
     remote_values = remote.values if remote is not None else {}
     names = set(local_values) | set(remote_values)
     personal = personal_in(settings, names)
+    looking = looking_personal_in(settings, [name for name in names if name not in personal], project_ok)
     states = []
     empty_there = set(remote.empty) if remote is not None else set()
     for name in sorted(names):
@@ -494,6 +555,13 @@ def compare(settings, local_values, remote, base):
                 entry.push_action = "stops the push (move it to your own file)"
             else:
                 entry.push_action = "left as it is"
+        elif name in looking:
+            entry.looks_personal = looking[name]
+            if name not in local_values:
+                entry.pull_action = "skip until the user says it is the project's (looks personal)"
+                entry.push_action = "left as it is"
+            else:
+                entry.push_action = "stops the push until the user says it is the project's (looks personal)"
         states.append(entry)
     return states
 
@@ -596,10 +664,12 @@ def command_status(settings, scratch):
         print(f"  version {remote.version}, updated {remote.updated_at}")
     print(f"  {describe_base(base, remote)}")
     states = compare(settings, local_values, remote, base)
+    local_text = local_file(settings).read_text(encoding="utf-8") if local_file(settings).is_file() else ""
     print(f"\nNames ({local_file(settings)} vs 1Password):")
     print_states(states)
     behind = [entry.name for entry in states
-              if not entry.personal and entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD, CHANGED_ON_BOTH)]
+              if not entry.personal and not (entry.looks_personal and entry.name not in local_values)
+              and entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD, CHANGED_ON_BOTH)]
     ahead = [entry.name for entry in states
              if not entry.personal and entry.state in (NEW_LOCAL, CHANGED_LOCALLY, CHANGED_ON_BOTH)]
     print()
@@ -613,12 +683,24 @@ def command_status(settings, scratch):
     if local_personal:
         print(f"\npush stops: personal names in {local_file(settings)}:")
         print_personal_local(local_personal, settings.workdir)
+    looking_here = {entry.name: entry.looks_personal for entry in states
+                    if entry.looks_personal and entry.name in local_values}
+    looking_there = {entry.name: entry.looks_personal for entry in states
+                     if entry.looks_personal and entry.name not in local_values}
+    if looking_here:
+        print(f"\npush stops until the user decides: names in {local_file(settings)} that look personal:")
+        print_looking_personal(looking_here, settings, "push")
+    for name, why in sorted(looking_there.items()):
+        print(f"looks personal, in the 1Password item only: {name} ({why}); pull leaves it out. Ask the user: the "
+              f"project's (give it a setup.md row with level project, or pull --project {name}) or someone's own "
+              f"(remove it from {settings.item!r} in the 1Password app)")
+    print_empty_nobody_filled(empty_nobody_filled(settings, remote, local_text), settings)
     remote_values = remote.values if remote is not None else {}
     print_personal_remote(personal_in(settings, remote_values), settings)
     return EXIT_OK
 
 
-def command_pull(settings, decided, scratch):
+def command_pull(settings, decided, scratch, project_ok=()):
     require_onepassword(settings)
     path = local_file(settings)
     local_text = path.read_text(encoding="utf-8") if path.is_file() else env_secrets.HEADER
@@ -628,7 +710,7 @@ def command_pull(settings, decided, scratch):
         raise ProjectSecretsError(f"1Password item {settings.item!r} in vault {settings.vault!r} has no "
                                   f"{REMOTE_FILE} yet: nothing to pull (push creates it)")
     base = load_base(settings)
-    states = compare(settings, local_values, remote, base)
+    states = compare(settings, local_values, remote, base, project_ok)
     needed = [entry.name for entry in states if entry.pull_action.startswith("decide") and entry.name not in decided]
     if needed:
         print_states(states, show_push=False)
@@ -642,6 +724,10 @@ def command_pull(settings, decided, scratch):
             if entry.name in remote.values:
                 report.append(f"  {entry.name}: skipped, personal ({entry.personal}); it belongs in your own "
                               f"{env_secrets.user_file()}, not the project file")
+            continue
+        if entry.looks_personal and entry.name not in local_values:
+            report.append(f"  {entry.name}: not written, looks personal ({entry.looks_personal}); if it is the "
+                          f"project's, give it a setup.md row with level project or pull --project {entry.name}")
             continue
         if entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD):
             changes[entry.name] = remote.values[entry.name]
@@ -678,6 +764,8 @@ def command_pull(settings, decided, scratch):
     if local_personal:
         print(f"note: personal names in {path} (push stops until they move):")
         print_personal_local(local_personal, settings.workdir)
+    print_empty_nobody_filled(empty_nobody_filled(settings, remote, new_text), settings)
+    env_secrets.print_fill_in(settings.workdir)
     return EXIT_OK
 
 
@@ -729,7 +817,7 @@ def print_empty_local(names, settings):
     print(env_secrets.fill_in_line(names, settings.workdir))
 
 
-def command_push(settings, decided, dry_run, scratch, allow_empty=False):
+def command_push(settings, decided, dry_run, scratch, allow_empty=False, project_ok=()):
     require_onepassword(settings)
     path = local_file(settings)
     empty = env_secrets.empty_names(path)
@@ -745,6 +833,12 @@ def command_push(settings, decided, dry_run, scratch, allow_empty=False):
               f"team's 1Password item:")
         print_personal_local(personal, settings.workdir)
         return EXIT_CONFIG
+    looking = looking_personal_in(settings, local_values, project_ok)
+    if looking:
+        print(f"push stopped, nothing sent: {path} holds names that look like a person's own token or e-mail, "
+              f"and this whole file goes to the team's 1Password item:")
+        print_looking_personal(looking, settings, "push")
+        return EXIT_DECISION
     remote = read_remote(settings, scratch)
     base = load_base(settings)
 
@@ -765,7 +859,7 @@ def command_push(settings, decided, dry_run, scratch, allow_empty=False):
         print(f"pushed: {settings.item!r} is at version {after.version}")
         return EXIT_OK
 
-    states = compare(settings, local_values, remote, base)
+    states = compare(settings, local_values, remote, base, project_ok)
     print(f"1Password item {settings.item!r} in vault {settings.vault!r}: version {remote.version}; "
           f"{describe_base(base, remote)}")
     print_states([entry for entry in states if entry.state != SAME], show_pull=False)
@@ -859,6 +953,15 @@ def option(arguments, flag):
     return arguments[position + 1]
 
 
+def repeated(arguments, flag):
+    """Every value given after this flag (it may be given several times)."""
+    values = set()
+    for position, argument in enumerate(arguments[:-1]):
+        if argument == flag:
+            values.add(arguments[position + 1])
+    return values
+
+
 def main(arguments):
     if not arguments or arguments[0] in ("-h", "--help"):
         print(__doc__)
@@ -876,13 +979,15 @@ def main(arguments):
     if command not in ("status", "pull", "push"):
         raise ProjectSecretsError(f"unknown command: {command} (source, status, pull, push, configure)")
     decided = decisions_from(arguments)
+    project_ok = repeated(arguments, "--project")
     scratch = Path(tempfile.mkdtemp(prefix="qa-agent-secrets-"))
     try:
         if command == "status":
             return command_status(settings, scratch)
         if command == "pull":
-            return command_pull(settings, decided, scratch)
-        return command_push(settings, decided, "--dry-run" in arguments, scratch, "--allow-empty" in arguments)
+            return command_pull(settings, decided, scratch, project_ok)
+        return command_push(settings, decided, "--dry-run" in arguments, scratch, "--allow-empty" in arguments,
+                            project_ok)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 
