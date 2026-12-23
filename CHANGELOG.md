@@ -79,6 +79,8 @@ feature, written before the pull request, not one per commit.
   `ACME_STAGING_BACKOFFICE_PASSWORD`. The agent takes the account from an
   existing `setup.md` row for it, the login's role or its e-mail, and
   always shows each proposed name with the reason and asks before using it.
+  Every account gets its own name, even when two accounts share a password
+  (two names holding the same value, never one shared name).
   `setup.md` rows say whose account it is and where the config uses it.
   The update lists old names like `..._BACKOFFICE_PASSWORD`, proposes the
   new ones and asks "Rename to the proposed names?"; on yes it renames them
