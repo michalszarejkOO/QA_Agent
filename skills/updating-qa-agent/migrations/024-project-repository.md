@@ -11,8 +11,9 @@ one per repo, is used only to send and fetch, and only those files are
 copied. Your changes go out as a pull request after your yes, after a check
 for secrets; colleagues' changes come in at session start; a file changed on
 both sides is never overwritten until you decide. Each product records its
-repo in a new `sharedRepo` block of its config; two new settings in the
-preferences file (`sharing.pull`, `sharing.publishWhen`) say how colleagues'
+repo in a new `sharedRepo` block of its config; the sharing settings in the
+preferences file (`sharing.pull`, `sharing.publishWhen`, and the later
+`sharing.pullBeforeTask` and `sharing.batchRemindEvery`) say how colleagues'
 knowledge arrives and when Claude offers to publish yours. `setup.sh`
 registers a SessionStart hook (`skills/sharing-qa-projects/scripts/knowledge_sync.py
 hook`), silent while no product is linked.
@@ -39,8 +40,10 @@ Once applied (also after "not now") it isn't asked again; connecting later is
 ## Fresh install
 
 `skip`: configure-project already asks the same thing in its step 2b ("Does
-your team have a repo with project knowledge?"), including the two settings
-when the answer is yes.
+your team have a repo with project knowledge?"), including the sharing
+settings when the answer is yes (`sharing-qa-projects`, "The sharing
+settings", from "Connecting to a team repo" step 7 or "Creating a team
+repo" step 5).
 
 ## Steps
 
@@ -57,7 +60,7 @@ when the answer is yes.
    ticket owners, notes and handoffs aren't shared any more, and that the
    new model needs the knowledge repo as a separate clone. Its `pull` value
    becomes the suggestion for `sharing.pull` and `pushWhen` for
-   `sharing.publishWhen` in step 4. Ask "Remove `project-repo.json`? It isn't
+   `sharing.publishWhen` in step 4 (put first as the suggestion). Ask "Remove `project-repo.json`? It isn't
    read any more" (**yes** / keep it); on yes delete only that file.
 3. **Ask (tappable options; default in bold).** "Does your team have a repo
    with project knowledge?"
@@ -67,17 +70,14 @@ when the answer is yes.
      repo" (URL, clone, products to join, link or share, then step 4);
    - not yet, I want to create it → follow `sharing-qa-projects`, "Creating
      a team repo", then step 4.
-4. **Settings (asks, only after connecting or creating).** Two questions,
-   each with tappable options and a plain sentence per option:
-   - "How should colleagues' knowledge arrive?" **auto** (pulled at session
-     start, you get one line) / ask (Claude asks first) / notify (Claude only
-     says so) / manual (only when you ask);
-   - "When should Claude offer to publish your knowledge?" **task-end**
-     (after a ticket that changed the knowledge) / next-day (at the first
-     session of the next day) / manual (only when you ask). Publishing
-     always asks first.
-   Save with `python3 -I <QA_Agent>/skills/configure-project/scripts/preferences.py
-   sharing --pull MODE --publish-when WHEN` and show its output.
+4. **Settings (asks, only after connecting or creating; never twice).**
+   Follow `sharing-qa-projects`, "The sharing settings": it reads
+   `preferences.py sharing` and asks only the lines marked `(default)`
+   (`sharing.pull`, `sharing.publishWhen` with `batch`,
+   `sharing.batchRemindEvery`, `sharing.pullBeforeTask`). "Connecting to a
+   team repo" step 7 and "Creating a team repo" step 5 already ran it, so
+   after them this usually asks nothing and only shows the four
+   `(saved)` lines.
 5. **Hook (runs by itself).** Run
    `python3 -I <QA_Agent>/skills/sharing-qa-projects/scripts/register_sync_hook.py`
    (`setup.sh` already does; this also replaces the older `sync_repo.py`

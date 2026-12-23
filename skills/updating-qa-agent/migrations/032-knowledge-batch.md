@@ -35,15 +35,17 @@ Needed if a product config in `~/.claude/environments/*.json` (or under
 `$CLAUDE_CONFIG_DIR`) has a `sharedRepo` block and
 `~/.claude/environments/qa-agent-preferences.json` is missing or has no
 `sharing.batchRemindEvery`. A machine with no linked product has nothing to
-set: `sharing-qa-projects`, "Connecting to a team repo", step 7 asks it when
-a product gets linked.
+set: `sharing-qa-projects`, "The sharing settings" asks it when a product
+gets linked ("Connecting to a team repo" step 7, "Creating a team repo"
+step 5).
 
 ## Fresh install
 
 `skip`: configure-project already asks the same question in its step 2b,
-through `sharing-qa-projects`, "Connecting to a team repo", step 7 (the
-sharing settings, with `batch` and `sharing.batchRemindEvery`), whenever a
-team repo is connected.
+through `sharing-qa-projects`, "The sharing settings" (with `batch` and
+`sharing.batchRemindEvery`), reached from "Connecting to a team repo" step
+7 or "Creating a team repo" step 5, whenever a team repo is connected or
+created.
 
 ## Steps
 

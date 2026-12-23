@@ -101,38 +101,8 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    testing-knowledge=testing` (written into the products.json entry, so
    every colleague gets the same names). A folder inside another
    product's folder, `..` or `* ? [ ] ! #` are refused.
-7. **The sharing settings**, the ones not set yet (`preferences.py sharing`
-   prints all four; ask only the lines marked `(default)`, which the file
-   doesn't hold yet, and leave the `(saved)` ones). One question each, tappable, in the user's language, each
-   with one line on why it matters first; the recommended option first,
-   in bold:
-   - How colleagues' knowledge arrives. Why: their changes reach you
-     without anyone sending files. **auto** (recommended): pulled when
-     Claude starts, you get one line; ask: Claude asks first; notify:
-     Claude only says there is something new; manual: only when you ask.
-   - When Claude offers to publish yours. Why: what you learned helps the
-     team only once it's shared; publishing always asks. **task-end**
-     (recommended): after a task that changed the knowledge, with three
-     answers: send now as a pull request, add to the batch and send later,
-     or don't send; batch: no question after a task, it goes into the
-     knowledge batch, and the batch goes out as one pull request on your
-     yes (for testing several tickets and sharing once); next-day: at the
-     first session of the next day; manual: only when you ask.
-   - After how many batched tasks Claude asks to send the batch. Asked
-     when the answer above is task-end or batch, explained with the "add
-     to the batch" answer. Why: a batch that waits for days keeps the team
-     on old knowledge. **3** (recommended): after 3 tasks in the batch
-     Claude asks "Send the knowledge batch (3 tasks) as a pull request
-     now?"; a "later" starts the count again; another number works the
-     same; 0: never by count, only at the first session of the next day
-     (that reminder comes with any number).
-   - Whether a task first pulls the team's news. Why: a session can stay
-     open for hours, and a colleague may change the knowledge a test reads
-     in the meantime. **always** (recommended): before a task reads a
-     ticket, Claude pulls what the team changed and says it in one line;
-     ask: Claude asks first; never: only the pull when Claude starts.
-   Save with `preferences.py sharing --pull MODE --publish-when WHEN
-   --pull-before-task MODE --batch-remind-every N` and show its output.
+7. **The sharing settings:** follow "The sharing settings" below (it asks
+   only the ones not saved yet, so a second product or repo asks nothing).
 
 ## Joining a product
 
@@ -179,6 +149,61 @@ output:
 4. Add the products with `add-product` and publish them ("Publishing").
    Until a colleague reviews, the first tester may merge their own pull
    request after a yes.
+5. **The sharing settings:** follow "The sharing settings" below, the
+   same step "Connecting to a team repo" uses (when creating was reached
+   from its step 4, ask them once, there or here: the step skips what is
+   already saved).
+
+## The sharing settings
+
+One step, used by "Connecting to a team repo" (step 7), "Creating a team
+repo" (step 5) and, for existing installs, migrations
+`024-project-repository`, `031-pull-knowledge-before-task` and
+`032-knowledge-batch`. The settings are per machine, in the preferences
+file, not per product or repo.
+
+1. **Read them:** `preferences.py sharing` prints the four, each marked
+   `(saved)` (the file holds it) or `(default)` (not in the file yet). Ask
+   only the `(default)` lines; when none is left, say the current values
+   in one line and stop.
+2. **Ask** one question per setting, tappable, in the user's language,
+   each with one line on why it matters first; the recommended option
+   first, in bold:
+   - `sharing.pull`, how colleagues' knowledge arrives. Why: their changes
+     reach you without anyone sending files. **auto** (recommended):
+     pulled when Claude starts, you get one line; ask: Claude asks first;
+     notify: Claude only says there is something new; manual: only when
+     you ask.
+   - `sharing.publishWhen`, when Claude offers to publish yours. Why: what
+     you learned helps the team only once it's shared; publishing always
+     asks. **task-end** (recommended): after a task that changed the
+     knowledge, with three answers: send now as a pull request, add to the
+     batch and send later, or don't send; batch: no question after a task,
+     it goes into the knowledge batch, and the batch goes out as one pull
+     request on your yes (for testing several tickets and sharing once);
+     next-day: at the first session of the next day; manual: only when you
+     ask.
+   - `sharing.batchRemindEvery`, after how many batched tasks Claude asks
+     to send the batch. Asked only when `publishWhen` (saved or just
+     answered) is task-end or batch, explained with the "add to the batch"
+     answer; with next-day or manual it isn't asked and 3 is saved. Why: a
+     batch that waits for days keeps the team on old knowledge. **3**
+     (recommended): after 3 tasks in the batch Claude asks "Send the
+     knowledge batch (3 tasks) as a pull request now?"; a "later" starts
+     the count again; another number works the same; 0: never by count,
+     only at the first session of the next day (that reminder comes with
+     any number).
+   - `sharing.pullBeforeTask`, whether a task first pulls the team's news.
+     Why: a session can stay open for hours, and a colleague may change the
+     knowledge a test reads in the meantime. **always** (recommended):
+     before a task reads a ticket, Claude pulls what the team changed and
+     says it in one line; ask: Claude asks first; never: only the pull when
+     Claude starts.
+3. **Save** the answers in one call, with the flags of the settings asked
+   (and `--batch-remind-every 3` when it was skipped): `preferences.py
+   sharing --pull MODE --publish-when WHEN --pull-before-task MODE
+   --batch-remind-every N`. Then run `preferences.py sharing` again and show
+   its four lines, all `(saved)` now.
 
 ## Publishing
 

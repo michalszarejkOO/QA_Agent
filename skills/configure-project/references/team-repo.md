@@ -207,3 +207,5 @@ zespołu" / "create the team knowledge repo"), `sharing-qa-projects`,
 3. `team_repo.py push-branch` after the user's yes.
 4. Each product: `team_repo.py add-product`, then `knowledge_sync.py
    publish` (the check, then a pull request after the user's yes).
+5. The sharing settings (`sharing-qa-projects`, "The sharing settings"),
+   the same step connecting to an existing repo uses.

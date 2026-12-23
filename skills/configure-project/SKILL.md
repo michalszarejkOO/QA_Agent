@@ -82,17 +82,19 @@ repo's `skills/` or `agents/`.
      project skills copied in, `secrets` taken from `products.json` without
      asking and `project_secrets.py pull` offered, the base recorded, then
      the secret names from `setup.md` still missing), then the sharing
-     settings ("Connecting to a team repo", step 7: `sharing.pull`,
+     settings (`sharing-qa-projects`, "The sharing settings", from
+     "Connecting to a team repo" step 7: `sharing.pull`,
      `sharing.publishWhen`, `sharing.pullBeforeTask` and, with task-end or
      batch, `sharing.batchRemindEvery`, each with why it matters and the
-     recommended option first). A joined product
+     recommended option first; only the ones not saved yet). A joined product
      needs no step 3; ask only what joining listed as `ask:`, plus
      product-config.md step 3b when the product has a `jira` block and its
      `project.json` brought no `domainKnowledge` (the team's choice comes
      with `project.json` and isn't asked again), then go on
      with step 3 for products the repo doesn't have;
    - we want one, nobody made it yet: follow "Creating a team repo" in
-     the same skill after the products are configured (end of step 3).
+     the same skill after the products are configured (end of step 3); its
+     step 5 asks the same sharing settings.
    Step 7 then marks migrations `024-project-repository`,
    `031-pull-knowledge-before-task` and `032-knowledge-batch` applied
    (their "Fresh install" is skip: this step asks the same).

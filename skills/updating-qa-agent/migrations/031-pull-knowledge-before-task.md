@@ -23,14 +23,16 @@ Needed if a product config in `~/.claude/environments/*.json` (or under
 `$CLAUDE_CONFIG_DIR`) has a `sharedRepo` block and
 `~/.claude/environments/qa-agent-preferences.json` is missing or has no
 `sharing.pullBeforeTask`. A machine with no linked product has nothing to
-set: `sharing-qa-projects`, "Connecting to a team repo", step 7 asks it when
-a product gets linked.
+set: `sharing-qa-projects`, "The sharing settings" asks it when a product
+gets linked ("Connecting to a team repo" step 7, "Creating a team repo"
+step 5).
 
 ## Fresh install
 
 `skip`: configure-project already asks the same question in its step 2b,
-through `sharing-qa-projects`, "Connecting to a team repo", step 7 (the three
-sharing settings), whenever a team repo is connected.
+through `sharing-qa-projects`, "The sharing settings" (the four sharing
+settings), reached from "Connecting to a team repo" step 7 or "Creating a
+team repo" step 5, whenever a team repo is connected or created.
 
 ## Steps
 
@@ -52,8 +54,9 @@ sharing settings), whenever a team repo is connected.
    ~/.claude/skills/configure-project/scripts/preferences.py sharing
    --pull-before-task <always|ask|never>`.
 4. **Show (runs by itself).** Run `preferences.py sharing` and show its
-   three lines (`sharing.pull`, `sharing.publishWhen`,
-   `sharing.pullBeforeTask`). With `always` or `ask`, also say which
+   four lines (`sharing.pull`, `sharing.publishWhen`,
+   `sharing.pullBeforeTask`, `sharing.batchRemindEvery`, each `(saved)` or
+   `(default)`). With `always` or `ask`, also say which
    products it applies to (the ones with `sharedRepo`).
 
 ## Verify
