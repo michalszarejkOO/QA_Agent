@@ -132,9 +132,12 @@ feature, written before the pull request, not one per commit.
   a knowledge repo?", picks the products and gets the folders, the configs
   and the secrets from 1Password in one go. The update asks whether to
   connect a team repo (not now, connect, or create a new one), how
-  colleagues' changes arrive (by themselves, ask, only tell, or on request)
-  and when to offer sending yours (after a ticket, the next day, or on
-  request). The team repo can follow your organisation's layout: products
+  colleagues' changes arrive (by themselves, ask, only tell, or on request),
+  when to offer sending yours (after a ticket, in a batch, the next day, or
+  on request), after how many batched tasks to remind you and whether to
+  pull before a task. Connecting a repo and creating a new one ask these
+  the same way, only the ones you haven't answered yet, and you pick the
+  team branch when the repo has several. The team repo can follow your organisation's layout: products
   grouped by team in nested folders (`team-a/acme`) and knowledge folders
   under your team's own names. Its `.gitignore` is kept in step with the
   products by every publish, so only each product's knowledge and
@@ -246,7 +249,9 @@ feature, written before the pull request, not one per commit.
   moves your checkout, every skill's triggers fit in Claude Code's
   listing, and updating the collection in the Postman app no longer fails
   when a request or saved response has a number or true/false as a header
-  value, and a new install's setup asks each preference only once.
+  value, and a new install's setup asks each preference only once. Adding
+  a product later also marks the update questions it just asked, so the
+  next update doesn't ask them again.
 - The agent learns how each product works. Domain knowledge (concepts, their
   states, rules, roles, integrations and how they connect, every fact with its
   source) lives in `domain-knowledge/` in the product's working directory. It
