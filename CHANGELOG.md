@@ -45,6 +45,17 @@ feature, written before the pull request, not one per commit.
   whether to connect a team repo (not now, connect, or create a new one)
   and how colleagues' changes arrive (by themselves, ask, only tell, or on
   request); you pick the team branch when the repo has several.
+  Sharing is safer too: if a colleague renames or removes a product's folder
+  in the team repo, Claude stops and asks instead of deleting your
+  knowledge, and linking to the new folder keeps everything in step. A pull
+  request closed without merging no longer leaves files waiting (a `forget`
+  command covers hosts Claude can't ask), and a second product waits until
+  the first one's pull request is merged, so the two never conflict. The
+  secret check respects the not-a-secret marker on every line it flags,
+  shows each finding once and gives line numbers in JSON. The session-start
+  check finishes in time even when the server is slow, and Claude tells you
+  when a colleague's merge renumbers one of your domain questions and fixes
+  the number in your unshared notes.
 - Several tested tickets can go to the team as one knowledge pull request.
   After a task that changed the knowledge, Claude asks: send now, add to the
   batch and send later, or don't send. The batch stays on your machine (each
@@ -138,6 +149,11 @@ feature, written before the pull request, not one per commit.
   names?" for names like `..._BACKOFFICE_PASSWORD`, and "Move these
   accounts to variables with the proposed names?" for logins it finds in
   plain text (by file and line, never the value).
+  Two test accounts with the same role each get their own login variables
+  (`ACME_STAGING_REVIEWER_2_EMAIL`) instead of one overwriting the other,
+  the login scan never shows a password, and names that only look personal
+  (such as `SONAR_TOKEN`) wait for your choice before they reach the project
+  file or 1Password.
 - Missing secrets are filled in with you. When a login or key has no value
   (the setup check, an update, a test stopped at sign-in, or "uzupełnij
   sekrety"), Claude first asks once with the list: each name, what it's
@@ -151,6 +167,11 @@ feature, written before the pull request, not one per commit.
   like your own token or e-mail is asked
   about, and you can add names to your personal list so they never go into
   the project file. No update question.
+  A name left empty in 1Password is offered to fill in the same way, missing
+  API tokens and the Jira sign-in open your own file at the line instead of
+  a hidden prompt, and the setup check warns when the secrets file or
+  `config/` isn't gitignored and sends you to the update only while the
+  fixing migration is still pending.
 - The agent works as a tester: it follows the agreed test cases, asks
   before doing anything differently (other data, a skipped step, a
   workaround), announces each step against the plan, and treats code and
