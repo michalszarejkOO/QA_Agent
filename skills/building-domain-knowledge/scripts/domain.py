@@ -97,6 +97,9 @@ LOG_KINDS = ("build", "finding", "decision", "question", "refresh", "fix")
 
 # Sections whose bullets are facts and must carry a {source} tag.
 SECTIONS_WITHOUT_SOURCES = ("tested in", "open questions")
+# Where a concept lives (endpoints, screens, tables) is only ever shown by code or
+# the app: those lines need a source but are not rules waiting for a decision.
+SECTIONS_OF_LOCATIONS = ("where in the app",)
 
 # Intended sources say how the product should work, actual ones how it does work (bugs included).
 # Only an intended source makes a fact usable as an expected result; see note-format.md.
@@ -521,6 +524,18 @@ def cmd_index(args):
     print(f"{readme}: {len(domain.concepts)} concepts")
 
 
+def definition_text(concept):
+    """The definition paragraph: the text between the `# Title` line and the first `## ` section."""
+    lines = []
+    for line in concept.body.splitlines():
+        if line.startswith("## "):
+            break
+        if line.startswith("# ") or not line.strip():
+            continue
+        lines.append(line.strip())
+    return " ".join(lines)
+
+
 def known_issue_warnings(root, concept, fact):
     """Warnings for a `bug:` or `issue:` source that names no known-issues file, or one that is gone.
 
@@ -570,9 +585,16 @@ def cmd_lint(args):
         for linked in sorted(concept.mentions | {relation.target for relation in concept.relations}):
             if linked not in domain.concepts:
                 errors.append(f"{name}: [[{linked}]] has no note (concepts/{linked}.md)")
+        definition = definition_text(concept)
+        if definition and not SOURCE_TAG.search(definition):
+            warnings.append(f"{name}: the definition has no {{source}}; end it with one, like every fact")
         for fact in concept.facts:
             if fact.section.lower() in SECTIONS_WITHOUT_SOURCES:
                 continue
+            kinds = {source_kind(source) for source in fact.sources}
+            if "issue" in kinds and not kinds & set(INTENDED_KINDS):
+                warnings.append(f"{name} / {fact.section}: 'issue:' needs an intended source next to it "
+                                f"(who agreed the gap is planned) on '{shorten(fact.text)}'")
             if not fact.sources:
                 warnings.append(f"{name} / {fact.section}: no {{source}} on '{shorten(fact.text)}'")
             for source in fact.sources:
@@ -582,7 +604,9 @@ def cmd_lint(args):
                     warnings.append(f"{name}: '{source}' should be 'user: NAME YYYY-MM-DD' (the tester who "
                                     "confirmed it and the date; the older 'user: YYYY-MM-DD' is fine too)")
             warnings.extend(known_issue_warnings(root, concept, fact))
-        unconfirmed = status_counts(concept).get("actual-only", 0)
+        unconfirmed = sum(1 for fact in concept.facts
+                          if fact.section.lower() not in SECTIONS_WITHOUT_SOURCES + SECTIONS_OF_LOCATIONS
+                          and fact_status(fact) == "actual-only")
         if unconfirmed:
             warnings.append(f"{name}: {unconfirmed} actual-only facts (code or behaviour, nothing says it should be so); "
                             "ask the user before using them as rules")

@@ -20,17 +20,17 @@ A customer's purchase of one or more products, paid in one payment.
 {spec: Ordering process (Confluence 123456)}
 
 ## Lifecycle
-- NEW → PAID: the payment gateway confirms the payment (`POST /payments/callback`) {code: api@stage:OrderService.java#markPaid; observed: ABC-231 2026-11-12 stage}
-- PAID → CANCELLED: the customer cancels before shipping; refused with 409 after SHIPPED {observed: ABC-424 2026-11-12 stage}
+- NEW → PAID: the payment gateway confirms the payment (`POST /payments/callback`) {spec: Ordering process (Confluence 123456); code: api@stage:OrderService.java#markPaid; observed: ABC-231 2026-11-12 stage}
+- PAID → CANCELLED: the customer cancels before shipping; refused with 409 after SHIPPED {ticket: ABC-424; observed: ABC-424 2026-11-12 stage}
 
 ## Rules
 - A customer holds at most 5 unpaid orders at once {code: api@stage:OrderLimits.java; ticket: ABC-458}
 - A cancelled order can't be paid again {user: anna 2026-12-05; observed: ABC-424 2026-12-05 stage}
 
 ## Relations
-- placed by [[customer]] {code: api@stage:Order.java}
+- placed by [[customer]] {spec: Ordering process (Confluence 123456); code: api@stage:Order.java}
 - paid through [[payment]]: one payment per order {spec: Ordering process (Confluence 123456)}
-- shown on [[customer-dashboard]] {observed: ABC-282 2026-11-27 stage}
+- shown on [[customer-dashboard]] {ticket: ABC-282; observed: ABC-282 2026-11-27 stage}
 
 ## Where in the app
 - API: `GET /orders`, `POST /orders/{id}/cancel` {code: api@stage:OrderController.java}
@@ -76,6 +76,9 @@ a verb; elsewhere a link counts as "mentions".
 
 Every bullet in Lifecycle, Rules, Relations and Where in the app ends with its
 sources in braces, separated by `;`. The definition paragraph ends with one too.
+Where in the app only says where the concept lives, so `code` or `observed`
+alone is enough there: lint doesn't count those lines as actual-only facts
+to ask about.
 
 Sources are of two sides, and the difference is the point of this format:
 
@@ -112,8 +115,11 @@ whenever you use or quote a fact.
 **Who confirmed it.** In a shared team repo several testers answer
 questions, so a `user:` source names who did: `user: NAME YYYY-MM-DD`, NAME
 being the tester's short name from `domain.py tester` (the first word of
-`git config user.name`, in lower case; set `git config --global user.name`
-if it prints nothing). The older form without a name, `user: 2026-12-03`,
+`git config user.name`, in lower case). Without a git name it falls back
+to the computer's login name (`$USER`), which teammates may not recognise:
+when `domain.py tester` prints a login rather than a first name, suggest
+`git config --global user.name "First Last"`; it prints nothing when
+neither is set. The older form without a name, `user: 2026-12-03`,
 stays valid; `lint` warns only when the date is missing.
 
 A fact becomes **agreed** in two ways only: an intended source that already

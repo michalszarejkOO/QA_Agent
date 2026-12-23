@@ -126,7 +126,9 @@ and bug questions:
    Preference `updateDomainKnowledge` decides only for findings that need no
    decision. A contradiction, behaviour nothing confirms, a changed spec or
    an answer to an open question is **always asked**, in every mode, with
-   the options "Tak ma działać", "To bug", "Nie wiem / zapytam".
+   the options "Tak ma działać", "To bug", "Nie wiem / zapytam" and, when a
+   ticket still in progress will settle it, "Czekamy na ABC-123" (the
+   question is parked until that ticket passes QA, see below).
 
 The defaults are `ask`. Nothing is written silently unless the user chose
 `auto`, and `auto` never skips a question.
@@ -183,7 +185,8 @@ three, in one message (`scripts/questions_hook.py`):
 
 The questions are shared by the team: everyone sees every one, and anyone
 who knows the answer may give it. `Ask: user (anna)` only says who most
-likely knows (the name is the first word of your `git config user.name`);
+likely knows (the name is the first word of your `git config user.name`,
+or your computer's login name when git has none);
 plain `user` is for anyone. "zadaj mi pytania domenowe" goes through them
 in this order: yours (no name or yours), those asked of another tester
 (answer if you know), those asked of the PO or the team (answer if you know

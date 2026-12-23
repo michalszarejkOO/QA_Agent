@@ -55,7 +55,9 @@ manual QA execution, used the same way:
   ticket") — `domain.py related` prints the facts of the concepts the ticket
   touches with a status. Only `[agreed]` and `[intended-only]` facts give
   expected results the ticket leaves out; an `[actual-only]` one (the app does
-  it, nothing says it should) is a question, never an expected result. Linked
+  it, nothing says it should) is a question, never an expected result: leave
+  its expected result open in the case ("to be confirmed") and keep it for
+  step 8. Linked
   concepts suggest side-effect cases, offered as optional, not added to the
   ticket's scope.
 - **Testing knowledge**, when the working directory has
@@ -130,7 +132,12 @@ case:
    per `updateProjectSkill`, as configure-project
    `references/preferences.md`, "After a test run", step 4 says; when they
    changed the knowledge, end with "Offering to publish the knowledge" from
-   the same file.
+   the same file. Domain questions the cases raised (an `[actual-only]` fact
+   an expected result needed, the ticket and the notes disagreeing, a rule
+   nothing states) go to `building-domain-knowledge` as domain findings in
+   its finding format, per `updateDomainKnowledge`; a decision is always
+   asked, and an answer fills in the open expected result. Inside a ticket
+   run, return them with the run's other findings instead.
 
 ### Output
 

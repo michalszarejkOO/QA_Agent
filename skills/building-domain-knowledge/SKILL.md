@@ -72,7 +72,7 @@ domain folder):
 | `stats DIR` | Concepts, relations, facts per status, open questions |
 | `questions DIR [--for user\|po\|team\|all] [--count]` | Every open question (default `all`), each in full, in three groups: yours (`Ask: user` with your name or none), asked of another tester, asked of the PO or the team; `--for` narrows to one `Ask:` kind |
 | `questions DIR --waiting [--for ...]` | The questions parked until a ticket moves, with their ticket keys, in the same groups |
-| `tester` | This tester's short name for `{user: NAME YYYY-MM-DD}` and `Ask: user (NAME)`: the first word of `git config user.name`, lower case |
+| `tester` | This tester's short name for `{user: NAME YYYY-MM-DD}` and `Ask: user (NAME)`: the first word of `git config user.name`, lower case; without one, the computer's login name (`$USER`), so suggest setting the git name |
 
 ## Rules
 
