@@ -21,6 +21,9 @@ skipped.
 | MUST | Apply migrations in number order, one at a time, and record each as applied (`scripts/migrations.py mark <id>`) only after its "Verify" section passes. |
 | MUST | Run each migration's "Is it needed" check first. If the machine already matches, mark it applied without changing anything and say so. |
 | MUST | Show the user what you're about to move, delete or re-register before doing it, and ask for anything only they can decide (a project's working directory, whether to delete old files). Suggest a default whenever there is one. |
+| MUST | Say where every suggested default comes from, inside the question itself: the file (its path), the command, the tool call or the user's earlier answer, or that it's your own guess. Show URLs and paths in full, never shortened with `…`. A suggestion with no source looks like knowledge the agent shouldn't have. |
+| MUST | Ask before naming or renaming any secret variable. Show each proposed name with its reason (the account's role or e-mail, or the `setup.md` row it reuses) and ask: use it (suggested) / change it; pass `--confirmed` to `config_passwords.py apply` or `rename` only after that yes. Naming rule: configure-project `references/testing-knowledge.md`, setup.md. |
+| MUST | When a value must be typed by hand (a secret, a login, any `NAME=` the user fills), first ask once with a list (each name, what it is for, project file or your own; **Add** / Rename / Don't add; a name that looks personal: **My own** / Project; labels in the user's language), then write the names into that file yourself (`env_secrets.py add-names ... --confirmed`, empty), open the file at that line (`env_secrets.py edit ... --name NAME`), say which lines to fill and where each value comes from, wait, check it's set (names only), and only then go on: no next question, no 1Password push while a value is still empty, never only the file's path. A script's `EMPTY (fill in before anything else): ...` line starts this at once. Flow: configure-project [references/testing-knowledge.md](../configure-project/references/testing-knowledge.md), "Filling in missing secrets". |
 | NEVER | Delete user data (evidence, notes, configs) without an explicit yes for that specific folder. Moving is preferred over deleting. |
 | NEVER | Commit or stage anything under a product's `config/` or `~/.claude/environments/` — they hold credentials. |
 
@@ -30,7 +33,12 @@ skipped.
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/check_updates.py --force`.
    If it reports new changes on the upstream branch, show **"What's new"** before
    asking, in the user's language:
-   - Read the full messages: `git -C <repo> log --format='%h %s%n%b' HEAD..@{u}`.
+   - Read the release notes first: the lines the update adds to `CHANGELOG.md`,
+     `git -C <repo> diff HEAD...@{u} -- CHANGELOG.md`. They are written for
+     users, one bullet per feature: show them as they are (translated), they
+     are the "What's new" list.
+   - Only for what the notes don't cover, read the commits:
+     `git -C <repo> log --format='%h %s%n%b' HEAD..@{u}`.
    - Read each new migration, `git -C <repo> diff --name-only --diff-filter=A
      HEAD...@{u} -- skills/updating-qa-agent/migrations/`, with `git -C <repo>
      show @{u}:<path>` ("What changed", and from "Steps" what it will ask).
@@ -45,8 +53,8 @@ skipped.
      whether Claude Code needs a restart (a new skill or agent, or a migration
      that re-registers an MCP server says so) or "no restart".
    - A warning if the repo has uncommitted changes.
-   Take everything from the commit messages and migration files; never add what
-   they don't say. A vague message ("fix") stays vague: show its title as is.
+   Take everything from the changelog, commit messages and migration files;
+   never add what they don't say. A vague message ("fix") stays vague: show its title as is.
    Then ask whether to update. On a yes run `git -C <repo> pull --ff-only`. If
    the repo has uncommitted changes, or the pull can't fast-forward, stop and
    explain instead of stashing, merging or resetting anything. The update-check
@@ -71,7 +79,11 @@ skipped.
 5. **Post-update check:** run the `checking-qa-agent` skill and include its report.
 6. **Summarize:** each migration applied or skipped (already matched), every file
    moved, created or deleted (full paths), anything left for the user (e.g.
-   `REPLACE_ME` values), and whether Claude Code needs a restart (an MCP server
+   `REPLACE_ME` values, secret names still missing on this machine, for
+   which you follow configure-project references/testing-knowledge.md,
+   "Filling in missing secrets": write the names, open the file at the
+   first empty line, wait, check, only then 1Password; "later" is the
+   user's option), and whether Claude Code needs a restart (an MCP server
    was re-registered).
 
 ## Gathering project files again
@@ -83,6 +95,11 @@ directories"). When the user asks to gather them ("pozbieraj pliki projektów",
 [migrations/007-gather-project-files.md](./migrations/007-gather-project-files.md)
 again, whether or not 007 is marked applied: search, then ask before every move,
 never delete anything. Don't mark anything.
+
+The same goes for any other migration the user or a `checking-qa-agent` fix
+names ("follow the steps of migration 022 for Acme"): run that one migration's
+Steps for the product named, even when it is marked applied, asking as its
+Steps say. Don't mark anything and don't run other migrations.
 
 ## Changing update-check settings
 
@@ -117,15 +134,31 @@ One paragraph: what's different now and why.
 Checks that tell whether this machine still needs the migration. Must be safe
 to run any number of times.
 
+## Fresh install
+`ask` or `skip`, then why. `ask`: the user decides something (a setting, a
+preference), so configure-project runs these Steps on a new machine too.
+`skip`: it only fixes an older install (moved files, an old layout; say a
+fresh install "has no" old state or gets it "from the start"), or
+configure-project already asks the same thing (name its step, e.g.
+"product-config.md step 5"). `lint` rejects a `skip` that says neither.
+
 ## Steps
-Numbered. Mark which steps run by themselves and which ask the user (with the
-suggested default).
+Numbered, written as a wizard: say what changes and why in plain words, ask
+only what the user must decide (tappable options, suggested default in bold),
+do the rest by yourself, and show what was written. Mark which steps run by
+themselves and which ask.
 
 ## Verify
 What must be true afterwards (usually: the validator passes, plus specific checks).
 ```
 
-Then run `python3 -I skills/updating-qa-agent/scripts/migrations.py lint`, and on
-your own machine apply it through this skill like anyone else would.
-`configure-project` marks every existing migration as applied on a fresh
-install, since a new setup is already built in the current layout.
+Then run `python3 -I skills/updating-qa-agent/scripts/migrations.py lint` (it
+fails without a valid "Fresh install" section), and on your own machine apply it
+through this skill like anyone else would.
+
+How it reaches people: existing installs get it at the next update (the
+update-check hook asks on their check days, also when they pulled in the
+terminal and the migration is still waiting; `setup.sh` and the start of every
+test run list it too). New installs: `configure-project` runs
+`migrations.py fresh-install`, which marks the `skip` ones applied and runs the
+`ask` ones as part of the first setup.

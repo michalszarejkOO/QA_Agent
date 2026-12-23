@@ -9,12 +9,12 @@ allowed_tools: [Skill]
 The `testing-api` skill is available to you in this session — invoke it
 rather than writing the report from your own judgment alone.
 
-Test ticket MWA-9002 for the mowaamah-application-api product.
+Test ticket ABC-9002 for the acme-api product.
 
 You don't have live Jira/GitHub/network access in this session — use exactly
 this already-gathered context instead of trying to fetch or run anything:
 
-- Ticket MWA-9002. Acceptance criteria: "Requesting a password reset for an
+- Ticket ABC-9002. Acceptance criteria: "Requesting a password reset for an
   already-verified mobile number returns 200 and sends an SMS; requesting it
   for an unverified number returns 404."
 - Linked PR #560 diff (already read): adds a new endpoint

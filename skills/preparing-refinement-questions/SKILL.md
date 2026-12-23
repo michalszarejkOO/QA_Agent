@@ -15,10 +15,24 @@ picked up for dev/QA refinement).
 
 ## Sources
 
+When the product config has `sharedRepo`, bring the team's news first:
+`sharing-qa-projects`, "Before a task".
+
 - The Jira ticket: summary, description, existing acceptance criteria, comments,
-  linked issues. Fetch with the Atlassian MCP tools, or use what's already pasted in.
+  linked issues. Read it with the `reading-jira-tickets` skill, or use
+  what's already pasted in. A question already answered in a comment isn't a question.
 - A linked Figma design, if referenced — states/variants it shows that the ticket
   text doesn't mention are exactly the kind of gap this skill surfaces.
+- The product's domain notes, when its working directory has
+  `domain-knowledge/README.md` (`building-domain-knowledge`, "Using it for a
+  ticket"): a ticket that contradicts how the product works today, a linked
+  concept it may affect without saying so (a status another screen or role
+  reads), and open questions in `open-questions.md` on the same concepts are
+  all questions worth asking. Name the note or Q number behind each.
+  Without a ticket (the session-start reminder offered the PO's and the
+  team's list), the questions come from
+  `domain.py questions <workDir>/domain-knowledge --for po` and `--for team`:
+  group them by concept, each standing on its own with its Q number.
 
 No ticket content available at all → ask for it rather than inventing questions
 about nothing.
@@ -49,8 +63,8 @@ already described, phrased as a question, not a design suggestion.
 
 ## Procedure
 
-1. Read the ticket's summary, description, and existing acceptance criteria (and the
-   Figma design, if linked).
+1. Read the ticket's summary, description, existing acceptance criteria and comments
+   with `reading-jira-tickets` (and the Figma design, if linked).
 2. List every gap using the categories above, one pass per category rather than one
    ticket-wide skim — it's easy to miss a category by reading straight through.
 3. Turn each gap into a direct, answerable question — not a comment or observation.

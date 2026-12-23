@@ -3,12 +3,33 @@
   "environment": "staging",
   "workDir": "~/Projects/acme",
   "projectSkill": "~/Projects/acme/skills/acme",
+  "secrets": {
+    "source": "1password",
+    "onePassword": {
+      "vault": "Acme QA",
+      "item": "QA_AGENT_ACME_ENV_LOCAL"
+    },
+    "notes": "Where a tester gets the product's secrets (the values behind every passwordEnv, plus what testing-knowledge/setup.md lists at level project). One block per product: every environment file of the same workDir carries the same one. 'source' is '1password' (one Secure Note item in the team's vault holds the product's secrets file; project_secrets.py pull writes it to <workDir>/.env.project.<product>, e.g. .env.project.acme, push sends that whole file; your own tokens in ~/.claude/environments/.env.local never go), 'manual' (a person hands the values over; setup.md says who) or 'none' (the product has no secrets). The values themselves are never in this file."
+  },
+  "sharedRepo": {
+    "url": "git@github.com:example-org/qa-knowledge.git",
+    "clone": "~/Projects/qa-knowledge",
+    "branch": "main",
+    "path": "acme",
+    "notes": "Optional: the team knowledge repo this product's knowledge is shared through (sharing-qa-projects; written by team_repo.py join, link or add-product). One block per product: every environment file of the same workDir carries the same one. 'url' any git remote, 'clone' this machine's clone of it (one per repo, never the workDir), 'branch' the team branch pull requests go to, 'path' the product's folder in the repo. Optional 'folders' maps domain-knowledge / testing-knowledge / skills to other names the repo uses; optional 'host' (github, bitbucket-cloud, bitbucket-server, gitlab, local, other) when the URL doesn't tell. What was last synced is kept in environments/knowledge-sync/, not here."
+  },
   "ticketPrefixes": ["ACME"],
+  "domainKnowledge": {
+    "tickets": "passed-qa",
+    "passedStatuses": ["Ready for release", "Done"],
+    "code": "verify",
+    "notes": "Optional: which sources feed the domain notes (building-domain-knowledge, references/bootstrap.md, 'Which sources count'). One block per product: every environment file of the same workDir carries the same one, and it is shared with the team in project.json. 'tickets': passed-qa (default; only tickets that are in, or have passed through, one of 'passedStatuses'), done (any ticket in a done-category status) or all (every ticket; one not finished becomes an open question, never a fact). 'passedStatuses': the Jira status names that mean a ticket passed QA in this project, required for passed-qa. 'code': verify (default; the code confirms a fact a passed ticket or the spec states, or raises an open question, never a fact of its own), names-only (names of entities, statuses, endpoints, routes only) or off. Tickets are always read in full, with comments."
+  },
   "targetBranch": "staging",
   "basicAuth": {
-    "username": "acme",
-    "password": "REPLACE_ME",
-    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none."
+    "usernameEnv": "ACME_STAGING_BASIC_AUTH_USERNAME",
+    "passwordEnv": "ACME_STAGING_BASIC_AUTH_PASSWORD",
+    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none. 'usernameEnv' and 'passwordEnv' name the variables in <workDir>/.env.project.<product> that hold the username and the password; neither is ever written in this file."
   },
   "surfaces": {
     "app": {
@@ -16,9 +37,10 @@
       "repo": "~/Projects/acme-app",
       "login": {
         "method": "email_password",
-        "email": "qa@example.com",
-        "password": "REPLACE_ME",
-        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form."
+        "role": "customer",
+        "emailEnv": "ACME_STAGING_CUSTOMER_EMAIL",
+        "passwordEnv": "ACME_STAGING_CUSTOMER_PASSWORD",
+        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form. 'emailEnv' (or 'usernameEnv' for a username login) and 'passwordEnv' are the names of variables in <workDir>/.env.project.<product> (read with env_secrets.py get NAME --workdir <workDir> right before typing them), never the login or the password itself. 'role' (optional) says whose account it is; the variable names come from it: <PRODUCT>_<ENV>_<ROLE>_EMAIL / _PASSWORD, never the surface name."
       }
     },
     "backoffice": {
@@ -26,8 +48,9 @@
       "repo": "~/Projects/acme-backoffice",
       "login": {
         "method": "email_password",
-        "email": "qa@example.com",
-        "password": "REPLACE_ME"
+        "role": "reviewer",
+        "emailEnv": "ACME_STAGING_REVIEWER_EMAIL",
+        "passwordEnv": "ACME_STAGING_REVIEWER_PASSWORD"
       }
     },
     "mobile": {

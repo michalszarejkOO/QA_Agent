@@ -5,7 +5,7 @@
 # Also creates ~/.claude/environments/ (the index of product configs) and the
 # repo's `environments` link to it, removes product-config symlinks whose
 # project folder is gone, and installs the 1Password CLI (op) if a product
-# publishes to 1Password and it's missing.
+# publishes to 1Password (or keeps its project secrets there) and it's missing.
 #
 # Safe to re-run: already-correct symlinks are left alone, anything else in the
 # way is backed up to <path>.bak before the symlink is created.
@@ -36,7 +36,9 @@ for skill_dir in "$REPO_ROOT"/skills/*/; do
   link "$REPO_ROOT/skills/$name" "$CLAUDE_DIR/skills/$name"
 done
 
-link "$REPO_ROOT/agents/qa-tester.md" "$CLAUDE_DIR/agents/qa-tester.md"
+for agent in "$REPO_ROOT"/agents/*.md; do
+  link "$agent" "$CLAUDE_DIR/agents/$(basename "$agent")"
+done
 
 # Skills that were renamed or merged away. Their old links point at folders that
 # no longer exist; remove them when they're dangling (never a real folder or a
@@ -51,9 +53,13 @@ for name in $RETIRED_SKILLS; do
 done
 
 # Product configs live in each project's <workDir>/config/; ENV_DIR only holds
-# symlinks to them (plus the shared atlassian-connectors.json, evidence.json, qa-agent-updates.json).
+# symlinks to them (plus the shared atlassian-connectors.json, evidence.json, qa-agent-updates.json,
+# postman.json, qa-agent-preferences.json, handoff.json; project-repo.json only
+# from an older QA_Agent, which migration 024 removes).
 mkdir -p "$ENV_DIR"
 link "$ENV_DIR" "$REPO_ROOT/environments"
+# The user's own secrets (tokens used in every project), readable only by them.
+python3 -I "$REPO_ROOT/skills/configure-project/scripts/env_secrets.py" init | grep -v '^exists:' || true
 for cfg in "$ENV_DIR"/*.json; do
   if [ -L "$cfg" ] && [ ! -e "$cfg" ]; then
     echo "removed: $cfg (dangling, pointed at $(readlink "$cfg"))"
@@ -70,7 +76,7 @@ if git -C "$REPO_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
     echo "ok:      git hooks (.githooks) enabled"
   elif [ -z "$current_hooks" ]; then
     git -C "$REPO_ROOT" config core.hooksPath .githooks
-    echo "linked:  git hooks enabled (core.hooksPath=.githooks): pulls and branch switches now re-run setup.sh"
+    echo "linked:  git hooks enabled (core.hooksPath=.githooks): pulls and branch switches now re-run setup.sh, commits are checked for product names"
   else
     echo "skipped: git hooks: core.hooksPath is already '$current_hooks'; call .githooks/qa-agent-sync from your own hooks"
   fi
@@ -92,19 +98,43 @@ fi
 echo
 python3 -I "$REPO_ROOT/skills/updating-qa-agent/scripts/register_update_hook.py" || true
 
-# The 1Password CLI is required once a product publishes its API collection or
-# environments (which hold tokens) to 1Password (api.publish in its config).
-# configure-project and migration 006 install it when that's chosen; this keeps it
-# installed. Setups without such a product (e.g. UI testing only) don't need it.
+# Keep products linked to a team knowledge repo in step (sharing-qa-projects):
+# colleagues' knowledge and their open pull requests at session start. Silent
+# until a product config has a sharedRepo block.
+python3 -I "$REPO_ROOT/skills/sharing-qa-projects/scripts/register_sync_hook.py" || true
+
+# Point out when a conversation grows large, so the work can be handed off to a
+# fresh session (session-handoff skill). What it does is set in
+# environments/handoff.json (ask / auto / never).
+python3 -I "$REPO_ROOT/skills/session-handoff/scripts/register_handoff_hook.py" || true
+# Remind of the domain knowledge's open questions (building-domain-knowledge):
+# the user's at most once a day (askDomainQuestions: ask / auto / never), the
+# PO's and team's weekly (remindPoTeamQuestions: weekly / daily / never).
+python3 -I "$REPO_ROOT/skills/building-domain-knowledge/scripts/register_questions_hook.py" || true
+# The context status line (ctx turns yellow at the handoff threshold, red 20k
+# later), only for those who chose it ("statusLine": "qa-agent" in handoff.json).
+if [ "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("statusLine",""))' "$ENV_DIR/handoff.json" 2>/dev/null)" = "qa-agent" ]; then
+  python3 -I "$REPO_ROOT/skills/session-handoff/scripts/register_statusline.py" || true
+fi
+
+# The 1Password CLI is required once a product publishes its API collection with
+# its environments (which hold tokens) to 1Password (api.publish.target), or keeps
+# its project secrets (.env.project.<product>) in a 1Password item (secrets.source).
+# configure-project and migrations 006 and 023 install it when that's chosen; this
+# keeps it installed. Setups without such a product (e.g. UI testing only) don't need it.
 needs_op=$(python3 -I - "$ENV_DIR" <<'PY'
 import json, sys
 from pathlib import Path
 for f in Path(sys.argv[1]).glob("*.json"):
     try:
-        pub = (json.loads(f.read_text()).get("api") or {}).get("publish") or {}
+        data = json.loads(f.read_text())
+        pub = (data.get("api") or {}).get("publish") or {}
+        secrets = data.get("secrets") or {}
     except (ValueError, OSError, AttributeError):
         continue
-    if "1password" in (pub.get("collection"), pub.get("environments")):
+    publishes = "1password" in str(pub.get("target", "")) or "1password" in (pub.get("collection"), pub.get("environments"))
+    keeps_secrets = isinstance(secrets, dict) and secrets.get("source") == "1password"
+    if publishes or keeps_secrets:
         print("yes")
         break
 PY
@@ -116,7 +146,7 @@ elif command -v op >/dev/null 2>&1; then
   echo "ok:      1Password CLI ($(op --version 2>/dev/null))"
 elif [ -n "${QA_AGENT_HOOK:-}" ]; then
   # Run from a git hook: never install anything in the middle of a pull.
-  echo "missing: 1Password CLI (op), required by a product that publishes to 1Password; run ./setup.sh"
+  echo "missing: 1Password CLI (op), required by a product that uses 1Password; run ./setup.sh"
 elif command -v brew >/dev/null 2>&1; then
   echo "installing: 1Password CLI (brew install --cask 1password-cli)"
   if brew install --cask 1password-cli; then
@@ -126,17 +156,18 @@ elif command -v brew >/dev/null 2>&1; then
     echo "FAILED:  1Password CLI install; run 'brew install --cask 1password-cli' yourself"
   fi
 else
-  echo "missing: 1Password CLI (op), required by a product that publishes to 1Password. Install it from"
+  echo "missing: 1Password CLI (op), required by a product that uses 1Password. Install it from"
   echo "         https://developer.1password.com/docs/cli/get-started/ (or via Homebrew),"
   echo "         then turn on 1Password app > Settings > Developer > Integrate with 1Password CLI."
 fi
 
 echo
-echo "Skills and agent linked into $CLAUDE_DIR, and $ENV_DIR is ready."
+echo "Skills and agents linked into $CLAUDE_DIR, and $ENV_DIR is ready."
 
 product_files=$(find "$ENV_DIR" -maxdepth 1 -name '*.json' \
   ! -name atlassian-connectors.json ! -name evidence.json ! -name qa-agent-migrations.json \
-  ! -name qa-agent-updates.json | head -1)
+  ! -name qa-agent-updates.json ! -name postman.json ! -name qa-agent-preferences.json \
+  ! -name handoff.json ! -name project-repo.json | head -1)
 MIGRATIONS_DIR="$REPO_ROOT/skills/updating-qa-agent/scripts"
 MIGRATIONS="$MIGRATIONS_DIR/migrations.py"
 if [ -z "$product_files" ]; then

@@ -17,12 +17,43 @@ setting is left as it is. Safe to run any number of times.
 import json
 import os
 import shlex
+import stat
 import sys
+import tempfile
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().with_name("check_updates.py")
 COMMAND = f"python3 -I {shlex.quote(str(SCRIPT))} --hook"
 MATCHER = "startup|resume|clear"
+
+
+def write_json(path, data):
+    """Writes the JSON file in one step: through a link to its real file, via a temporary file of its own.
+
+    A settings.json that is a link (kept in a dotfiles repo) stays a link; the
+    temporary file has a unique name next to the real file, so two runs never
+    share one, and the file keeps its permissions.
+    """
+    real = Path(os.path.realpath(str(path)))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    if real.exists():
+        mode = stat.S_IMODE(real.stat().st_mode)
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    descriptor, temporary = tempfile.mkstemp(dir=str(real.parent), prefix=f".{real.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(temporary, mode)
+        os.replace(temporary, str(real))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def settings_path():
@@ -35,6 +66,10 @@ def ours(hook):
 
 
 def main():
+    # --help only prints this text: it must never register anything.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__.strip())
+        return 0
     path = settings_path()
     try:
         data = json.loads(path.read_text()) if path.exists() else {}
@@ -64,10 +99,7 @@ def main():
         groups.append({"matcher": MATCHER,
                        "hooks": [{"type": "command", "command": COMMAND, "timeout": 15}]})
         action = "added"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    tmp.replace(path)
+    write_json(path, data)
     print(f"linked:  QA_Agent update check {action} as a SessionStart hook in {path}")
     return 0
 
