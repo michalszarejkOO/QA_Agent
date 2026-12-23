@@ -47,7 +47,7 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   - A pool of interchangeable test credentials (e.g. customer accounts by role):
     pick a random entry from the matching category each run, never the first
     one or the one you used last.
-  - Role-labeled accounts (admin, auditor) aren't interchangeable: use the one
+  - Role-labeled accounts (admin, reviewer) aren't interchangeable: use the one
     the scenario needs, and test each role directly when the ticket or PR
     touches logic shared across roles.
   - No matching file: use what the delegation supplied; report a blocker only

@@ -50,7 +50,7 @@ notes, run output and secrets never leave a tester's machine.
 | --- | --- | --- |
 | Answers | How does the product work? | How do I test it? |
 | Holds | Concepts (an order, a payment), their statuses and transitions, rules, roles, integrations, how concepts connect | Environments and their quirks, logins and test data, DB access, payments on test environments, the API collection, UI testing rules, project rules, what is not a bug, known issues, `setup.md`, SQL recipes, data files, scripts |
-| Example | "An audit request can't be cancelled after it's paid" | "On stage, payments are mocked: pay with the callback script" |
+| Example | "An order can't be cancelled after it's paid" | "On stage, payments are mocked: pay with the callback script" |
 | Layout | `README.md` (concept index), `concepts/<slug>.md`, `open-questions.md`, `log.md` | `README.md` (topic index), one file per topic, `log.md`, `setup.md`, `known-issues/`, `sql/`, `files/`, `scripts/` |
 | Kept by | `building-domain-knowledge` (this skill) | `configure-project`, references/testing-knowledge.md |
 
@@ -209,8 +209,8 @@ The last day each reminder spoke, per product, is kept in
   `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGE_DB_PASSWORD`,
   `ACME_ALL_SENTRY_TOKEN` (same on every environment). A personal one has no
   environment (`BITBUCKET_API_TOKEN`). A login names whose account it is,
-  not the part of the app: `ACME_STAGE_AUDITOR_EMAIL`,
-  `ACME_STAGE_AUDITOR_PASSWORD`, never `ACME_STAGE_BACKOFFICE_PASSWORD`.
+  not the part of the app: `ACME_STAGE_REVIEWER_EMAIL`,
+  `ACME_STAGE_REVIEWER_PASSWORD`, never `ACME_STAGE_BACKOFFICE_PASSWORD`.
   The agent proposes every new name with its reason and asks before using
   it.
 - `testing-knowledge/setup.md` lists every name: level (`project` or

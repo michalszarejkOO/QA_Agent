@@ -2,7 +2,7 @@
 
 ## A concept note
 
-`concepts/<slug>.md`, slug in lowercase words joined by `-` (`audit-request`).
+`concepts/<slug>.md`, slug in lowercase words joined by `-` (`purchase-order`).
 Create it with `domain.py new`, which writes this shape:
 
 ```markdown

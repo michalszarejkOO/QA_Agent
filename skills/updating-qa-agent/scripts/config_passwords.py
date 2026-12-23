@@ -48,9 +48,9 @@ login it is, never the part of the app it is used in:
   1. a setup.md row describing the same account (the same e-mail or username
      in its text, or the same role in its name) is reused;
   2. otherwise the account is the login's role (`login.role`, or "Role
-     AUDITOR" in `login.notes`), else the role the e-mail's local part or the
-     username names (auditor@..., admin@...): ACME_STAGING_AUDITOR_EMAIL,
-     ACME_STAGING_AUDITOR_PASSWORD;
+     REVIEWER" in `login.notes`), else the role the e-mail's local part or the
+     username names (reviewer@..., admin@...): ACME_STAGING_REVIEWER_EMAIL,
+     ACME_STAGING_REVIEWER_PASSWORD;
   3. only when none of these says whose account it is, the surface name
      (ACME_STAGING_BACKOFFICE_PASSWORD), marked "ask the user".
 Basic Auth isn't a person's account: ACME_STAGING_BASIC_AUTH_USERNAME.
@@ -92,7 +92,7 @@ ROLE_WORDS = {"admin", "administrator", "superadmin", "auditor", "inspector", "m
               "employee", "employer", "customer", "client", "agent", "officer", "accountant",
               "moderator", "tester", "user", "guest", "member", "partner", "vendor", "teacher",
               "student", "doctor", "patient", "driver", "courier", "merchant", "seller", "buyer"}
-# "Role AUDITOR", "role: auditor", "role=AUDITOR" in a login's notes.
+# "Role REVIEWER", "role: reviewer", "role=REVIEWER" in a login's notes.
 ROLE_IN_NOTES = re.compile(r"\brole\b\s*[:=]?\s*[`'\"]?([A-Za-z][A-Za-z0-9_-]*)", re.IGNORECASE)
 # Folders of a working directory never searched when renaming a variable.
 SKIPPED_FOLDERS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
@@ -113,7 +113,7 @@ class Proposal:
 @dataclass
 class Account:
     """Whose login a login block holds, as far as the config and the project file tell."""
-    role: Optional[str]              # e.g. AUDITOR
+    role: Optional[str]              # e.g. REVIEWER
     role_source: str                 # where the role came from, for the reason text
     identity: Optional[str]          # the e-mail or username (a value: never printed)
 
@@ -213,7 +213,7 @@ def role_from_login_block(block):
 
 
 def role_from_identity(identity):
-    """The role an e-mail's local part or a username names (auditor@..., qa-admin), or None."""
+    """The role an e-mail's local part or a username names (reviewer@..., qa-admin), or None."""
     if not identity:
         return None
     local_part = identity.split("@", 1)[0].split("+", 1)[0]
@@ -536,7 +536,7 @@ def write_config(path, data):
 
 
 def whose_account(account, surface):
-    """'the AUDITOR test account' for a setup.md row.
+    """'the REVIEWER test account' for a setup.md row.
 
     Never the e-mail or username: setup.md goes to the team repo, and the
     login is a variable of its own (migration 034).

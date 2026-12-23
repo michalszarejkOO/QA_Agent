@@ -98,7 +98,7 @@ Checked with status: [PASSED]
 - Valid number (country code followed by the national number) is saved and returned by GET /v1/users/me
 - A second user sending a number already in use gets 409 "Phone number is already in use"; their own number stays unchanged
 - Invalid formats (missing, empty, local 05 format, 8 or 10 digits, letters, +971) return 400
-- No token or an invalid token returns 401, an auditor token 403
+- No token or an invalid token returns 401, a reviewer token 403
 - Not checked: two users saving the same number at the same moment (no way to time it on stage)
 ```
 

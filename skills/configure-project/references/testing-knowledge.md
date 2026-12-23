@@ -17,7 +17,7 @@ the working directory itself is never that repo. The folder names are
 fixed: skills find them as `{workDir}/domain-knowledge/` and
 `{workDir}/testing-knowledge/`.
 
-A fact about how the product should behave ("an audit request can't be
+A fact about how the product should behave ("an order can't be
 cancelled after it's paid") is domain knowledge. How to get there on stage
 ("use the admin account from 1Password item X; stage payments are mocked, wait
 10 seconds after login") is testing knowledge.
@@ -211,7 +211,7 @@ teammate.
 
 **A login's WHAT names the account, not the part of the app**: whose login
 it is, `<SYSTEM>_<ENVIRONMENT>_<ACCOUNT>_EMAIL` / `_USERNAME` / `_PASSWORD`,
-e.g. `ACME_STAGE_AUDITOR_EMAIL` and `ACME_STAGE_AUDITOR_PASSWORD`,
+e.g. `ACME_STAGE_REVIEWER_EMAIL` and `ACME_STAGE_REVIEWER_PASSWORD`,
 `ACME_STAGE_ADMIN_PASSWORD`; never `ACME_STAGE_BACKOFFICE_PASSWORD`, which
 says where it's typed but not whose it is, and so ends up as a second name
 for an account that already has one. Basic Auth in front of an environment
@@ -223,21 +223,21 @@ isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
    reused, never duplicated. A matching value alone never makes two
    accounts one name: every account gets its own variable, so two accounts
    with the same password are two names holding the same value
-   (`ACME_STAGE_AUDITOR_PASSWORD` and `ACME_STAGE_QUALITY_AUDITOR_PASSWORD`);
-2. the login's role in the config (`login.role`, or "Role AUDITOR" in
+   (`ACME_STAGE_REVIEWER_PASSWORD` and `ACME_STAGE_APPROVER_PASSWORD`);
+2. the login's role in the config (`login.role`, or "Role REVIEWER" in
    `login.notes`);
 3. the e-mail's local part or the username when it names a role
-   (`auditor@...`, `admin@...`);
+   (`reviewer@...`, `admin@...`);
 4. the user: ask whose account it is. The surface name (`backoffice`,
    `app`) only when they can't say.
 
 The "What for" of a login row says whose account it is (its role and what
 it's for, never the e-mail or username) and where it's used (the config
-field), e.g. "Password of the AUDITOR test account on stage, used in config
-`surfaces.backoffice.login.passwordEnv`" and "E-mail of the AUDITOR test
+field), e.g. "Password of the REVIEWER test account on stage, used in config
+`surfaces.backoffice.login.passwordEnv`" and "E-mail of the REVIEWER test
 account on stage, used in config `surfaces.backoffice.login.emailEnv`".
 Anywhere else in the knowledge an account is named by its role and its
-variables (`ACME_STAGE_AUDITOR_EMAIL` / `ACME_STAGE_AUDITOR_PASSWORD`).
+variables (`ACME_STAGE_REVIEWER_EMAIL` / `ACME_STAGE_REVIEWER_PASSWORD`).
 
 **Every new name is asked, never picked silently.** Whenever a secret needs
 a new name (configure-project, a migration, `config_passwords.py`, a secret

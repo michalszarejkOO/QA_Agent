@@ -10,7 +10,7 @@ The folder is <workDir>/domain-knowledge/ (see ../references/note-format.md):
 
 Usage (DIR is the domain folder):
 
-    domain.py new DIR <slug> --title "Audit request" --kind entity
+    domain.py new DIR <slug> --title "Purchase order" --kind entity
         create a concept note from the template (refuses to overwrite)
     domain.py index DIR
         rewrite the concept table in README.md (creates README.md, open-questions.md and log.md if missing)

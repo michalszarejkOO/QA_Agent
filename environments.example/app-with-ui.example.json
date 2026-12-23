@@ -48,9 +48,9 @@
       "repo": "~/Projects/acme-backoffice",
       "login": {
         "method": "email_password",
-        "role": "auditor",
-        "emailEnv": "ACME_STAGING_AUDITOR_EMAIL",
-        "passwordEnv": "ACME_STAGING_AUDITOR_PASSWORD"
+        "role": "reviewer",
+        "emailEnv": "ACME_STAGING_REVIEWER_EMAIL",
+        "passwordEnv": "ACME_STAGING_REVIEWER_PASSWORD"
       }
     },
     "mobile": {

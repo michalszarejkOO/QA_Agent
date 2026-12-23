@@ -11,13 +11,13 @@
 Login variable names used to be built from the part of the app the login is
 typed into (`ACME_STAGING_BACKOFFICE_EMAIL`, `ACME_STAGING_BACKOFFICE_PASSWORD`),
 which doesn't tell a tester whose account it is, and it could create a second
-name for an account that already had one (`ACME_STAGING_AUDITOR_PASSWORD`).
+name for an account that already had one (`ACME_STAGING_REVIEWER_PASSWORD`).
 Now a login's name says whose account it is:
 `<PRODUCT>_<ENV>_<ACCOUNT>_EMAIL` / `_USERNAME` / `_PASSWORD`, e.g.
-`ACME_STAGING_AUDITOR_EMAIL`, `ACME_STAGING_AUDITOR_PASSWORD`. The account
+`ACME_STAGING_REVIEWER_EMAIL`, `ACME_STAGING_REVIEWER_PASSWORD`. The account
 comes from a `setup.md` row already naming the same account (reused), the
-login's role (`login.role`, or "Role AUDITOR" in `login.notes`), the role the
-e-mail or username names (`auditor@...`), or the user; the surface name only
+login's role (`login.role`, or "Role REVIEWER" in `login.notes`), the role the
+e-mail or username names (`reviewer@...`), or the user; the surface name only
 as the last fallback. Basic Auth keeps `BASIC_AUTH`. The agent always shows a
 proposed name with its reason and asks before using it; `config_passwords.py
 apply` and `rename` refuse to write without `--confirmed`. Rule:
@@ -47,14 +47,14 @@ moves values itself and prints names only.
 
 1. **Explain (runs by itself).** In two or three lines, in the user's
    language: login variable names now say whose account they are (e.g.
-   `ACME_STAGING_AUDITOR_PASSWORD` instead of
+   `ACME_STAGING_REVIEWER_PASSWORD` instead of
    `ACME_STAGING_BACKOFFICE_PASSWORD`), so nobody has to guess what a name is
    for and one account doesn't end up under two names. Nothing is renamed
    without their yes.
 2. **Find the names (runs by itself).** Run
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py surface-names`
    and show one table per product: file, field, current name, proposed name
-   and its reason ("account role AUDITOR from login.notes", "setup.md already
+   and its reason ("account role REVIEWER from login.notes", "setup.md already
    names this account (the same e-mail or username): reused", "ask whose
    account it is"). Never a value. Nothing listed: say so and go to step 6.
 3. **Whose account (asks only for rows marked "ask whose account it is";
@@ -90,8 +90,8 @@ moves values itself and prints names only.
 5. **setup.md text (asks).** For each renamed row, read its "What for": when
    it doesn't say whose account it is (role and e-mail or username) and where
    it's used (the config field, e.g. `surfaces.backoffice.login.passwordEnv`),
-   propose the new text, e.g. "Password of the AUDITOR test account
-   auditor@acme.test on staging, used in config
+   propose the new text, e.g. "Password of the REVIEWER test account
+   reviewer@acme.test on staging, used in config
    `surfaces.backoffice.login.passwordEnv`", and write it after a yes. If the
    working directory is a git repo, commit only the changed files outside
    `config/` and `.env.local` (`Testing knowledge: login names say whose

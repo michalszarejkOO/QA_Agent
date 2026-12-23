@@ -14,8 +14,8 @@ Test-account logins and passwords sat in plain text in the product configs
 `basicAuth.password`), so login data lived in two places (the config and
 `<workDir>/.env.local`) and the config could never be shared. Now a config
 holds only the variables' names, `emailEnv` / `usernameEnv` / `passwordEnv`
-(e.g. `"emailEnv": "ACME_STAGING_AUDITOR_EMAIL"`,
-`"passwordEnv": "ACME_STAGING_AUDITOR_PASSWORD"`: the name says whose
+(e.g. `"emailEnv": "ACME_STAGING_REVIEWER_EMAIL"`,
+`"passwordEnv": "ACME_STAGING_REVIEWER_PASSWORD"`: the name says whose
 account it is, see migration 028), the values live only in
 `<workDir>/.env.local` (and the product's 1Password item, below), and runs
 read them with `env_secrets.py get NAME --workdir <workDir>` right before

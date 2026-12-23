@@ -14,7 +14,7 @@ feature, written before the pull request, not one per commit.
 - Test-account e-mails and usernames no longer sit in plain text in the
   knowledge you share with the team. Every account has its own login
   variable next to its password in the product's `.env.project.<product>`
-  (`ACME_STAGE_AUDITOR_EMAIL` with `ACME_STAGE_AUDITOR_PASSWORD`), even
+  (`ACME_STAGE_REVIEWER_EMAIL` with `ACME_STAGE_REVIEWER_PASSWORD`), even
   when two accounts share a value, and `setup.md`, the testing and domain
   knowledge and the project skill name the account by its role and those
   variables. Setup creates both names for every account, also when the
@@ -90,7 +90,7 @@ feature, written before the pull request, not one per commit.
   same when the team hasn't set it yet, and the setup check warns about a
   product with Jira that has no answer.
 - Login secret names now say whose account they are, not which part of the
-  app uses them: `ACME_STAGING_AUDITOR_PASSWORD` instead of
+  app uses them: `ACME_STAGING_REVIEWER_PASSWORD` instead of
   `ACME_STAGING_BACKOFFICE_PASSWORD`. The agent takes the account from an
   existing `setup.md` row for it, the login's role or its e-mail, and
   always shows each proposed name with the reason and asks before using it.
