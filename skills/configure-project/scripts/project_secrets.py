@@ -134,7 +134,8 @@ class RemoteItem:
     updated_at: str
     has_file: bool
     text: str
-    values: Dict[str, str]
+    values: Dict[str, str]                 # only names with a value: an empty NAME= in 1Password is "not filled there"
+    empty: List[str] = field(default_factory=list)   # names the item holds with an empty value
 
 
 @dataclass
@@ -294,7 +295,8 @@ def read_remote(settings, scratch):
         updated_at=str(details.get("updated_at") or ""),
         has_file=has_file,
         text=text,
-        values=env_secrets.parse_text(text),
+        values=env_secrets.filled(env_secrets.parse_text(text)),
+        empty=sorted(name for name, value in env_secrets.parse_text(text).items() if not value),
     )
 
 
@@ -478,8 +480,12 @@ def compare(settings, local_values, remote, base):
     names = set(local_values) | set(remote_values)
     personal = personal_in(settings, names)
     states = []
+    empty_there = set(remote.empty) if remote is not None else set()
     for name in sorted(names):
         state = compare_one(name, local_values.get(name), remote_values.get(name), base)
+        if name in empty_there and name in local_values:
+            # Empty in 1Password never replaces a value here: keep it, and a push fills it there.
+            state = CHANGED_LOCALLY
         entry = NameState(name=name, state=state, personal=personal.get(name, ""),
                           pull_action=PULL_ACTIONS[state], push_action=PUSH_ACTIONS[state])
         if entry.personal:
@@ -661,6 +667,9 @@ def command_pull(settings, decided, scratch):
     save_base(settings, remote.version, base, env_secrets.filled(env_secrets.parse_text(new_text)), remote.values)
     print(f"pulled from {settings.item!r} (version {remote.version}) into {path}")
     print("\n".join(report) if report else "  already the same, nothing changed")
+    kept = sorted(set(remote.empty) & set(local_values))
+    if kept:
+        print(f"empty in 1Password, kept this machine's value (push shares it): {', '.join(kept)}")
     remote_personal = personal_in(settings, remote.values)
     if remote_personal:
         print(f"note: {', '.join(sorted(remote_personal))} in the 1Password item look personal and were not "

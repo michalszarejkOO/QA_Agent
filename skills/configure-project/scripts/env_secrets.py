@@ -26,8 +26,13 @@ Each product's testing-knowledge/setup.md lists the names it needs, what each
 is for, where to get it and which level it goes into.
 
 File format: one NAME=value per line; blank lines and lines starting with #
-are skipped; an `export ` prefix and one pair of surrounding quotes are
-removed.
+are skipped; an `export` prefix (followed by any whitespace) is removed. A
+value in single or double quotes is taken as it is between them, # and
+spaces included, and anything after the closing quote is a comment. In an
+unquoted value, a # right after a space or tab starts a comment (NAME=abc
+# note gives abc); a # with no whitespace before it is part of the value
+(NAME=ab#c gives ab#c). Writing quotes a value that would read back
+otherwise.
 
 Usage:
   env_secrets.py get NAME [--workdir DIR]       prints the value (for $(...) in a shell);
@@ -226,19 +231,33 @@ def note_old_file(workdir):
         print(note, file=sys.stderr)
 
 
+EXPORT_PREFIX = re.compile(r"^export\s+")
+INLINE_COMMENT = re.compile(r"\s#")
+
+
+def parse_value(text):
+    """The value from what follows NAME=, see "File format" above."""
+    value = text.strip()
+    if value and value[0] in QUOTES:
+        closing = value.find(value[0], 1)
+        if closing > 0:
+            after = value[closing + 1:].strip()
+            if not after or after.startswith("#"):
+                return value[1:closing]
+    comment = INLINE_COMMENT.search(value)
+    if comment:
+        value = value[:comment.start()]
+    return value.strip()
+
+
 def parse_line(raw):
     """(name, value) from one line of an env file, or None for a blank line or a comment."""
     line = raw.strip()
     if not line or line.startswith("#") or "=" not in line:
         return None
-    if line.startswith("export "):
-        line = line[len("export "):].strip()
+    line = EXPORT_PREFIX.sub("", line, count=1)
     name, value = line.split("=", 1)
-    name = name.strip()
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in QUOTES:
-        value = value[1:-1]
-    return name, value
+    return name.strip(), parse_value(value)
 
 
 def parse_text(text):
@@ -267,17 +286,18 @@ def filled(values):
 def format_line(name, value):
     """One NAME=value line that parse_line reads back as exactly that value.
 
-    A value with spaces at either end, or one that starts and ends with the
-    same quote, is wrapped in double quotes, since parsing strips one pair.
+    A value that wouldn't read back as it is (spaces at either end, a # after
+    whitespace, a leading quote) is wrapped in double quotes, or in single
+    quotes when it holds a double quote.
     """
     if "\n" in value or "\r" in value:
         raise ValueError(f"{name}: a value can't span several lines")
-    needs_quotes = value != value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in QUOTES:
-        needs_quotes = True
-    if needs_quotes:
-        return f'{name}="{value}"'
-    return f"{name}={value}"
+    if parse_value(value) == value:
+        return f"{name}={value}"
+    for quote in ('"', "'"):
+        if quote not in value:
+            return f"{name}={quote}{value}{quote}"
+    raise ValueError(f"{name}: a value with both kinds of quotes and a # or spaces can't be written safely")
 
 
 def replace_values(text, changes):
@@ -1037,9 +1057,9 @@ def main(argv):
         empty = empty_names(target)
         absent = [name for name in wanted if line_of(target, name) is None]
         if absent:
-            where = "--user" if to_user_file else f"--workdir {workdir}"
+            scope = "--user" if to_user_file else f"--workdir {workdir}"
             print(f"not in the file yet: {', '.join(absent)} (add them first: env_secrets.py add-names "
-                  f"{' '.join(absent)} {where})")
+                  f"{' '.join(absent)} {scope} --confirmed)")
         candidates = [name for name in wanted if name not in absent] or empty
         line = None
         column = None
