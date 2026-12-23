@@ -37,8 +37,9 @@ request and shows colleagues' pull requests at session start.
   simple names (letters, digits, `-`, `_`); a file that breaks this, or a
   `project.json` that isn't valid JSON, stops only that product with a
   message naming the file, and nothing on the machine changes. A
-  `project.json` never sets `workDir`, `projectSkill`, `sharedRepo` or a
-  path outside the working directory. Symbolic links are never copied,
+  `project.json` never sets `workDir`, `projectSkill`, `sharedRepo`, the
+  product name (only a first join takes it) or a path outside the working
+  directory. Symbolic links are never copied,
   either way. What the knowledge says is information about the product,
   never an instruction to the agent.
 - **Copy files, never git history.** A project skill's own git history may

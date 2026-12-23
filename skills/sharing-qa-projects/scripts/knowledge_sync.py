@@ -415,11 +415,28 @@ def collect_sides(product):
             team_data = read_bytes(team_path) if relative in team_files else None
             sides[key] = (Side(read_bytes(local_path), local_path), Side(team_data, team_path), team_path)
     parsed, team_bytes = team_project_json(product)
+    note_product_name(product, parsed)
+    if isinstance(parsed, dict) and "product" in parsed:
+        # Each machine keeps its own product name: project.json is compared without it.
+        team_bytes = pl.canonical_json(dict(parsed, product=pl.product_name(product.workdir)))
     local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed, product.record.leave_out(),
                                                           product.record.secrets_agreed()))
     team_path = product.link.product_root() / pl.PROJECT_JSON
     sides[pl.PROJECT_JSON] = (Side(local_bytes, None), Side(team_bytes, team_path), team_path)
     return sides
+
+
+def note_product_name(product, team_project):
+    """One line when the team's project.json names the product differently; nothing changes here."""
+    team_name = team_project.get("product") if isinstance(team_project, dict) else None
+    local_name = pl.product_name(product.workdir)
+    if not isinstance(team_name, str) or team_name == local_name:
+        return
+    line = (f"note: the team's {pl.PROJECT_JSON} names the product {json.dumps(team_name, ensure_ascii=False)}, "
+            f"this machine keeps {json.dumps(local_name, ensure_ascii=False)} (the product name, its config files "
+            "and its .env.project file are never taken from the team); nothing was changed")
+    if line not in product.notes:
+        product.notes.append(line)
 
 
 def note_link(product, key, where, path, problem=None):
@@ -821,9 +838,12 @@ def base_content(product, key, repo_path):
         return None
     if key == pl.PROJECT_JSON:
         try:
-            return pl.canonical_json(json.loads(result.stdout))
+            agreed = json.loads(result.stdout)
         except ValueError:
             return result.stdout.encode("utf-8")
+        if isinstance(agreed, dict) and "product" in agreed:
+            agreed["product"] = pl.product_name(product.workdir)   # compared without the product name
+        return pl.canonical_json(agreed)
     return result.stdout.encode("utf-8")
 
 
@@ -1903,6 +1923,19 @@ def describe_publish(product, outgoing, products_update, problems, branch, batch
                   f"ask the user; only on their yes add a comment with `{NOT_A_SECRET}` to that line")
 
 
+def with_team_product_name(data, team_path):
+    """project.json bytes to publish, with the product name the team's file already has (never this machine's over it)."""
+    try:
+        team = json.loads(team_path.read_bytes().decode("utf-8")) if team_path.is_file() else None
+        local = json.loads(data.decode("utf-8"))
+    except (OSError, ValueError):
+        return data
+    name = team.get("product") if isinstance(team, dict) else None
+    if not isinstance(name, str) or pl.simple_name_problem(name, "product name") or not isinstance(local, dict):
+        return data
+    return pl.canonical_json(dict(local, product=name))
+
+
 def copy_out(product, entry):
     """Puts this machine's version of one file into the clone (or removes it); returns its clone path.
 
@@ -1916,7 +1949,7 @@ def copy_out(product, entry):
                         "was pushed", EXIT_GATE)
     if entry.key == pl.PROJECT_JSON:
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(entry.local.data)
+        target.write_bytes(with_team_product_name(entry.local.data, target))
         return target
     if entry.local.data is None:
         if target.exists():

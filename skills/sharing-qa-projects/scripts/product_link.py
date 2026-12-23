@@ -1094,16 +1094,21 @@ def apply_project_json(workdir, project, link, skills):
     product and environment names, every new file inside <workDir>/config),
     and on any problem nothing is written (LinkError). Keys that belong to this
     machine (workDir, projectSkill, sharedRepo, product, environment) are never
-    taken from it, a path pointing outside the workDir is treated as personal,
+    taken from it: the product name comes from this machine's configs, and
+    only a first join (no config here yet) takes the team's (or the folder's), a path pointing outside the workDir is treated as personal,
     and a code repo URL that isn't https, ssh or git@ is left out with a note.
     """
     problem = project_json_problem(project)
     if problem:
         raise LinkError(f"the team's {PROJECT_JSON} can't be used: {problem}; nothing here was changed")
-    product = str(project.get("product") or expand(workdir).name)
     existing = {}
     for path, data in product_configs(workdir):
         existing[environment_name(path, data)] = (path, data)
+    if existing:
+        # The product name is this machine's: .env.project.<product> and every config file follow it.
+        product = product_name(workdir)
+    else:
+        product = str(project.get("product") or expand(workdir).name)
     config_dir = expand(workdir) / "config"
     planned = {}
     for name in (project.get("environments") or {}):

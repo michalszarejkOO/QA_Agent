@@ -385,6 +385,14 @@ branch and every file changed only there is copied into the workDir;
 `project.json` changes are written into the configs (personal values stay).
 It lists what came in, created configs and their `ask:` lines.
 
+**The product name is this machine's.** `product`, `workDir`,
+`projectSkill` and `environment` are never taken from the team on pull,
+link or merge: the configs' file names and `.env.project.<product>` follow
+the product name. When the team's `project.json` names the product
+differently, pull and status say so in one `note:` line and nothing
+changes; publish keeps the team's name in the file. Only a first join
+takes the team's name.
+
 **The product's folder is gone from the team repo.** Every command that
 compares (status, pull, publish, before-task, the session-start hook)
 stops with exit 3 when `products.json` no longer lists the product's
