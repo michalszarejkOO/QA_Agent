@@ -36,7 +36,8 @@ its local copy (product-config.md step 5).
 ## Steps
 
 Nothing is downloaded or compared here: the first `testing-api` run does that
-when the folder has no `.published.json` yet (publishing.md, "The local copy").
+when the folder has no `.published.json` yet (publishing.md, "The API
+collections folder").
 
 1. **Explain and ask once (asks).** List every folder that needs it, with the
    products whose configs point at it (a product's development, staging and uat often

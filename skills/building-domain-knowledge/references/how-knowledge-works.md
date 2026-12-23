@@ -206,11 +206,11 @@ The last day each reminder spoke, per product, is kept in
   `~/.claude/environments/.env.local` for the person (their own
   Bitbucket, GitLab, GitHub, Figma, Postman tokens, the Jira API token).
 - A product secret's name says whose it is and where:
-  `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGE_DB_PASSWORD`,
+  `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGING_DB_PASSWORD`,
   `ACME_ALL_SENTRY_TOKEN` (same on every environment). A personal one has no
   environment (`BITBUCKET_API_TOKEN`). A login names whose account it is,
-  not the part of the app: `ACME_STAGE_REVIEWER_EMAIL`,
-  `ACME_STAGE_REVIEWER_PASSWORD`, never `ACME_STAGE_BACKOFFICE_PASSWORD`.
+  not the part of the app: `ACME_STAGING_REVIEWER_EMAIL`,
+  `ACME_STAGING_REVIEWER_PASSWORD`, never `ACME_STAGING_BACKOFFICE_PASSWORD`.
   The agent proposes every new name with its reason and asks before using
   it.
 - `testing-knowledge/setup.md` lists every name: level (`project` or
