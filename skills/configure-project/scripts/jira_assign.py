@@ -25,12 +25,14 @@ Usage:
   jira_assign.py whoami --site acme.atlassian.net         checks the secrets: prints who you are
   jira_assign.py assign ABC-123 --site acme.atlassian.net assigns ABC-123 to you
 
---site takes a host name or any URL on the site (a ticket link works).
+--site takes a host name or any URL on the site (a ticket link works). It
+may stand before or after the command and the ticket key.
 
-Exit codes: 0 done; 1 Jira refused or couldn't be reached (the message says
-why); 2 wrong usage; 3 a secret is missing (the message says which and how to
+Exit codes: 0 done (also --help); 1 Jira refused, couldn't be reached or
+answered something that isn't JSON (the message says why); 2 wrong usage; 3 a secret is missing (the message says which and how to
 add it). Stdlib only, works on macOS system Python 3.9.
 """
+import argparse
 import base64
 import json
 import re
@@ -132,13 +134,24 @@ def call_jira(host, credentials, method, path, body=None):
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
             raw = response.read()
+            content_type = response.headers.get("Content-Type", "")
     except urllib.error.HTTPError as error:
         raise JiraError(describe_http_error(error, host)) from None
     except urllib.error.URLError as error:
         raise JiraError(f"can't reach {host}: {error.reason}") from None
     if not raw:
         return None
-    return json.loads(raw.decode("utf-8"))
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise JiraError(not_json_message(host, content_type)) from None
+
+
+def not_json_message(host, content_type):
+    """A plain sentence for an answer that isn't JSON (a sign-in page, a proxy, a site that isn't Jira)."""
+    shown = content_type.split(";")[0].strip() or "no content type"
+    return (f"{host} answered with {shown}, not Jira's JSON. Check that --site is the Jira site "
+            "(e.g. acme.atlassian.net) and that no VPN or proxy sign-in page is in the way.")
 
 
 def describe_http_error(error, host):
@@ -165,6 +178,9 @@ def describe_http_error(error, host):
 def current_user(host, credentials):
     """(accountId, displayName) of the account the token belongs to."""
     me = call_jira(host, credentials, "GET", "/rest/api/3/myself")
+    if not isinstance(me, dict) or not me.get("accountId"):
+        raise JiraError(f"{host} answered /rest/api/3/myself without an accountId; check that --site is "
+                        "the Jira site")
     return me["accountId"], me.get("displayName", me["accountId"])
 
 
@@ -174,50 +190,65 @@ def assign_to(host, credentials, ticket, account_id):
     call_jira(host, credentials, "PUT", path, {"accountId": account_id})
 
 
-def value_after(arguments, flag):
-    """The value given after a flag, or None."""
-    if flag not in arguments:
-        return None
-    position = arguments.index(flag)
-    if position + 1 >= len(arguments):
-        return None
-    return arguments[position + 1]
+class UsageError(Exception):
+    """The command line is wrong; the message says how."""
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse that raises UsageError instead of exiting, so main() prints one usage line."""
+
+    def error(self, message):
+        raise UsageError(message)
+
+
+def build_parser():
+    """names | whoami | assign ABC-123, each with --site anywhere on the line."""
+    site_option = argparse.ArgumentParser(add_help=False)
+    site_option.add_argument("--site", default=argparse.SUPPRESS,
+                             help="the Jira site: a host name or any URL on it (a ticket link works)")
+    parser = Parser(prog="jira_assign.py", description=__doc__,
+                    formatter_class=argparse.RawDescriptionHelpFormatter, parents=[site_option])
+    commands = parser.add_subparsers(dest="command", parser_class=Parser)
+    commands.add_parser("names", parents=[site_option], help="the two secret names for the site")
+    commands.add_parser("whoami", parents=[site_option], help="checks the secrets: prints who you are")
+    assign = commands.add_parser("assign", parents=[site_option], help="assigns the ticket to you")
+    assign.add_argument("ticket", help="the ticket key, e.g. ABC-123")
+    return parser
 
 
 def usage_error(message):
-    print(message, file=sys.stderr)
-    print("usage: jira_assign.py names|whoami --site HOST, or jira_assign.py assign ABC-123 --site HOST",
-          file=sys.stderr)
+    print(f"error: {message}", file=sys.stderr)
+    print("usage: jira_assign.py names|whoami --site HOST, or jira_assign.py assign ABC-123 --site HOST "
+          "(--help for more)", file=sys.stderr)
     return EXIT_USAGE
 
 
 def main(arguments):
-    if not arguments or arguments[0] in ("-h", "--help"):
-        print(__doc__)
-        return EXIT_USAGE
-    command = arguments[0]
-    site = value_after(arguments, "--site")
-    if site is None:
+    try:
+        options = build_parser().parse_args(arguments)
+    except UsageError as error:
+        return usage_error(str(error))
+    if options.command is None:
+        return usage_error("a command is required: names, whoami or assign")
+    site = getattr(options, "site", None)
+    if not site:
         return usage_error("--site is required")
     try:
         host = site_host(site)
     except ValueError as error:
         return usage_error(str(error))
 
-    if command == "names":
+    if options.command == "names":
         email_name, token_name = secret_names(host)
         print(email_name)
         print(token_name)
         return EXIT_OK
 
-    if command == "whoami":
-        ticket = None
-    elif command == "assign":
-        ticket = arguments[1].upper() if len(arguments) > 1 else ""
+    ticket = None
+    if options.command == "assign":
+        ticket = options.ticket.upper()
         if not TICKET_KEY.match(ticket):
-            return usage_error(f"assign needs a ticket key such as ABC-123, got {ticket!r}")
-    else:
-        return usage_error(f"unknown command {command!r}")
+            return usage_error(f"assign needs a ticket key such as ABC-123, got {options.ticket!r}")
 
     credentials = read_credentials(host)
     if credentials is None:

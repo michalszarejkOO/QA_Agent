@@ -19,6 +19,8 @@ left in the project skill, REPLACE_ME values, logins and passwords left in a
 config, `passwordEnv` / `emailEnv` / `usernameEnv` names not set in the product's .env.project.<product>,
 an old <workDir>/.env.local left from before migration 033, personal tokens in a project file,
 where each product's project secrets come from (secrets.source) and setup.md names not set on this machine,
+your own API tokens the settings call for (JIRA_<SITE>_EMAIL / _API_TOKEN with assignTicket api, the team
+knowledge repo's host token), by name only,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
 agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password or keeps its secrets there), the Postman API key
 reference for postman-sync when a product uses Postman, and the
@@ -50,6 +52,7 @@ WRAPPER = CLAUDE_DIR / "skills" / "testing-apps" / "scripts" / "playwright-mcp.s
 SECRETS_SCRIPTS = REPO / "skills" / "configure-project" / "scripts"
 sys.path.insert(0, str(SECRETS_SCRIPTS))
 import env_secrets  # noqa: E402
+import jira_assign  # noqa: E402  (secret names for assignTicket api)
 env_secrets.NOTE_OLD_FILE = False   # the report says it once, as a WARN line
 sys.path.insert(0, str(SCRIPTS))
 import product_terms  # noqa: E402
@@ -576,6 +579,64 @@ def secrets_check(r, products):
 
 
 SHARING = REPO / "skills" / "sharing-qa-projects" / "scripts"
+sys.path.insert(0, str(SHARING))
+import git_hosts  # noqa: E402  (token names a team repo's host needs)
+
+
+def assign_ticket_setting(prefs, product):
+    """The assignTicket preference for one product: its own override, else the global one, else link."""
+    per_product = (prefs.get("products") or {}).get(product) if isinstance(prefs.get("products"), dict) else None
+    if isinstance(per_product, dict) and per_product.get("assignTicket"):
+        return per_product["assignTicket"]
+    actions = prefs.get("actions") if isinstance(prefs.get("actions"), dict) else {}
+    return actions.get("assignTicket") or "link"
+
+
+def user_token_missing(name):
+    """True when the user-level secrets file has no value for the name."""
+    return not env_secrets.parse(env_secrets.user_file()).get(name)
+
+
+def set_user_secret_command(name):
+    """The command that saves one user-level secret (the value is asked without showing it)."""
+    return f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} set {name} --user"
+
+
+def api_tokens_check(r, products):
+    """Your own API tokens the products' settings call for, by name only (values are never read out).
+
+    assignTicket api needs JIRA_<SITE>_EMAIL and JIRA_<SITE>_API_TOKEN for the
+    product's jira.site; a team knowledge repo on GitHub (without a signed-in
+    gh), Bitbucket Cloud or GitLab needs its host token to open pull requests.
+    """
+    prefs = load(ENV_DIR / "qa-agent-preferences.json") or {}
+    needed = {}
+    for path in products:
+        data = load(path) or {}
+        product = data.get("product") or path.stem
+        jira = data.get("jira") if isinstance(data.get("jira"), dict) else {}
+        site = jira.get("site")
+        if site and assign_ticket_setting(prefs, product) == "api":
+            try:
+                host = jira_assign.site_host(str(site))
+            except ValueError:
+                host = None
+            if host:
+                for name in jira_assign.secret_names(host):
+                    needed.setdefault(name, set()).add(f"{product}: assignTicket api on {host}")
+        shared = data.get("sharedRepo") if isinstance(data.get("sharedRepo"), dict) else {}
+        if shared.get("url"):
+            kind = git_hosts.host_kind(str(shared["url"]), shared.get("host"))
+            if kind == git_hosts.GITHUB and shutil.which("gh"):
+                continue   # gh opens the pull requests when it is signed in; GITHUB_TOKEN is the fallback
+            for name in git_hosts.TOKEN_NAMES.get(kind, []):
+                needed.setdefault(name, set()).add(f"{product}: pull requests on the team knowledge repo")
+    for name in sorted(needed):
+        why = "; ".join(sorted(needed[name]))
+        if user_token_missing(name):
+            r.add("WARN", f"API token not set: {name} ({why})", set_user_secret_command(name))
+        else:
+            r.add("OK", f"API token set: {name}")
 
 
 def sharing_settings_line():
@@ -1063,6 +1124,7 @@ def full():
     user_secrets_check(r)
     domain_questions_check(r)
     shared_repo_check(r, products)
+    api_tokens_check(r, products)
     days = update_settings()["checkDays"]
     when = {"daily": "every day", "never": "never"}.get(days) if isinstance(days, str) else ", ".join(days)
     r.add("INFO", f"update check: {when}" + ("" if days == "never" else " (first session that day)"),
