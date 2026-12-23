@@ -37,8 +37,9 @@ Usage:
   config_passwords.py rename --product NAME --confirmed [--name OLD=NEW]... [--keep-existing OLD]... [--dry-run]
       renames those names (the proposals, or the ones given with --name) in
       <workDir>/.env.project.<product>, every product config of the working directory,
-      testing-knowledge/setup.md and every other text file of the working
-      directory that mentions them. When the new name already holds a
+      and the text files that mention them in testing-knowledge/,
+      domain-knowledge/ and the project skill (projectSkill), never the
+      product's own repos elsewhere in the working directory. When the new name already holds a
       different value, nothing changes (exit 3) until the user decides:
       --keep-existing OLD keeps the new name's value and drops OLD's
 
@@ -836,14 +837,40 @@ def without_repeated_setup_rows(text):
     return "\n".join(lines)
 
 
-def text_files(workdir):
-    """Text files of the working directory (no .git, node_modules, env files or config/)."""
-    for root, folders, files in os.walk(workdir):
-        folders[:] = [folder for folder in folders if folder not in SKIPPED_FOLDERS]
-        root_path = Path(root)
-        if root_path == workdir / "config":
-            folders[:] = []
+QA_FOLDERS = ("testing-knowledge", "domain-knowledge")
+
+
+def qa_folders(workdir, configs):
+    """The folders a rename may edit: the knowledge folders and the project skills.
+
+    Never the whole working directory: it often holds the product's own repos
+    (back end, front end, automation), whose files aren't QA_Agent's to change.
+    """
+    folders = [workdir / name for name in QA_FOLDERS]
+    for path, data in configs:
+        if str(config_identity(path, data)[2]) != str(workdir):
             continue
+        skill = data.get("projectSkill")
+        if isinstance(skill, str) and skill:
+            folders.append(Path(skill).expanduser())
+    unique = []
+    for folder in folders:
+        if folder.is_dir() and folder not in unique:
+            unique.append(folder)
+    return unique
+
+
+def text_files(workdir, configs):
+    """Text files of the QA folders (qa_folders): no .git, node_modules, env files or a nested repo."""
+    for top in qa_folders(workdir, configs):
+        yield from text_files_under(top)
+
+
+def text_files_under(top):
+    for root, folders, files in os.walk(top):
+        root_path = Path(root)
+        folders[:] = [folder for folder in folders if folder not in SKIPPED_FOLDERS
+                      and not (root_path / folder / ".git").exists()]
         for file_name in files:
             path = root_path / file_name
             if path.name.startswith((env_secrets.OLD_PROJECT_FILE_NAME, env_secrets.PROJECT_FILE_PREFIX)) \
@@ -896,9 +923,10 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         for path, data in configs:
             if str(config_identity(path, data)[2]) == work_dir and rename_in_node(data, renames) != data:
                 print(f"  config: {path.name}")
-        for path, text in text_files(workdir):
+        for path, text in text_files(workdir, configs):
             if rename_in_text(text, renames) != text:
-                print(f"  file: {path.relative_to(workdir)}")
+                shown = path.relative_to(workdir) if path.is_relative_to(workdir) else path
+                print(f"  file: {shown}")
     if dry_run:
         print("dry run: nothing written")
         return EXIT_OK
@@ -916,7 +944,7 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
             if renamed != data:
                 write_config(path, renamed)
         setup_path = workdir / env_secrets.SETUP_FILE
-        for path, text in list(text_files(workdir)):
+        for path, text in list(text_files(workdir, configs)):
             renamed = rename_in_text(text, renames)
             if path == setup_path:
                 renamed = without_repeated_setup_rows(renamed)

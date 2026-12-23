@@ -84,7 +84,8 @@ feature, written before the pull request, not one per commit.
   `setup.md` rows say whose account it is and where the config uses it.
   The update lists old names like `..._BACKOFFICE_PASSWORD`, proposes the
   new ones and asks "Rename to the proposed names?"; on yes it renames them
-  in the product's secrets file, the configs, `setup.md` and other project files, and
+  in the product's secrets file, the configs, `setup.md`, the testing and domain knowledge and the project skill (never
+  the product's own repos), and
   offers to update the 1Password item.
 - At the start of a ticket test or retest the agent checks who the ticket
   is assigned to. When it's someone else, it asks before any work: work on
