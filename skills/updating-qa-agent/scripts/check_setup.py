@@ -370,8 +370,31 @@ def topic_size_check(r, product, folder):
                   "add one line per ## section under the Read when: line")
 
 
+def domain_sources_check(r, products):
+    """Per working directory with Jira: the domainKnowledge block that says which tickets count."""
+    with_jira = {}
+    with_block = set()
+    for path in products:
+        data = load(path) or {}
+        work_dir = data.get("workDir")
+        if not work_dir:
+            continue
+        if isinstance(data.get("jira"), dict):
+            with_jira.setdefault(work_dir, data.get("product") or path.stem)
+        if isinstance(data.get("domainKnowledge"), dict):
+            with_block.add(work_dir)
+    for work_dir, product in sorted(with_jira.items()):
+        if work_dir not in with_block:
+            r.add("WARN", f"{product}: has Jira but no domainKnowledge block, so it isn't set which tickets "
+                          "the domain knowledge may learn from (default: only tickets that passed QA, by "
+                          "statuses nobody named yet)",
+                  "in Claude: \"update QA_Agent\" (migration 029 asks it), or configure-project "
+                  "references/product-config.md step 3b")
+
+
 def knowledge_check(r, products):
     """Per working directory: testing-knowledge/ exists, and domain notes aren't left in the project skill."""
+    domain_sources_check(r, products)
     seen = set()
     for path in products:
         data = load(path) or {}
@@ -501,12 +524,14 @@ SHARING = REPO / "skills" / "sharing-qa-projects" / "scripts"
 
 
 def sharing_settings_line():
-    """sharing.pull and sharing.publishWhen from the preferences file, defaults auto and task-end."""
+    """The three sharing settings from the preferences file, defaults auto, task-end and always."""
     prefs = load(ENV_DIR / "qa-agent-preferences.json") or {}
     sharing = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
     pull = sharing.get("pull") or "auto"
     publish_when = sharing.get("publishWhen") or "task-end"
-    return f"colleagues' knowledge arrives: {pull}; publishing offered: {publish_when}"
+    before_task = sharing.get("pullBeforeTask") or "always"
+    return (f"colleagues' knowledge arrives: {pull}; publishing offered: {publish_when}; "
+            f"pulled before a task: {before_task}")
 
 
 def linked_workdirs(products):
@@ -564,7 +589,7 @@ def shared_repo_check(r, products):
         return
     r.add("INFO", f"team knowledge: {sharing_settings_line()}",
           "python3 -I " + str(REPO / "skills/configure-project/scripts/preferences.py")
-          + " sharing --pull MODE --publish-when WHEN")
+          + " sharing --pull MODE --publish-when WHEN --pull-before-task MODE")
     clones = set()
     for work_dir, block in sorted(linked.items()):
         clone = Path(os.path.expanduser(str(block.get("clone", ""))))

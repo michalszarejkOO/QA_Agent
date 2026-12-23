@@ -35,7 +35,9 @@ Don't infer Confluence mode from the mere presence of a Jira ticket — plenty o
 
 ## Sources
 
-Same sources of truth as manual QA execution, used the same way:
+When the product config has `sharedRepo`, bring the team's news first:
+`sharing-qa-projects`, "Before a task". Then the same sources of truth as
+manual QA execution, used the same way:
 
 - **Jira ticket** — acceptance criteria and description are the primary source of
   what "correct" means. Read it with the `reading-jira-tickets` skill (comments

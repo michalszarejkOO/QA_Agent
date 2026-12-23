@@ -81,8 +81,10 @@ repo's `skills/` or `agents/`.
      `~/Projects/<Product>`, configs from `project.json`, the knowledge and
      project skills copied in, `secrets` taken from `products.json` without
      asking and `project_secrets.py pull` offered, the base recorded, then
-     the `.env.local` names from `setup.md` still missing), then the two
-     settings (`sharing.pull`, `sharing.publishWhen`). A joined product
+     the `.env.local` names from `setup.md` still missing), then the three
+     settings ("Connecting to a team repo", step 7: `sharing.pull`,
+     `sharing.publishWhen`, `sharing.pullBeforeTask`, each with why it
+     matters and the recommended option first). A joined product
      needs no step 3; ask only what joining listed as `ask:`, plus
      product-config.md step 3b when the product has a `jira` block and its
      `project.json` brought no `domainKnowledge` (the team's choice comes
@@ -90,8 +92,9 @@ repo's `skills/` or `agents/`.
      with step 3 for products the repo doesn't have;
    - we want one, nobody made it yet: follow "Creating a team repo" in
      the same skill after the products are configured (end of step 3).
-   Step 7 then marks migration `024-project-repository` applied (its
-   "Fresh install" is skip: this step asks the same).
+   Step 7 then marks migrations `024-project-repository` and
+   `031-pull-knowledge-before-task` applied (their "Fresh install" is
+   skip: this step asks the same).
 
 3. **Configure one product at a time.** Ask "which product/repo do you want to
    configure first?" then follow

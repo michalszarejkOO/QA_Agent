@@ -1,6 +1,6 @@
 ---
 name: sharing-qa-projects
-description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and project.json (the product config without secrets or personal values). The workDir is never the repo; a separate clone is used only to send and fetch, files are copied. Connects a product to a repo, joins a colleague's product from products.json, creates a new team repo, publishes this machine's changes as a pull request after the user's yes (secret, name and size check first), pulls colleagues' changes, offers colleagues' open pull requests for review at session start, and stops on a file changed on both sides until the user decides. Evidence, notes, configs and .env.local never leave the machine.
+description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and the secret-free project.json. The workDir is never the repo; a separate clone only sends and fetches, files are copied. Connects a product to a repo, joins a colleague's product from products.json, creates a team repo, publishes changes as a pull request after the user's yes (secret, name and size check first), pulls colleagues' changes at session start and before a task, offers their open pull requests for review, merges log.md and open-questions.md by itself and stops on any other file changed on both sides until the user decides. Evidence, notes, personal values, .env.local and local configs (only project.json goes) never leave the machine.
 when_to_use: "Trigger on: 'podłącz repo zespołu', 'connect the team knowledge repo', 'załóż repo wiedzy zespołu', 'create the team knowledge repo', 'dołącz do projektu z repo zespołu', 'udostępnij wiedzę', 'wyślij wiedzę do zespołu', 'publish the knowledge', 'pobierz wiedzę', 'pull the knowledge', 'przejrzyj PR-y z wiedzą', 'review colleagues knowledge pull requests', the team-repo step of configure-project, migration 024, a session-start note about the team knowledge repo, the end of a ticket run that changed the knowledge. Do NOT trigger for the QA_Agent repo itself (updating-qa-agent), product code repos, the product's 1Password secrets (configure-project, project_secrets.py) or publishing an API collection (testing-api)."
 ---
 
@@ -41,13 +41,14 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 | Script | Does |
 | --- | --- |
 | `team_repo.py` | `branches URL`, `clone`, `products`, `create`, `push-branch`, `join`, `link`, `add-product`, `unlink`, `project-json` (see its docstring) |
-| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `hook` |
+| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `before-task`, `hook` |
+| `knowledge_merge.py` | The merges pull does by itself: `log.md` and `open-questions.md` (used by `knowledge_sync.py`) |
 | `register_sync_hook.py` | Registers `knowledge_sync.py hook` as a SessionStart hook (`setup.sh` runs it) |
 
 Settings: the product config's `sharedRepo` block (one per product), the
-preferences file's `sharing.pull` and `sharing.publishWhen`
-(`configure-project/scripts/preferences.py sharing`), the sync record in
-`~/.claude/environments/knowledge-sync/`.
+preferences file's `sharing.pull`, `sharing.publishWhen` and
+`sharing.pullBeforeTask` (`configure-project/scripts/preferences.py
+sharing`), the sync record in `~/.claude/environments/knowledge-sync/`.
 
 ## Connecting to a team repo
 
@@ -88,12 +89,26 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    --workdir W --clone DIR --folder FOLDER` (folder suggested: the product
    name in lower case; skills: the product's project skill), then
    "Publishing".
-7. **The two settings**, when not set yet (`preferences.py sharing` prints
-   the current values): ask how colleagues' knowledge arrives (**auto**
-   pulled at session start, you get one line / ask / notify / manual) and
-   when Claude offers to publish yours (**task-end** after a task that
-   changed the knowledge / next-day / manual; publishing always asks). Save
-   with `preferences.py sharing --pull MODE --publish-when WHEN`.
+7. **The three settings**, the ones not set yet (`preferences.py sharing`
+   prints the current values; a value the file doesn't hold is only the
+   default). One question each, tappable, in the user's language, each
+   with one line on why it matters first; the recommended option first,
+   in bold:
+   - How colleagues' knowledge arrives. Why: their changes reach you
+     without anyone sending files. **auto** (recommended): pulled when
+     Claude starts, you get one line; ask: Claude asks first; notify:
+     Claude only says there is something new; manual: only when you ask.
+   - When Claude offers to publish yours. Why: what you learned helps the
+     team only once it's shared; publishing always asks. **task-end**
+     (recommended): after a task that changed the knowledge; next-day: at
+     the first session of the next day; manual: only when you ask.
+   - Whether a task first pulls the team's news. Why: a session can stay
+     open for hours, and a colleague may change the knowledge a test reads
+     in the meantime. **always** (recommended): before a task reads a
+     ticket, Claude pulls what the team changed and says it in one line;
+     ask: Claude asks first; never: only the pull when Claude starts.
+   Save with `preferences.py sharing --pull MODE --publish-when WHEN
+   --pull-before-task MODE` and show its output.
 
 ## Joining a product
 
@@ -114,6 +129,13 @@ output:
   (configure-project), which brings every project secret at once.
 - `still missing in .env.local`: list the names with where to get each, from
   `testing-knowledge/setup.md`.
+- **No `domainKnowledge` in the team's `project.json`** and the product has
+  a `jira` block: ask configure-project references/product-config.md step
+  3b now (which tickets the domain knowledge may learn from, the statuses
+  that mean passed QA, how it uses the code), the same as configure-project
+  step 2b does. The answer is written into every config of the product and
+  goes to the team with the next publish (`project.json`). When the team's
+  `project.json` has the block, it is the team's choice: don't ask.
 
 ## Creating a team repo
 
@@ -190,6 +212,30 @@ overwritten. For each file:
    what it adds goes out with the next publish. An index table in `testing-knowledge/` is combined by
    keeping every row of both sides.
 
+**Merged without a question** (`knowledge_merge.py`, on every pull, the
+watcher's and "Before a task" too; `status` marks them "pull merges it by
+itself"):
+
+- `domain-knowledge/log.md` and `testing-knowledge/log.md`: every line of
+  both sides, identical lines once, entries sorted by date (a line without
+  a date stays after the one it followed). A line one side rewrote since
+  the base (a renumbered question) keeps only its new form.
+- `domain-knowledge/open-questions.md`, question by question against the
+  base: a question only one side changed takes that side; a question both
+  sides added under the same number keeps this machine's under it and
+  moves the team's to the next free number. The team's references to it
+  that came with the pull (`- see Q-NNN` in concept notes, its `log.md`
+  lines) are rewritten. Pull prints `renumbered: the team's Q-007 is now
+  Q-009 here ...`: tell the user that in one line. A question both sides
+  changed differently, a first sync (no base) or a file with other
+  headings stays a normal conflict (steps above); pull then names the
+  renumbered questions the conflicting files mention, so a combined file
+  uses the new numbers.
+
+A merged file that differs from the team's goes out with the next publish,
+like `--mine`. `--team FILE` or `--mine FILE` on one of these files is the
+user's call and skips the merge.
+
 ## Colleagues' pull requests
 
 The session-start note (or "przejrzyj PR-y z wiedzą") lists open knowledge
@@ -201,6 +247,39 @@ that contradicts the domain notes without saying so). Merge only after a yes:
 `knowledge_sync.py merge --workdir W --request ID` (`--via-git` on a repo
 without pull requests); it pulls afterwards. Without a token the user merges
 on the host's page, then pull.
+
+## Before a task
+
+A session can stay open for hours, so the start of a task brings the team's
+news for its product once more. Used before a task reads a ticket: the
+context step of `qa-tester`, `testing-api` ticket mode, `retesting-tickets`,
+`writing-test-cases`, `preparing-refinement-questions`, and
+`building-domain-knowledge` ("Using it for a ticket", "Asking the open
+questions"). Only for a product whose config has `sharedRepo`; once per
+product in a conversation, unless the user asks again.
+
+`python3 -I ~/.claude/skills/sharing-qa-projects/scripts/knowledge_sync.py before-task --workdir W`
+reads `sharing.pullBeforeTask` (`preferences.py sharing`) and does one
+fetch and one `git diff` against the last pull:
+
+- nothing new for this product, or `never`: prints nothing, exit 0; say
+  nothing and go on;
+- `always` (default): pulls, the same pull as "Pulling" (log.md and
+  open-questions.md merged, a file changed on both sides never
+  overwritten), and prints what came in. Say it in one line ("Pobrałem 3
+  pliki wiedzy od zespołu: ..."), then go on with the task. Exit 3: a
+  conflict or a removed environment waits; show it ("Conflicts",
+  "Pulling") and ask whether to settle it now or test with what this
+  machine has;
+- `ask`: lists the files and exits 3. Ask "Pobrać zmiany zespołu przed
+  testem?" (in the user's language); yes: `knowledge_sync.py pull --workdir
+  W`, no: go on with what this machine has.
+
+The main conversation runs it before it starts a subagent for the task. A
+subagent that runs it itself (`qa-tester` started directly) can't ask: with
+`ask`, or on exit 3, it changes nothing and says in its report which team
+files wait, so the main conversation asks. Exit 2 (no network, no access):
+say in one line that the team repo couldn't be reached and go on.
 
 ## At session start
 

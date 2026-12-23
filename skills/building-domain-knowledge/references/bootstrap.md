@@ -16,9 +16,14 @@ and give it to every subagent.
 
 - `tickets`:
   - `passed-qa` (default): only tickets that are in, or have passed through,
-    one of `passedStatuses` (JQL `status WAS IN ("A", "B")`). A ticket that
-    passed and was reopened since (now in a status before them) doesn't
-    count until it passes again. Missing `passedStatuses` with `passed-qa`:
+    one of `passedStatuses` (JQL `status WAS IN ("A", "B")`). Such a ticket
+    counts only when it also is now in one of `passedStatuses` or in a
+    status of Jira's done category (JQL `AND (status IN ("A", "B") OR
+    statusCategory = Done)`). Any other current status means it was
+    reopened (sent back to development or QA): it is left out until it
+    passes again, and when the notes already hold facts from it that its
+    reopening puts in doubt (the reopen comment or the new AC disagree with
+    them), each one becomes an open question with both sides. Missing `passedStatuses` with `passed-qa`:
     ask the user which statuses mean "passed QA" (step 3b's question) and
     save the answer before reading.
   - `done`: tickets in a status of Jira's done category.
@@ -54,8 +59,8 @@ and give it to every subagent.
   `domain.py stats DIR`, and ask whether to extend it from the sources not
   read yet or refresh it (see SKILL.md, "Keeping it current"). Don't rebuild
   over it.
-- Otherwise `domain.py index DIR` creates `README.md`, `open-questions.md` and
-  `concepts/`.
+- Otherwise `domain.py index DIR` creates `README.md`, `open-questions.md`,
+  `log.md` and `concepts/`.
 - Find the sources from the project skill, `testing-knowledge/` and the
   product config: the spec pages (Confluence page index, space, or
   documents), the code repos and the branch that's current (the project

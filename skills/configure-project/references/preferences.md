@@ -189,7 +189,8 @@ Wi-Fi". Simulators and emulators don't use it.
 
 `sharing` matters only for products linked to a team knowledge repo
 (`sharedRepo` in their config, `sharing-qa-projects` skill). Read or set it
-with `preferences.py sharing [--pull MODE] [--publish-when WHEN]`.
+with `preferences.py sharing [--pull MODE] [--publish-when WHEN]
+[--pull-before-task MODE]`.
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
@@ -200,6 +201,9 @@ with `preferences.py sharing [--pull MODE] [--publish-when WHEN]`.
 | `sharing.publishWhen` | `task-end` (default) | At the end of a task that changed the knowledge (a ticket run, test cases, domain findings), Claude offers to publish it as a pull request ("Offering to publish the knowledge" below) |
 | | `next-day` | At the first session of a day, Claude offers what wasn't published before |
 | | `manual` | Only when you ask |
+| `sharing.pullBeforeTask` | `always` (default) | Before a task reads a ticket (a ticket test, a retest, test cases, refinement questions, the domain notes), Claude pulls what the team changed for that product since your last pull and says it in one line; silent when nothing is new (`sharing-qa-projects`, "Before a task") |
+| | `ask` | Claude asks before pulling |
+| | `never` | Only the session-start pull (`sharing.pull`) |
 
 Publishing always asks first, whatever the setting; open pull requests from
 colleagues are offered for review at session start unless `pull` is `manual`.

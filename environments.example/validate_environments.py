@@ -470,6 +470,7 @@ def check_handoff_file(data):
 
 VALID_PULL_MODES = {"auto", "ask", "notify", "manual"}
 VALID_PUBLISH_WHEN = {"task-end", "next-day", "manual"}
+VALID_PULL_BEFORE_TASK = {"always", "ask", "never"}
 
 
 def check_postman_file(data):
@@ -537,6 +538,9 @@ def check_preferences_file(data):
         if sharing.get("publishWhen", "task-end") not in VALID_PUBLISH_WHEN:
             errors.append(f"'sharing.publishWhen' must be one of {sorted(VALID_PUBLISH_WHEN)}, "
                           f"got {sharing['publishWhen']!r}")
+        if sharing.get("pullBeforeTask", "always") not in VALID_PULL_BEFORE_TASK:
+            errors.append(f"'sharing.pullBeforeTask' must be one of {sorted(VALID_PULL_BEFORE_TASK)}, "
+                          f"got {sharing['pullBeforeTask']!r}")
     return errors
 
 

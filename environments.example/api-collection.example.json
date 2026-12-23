@@ -13,6 +13,12 @@
   "ticketPrefixes": [
     "ACME"
   ],
+  "domainKnowledge": {
+    "tickets": "passed-qa",
+    "passedStatuses": ["Ready for release", "Done"],
+    "code": "verify",
+    "notes": "Optional, the same block as in app-with-ui.example.json: which tickets and how much code feed the domain notes (building-domain-knowledge, references/bootstrap.md). One block per product, shared with the team in project.json; configure-project asks it for every product with Jira."
+  },
   "api": {
     "client": "bruno",
     "repo": "~/Projects/acme-api",

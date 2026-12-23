@@ -14,8 +14,9 @@ Usage (DIR is the domain folder):
         create a concept note from the template (refuses to overwrite)
     domain.py index DIR
         rewrite the concept table in README.md (creates README.md, open-questions.md and log.md if missing)
-    domain.py log DIR <kind> "<what happened>"
-        append a dated line to log.md; kind is one of build, finding, decision, question, refresh, fix
+    domain.py log DIR <kind> "<what happened>" [--by NAME]
+        append a dated line to log.md; kind is one of build, finding, decision, question, refresh, fix;
+        a decision line ends with "(by NAME)", the tester who answered (default: `tester`)
     domain.py lint DIR [--stale-days 180]
         check links, front matter and sources; exit 1 on errors, warnings are printed only
     domain.py related DIR <term> [<term> ...] [--depth 1] [--no-facts]
@@ -27,18 +28,25 @@ Usage (DIR is the domain folder):
         every relation between concepts, as lines or as a Mermaid diagram
     domain.py stats DIR
         how many concepts, facts per status (agreed, intended-only, actual-only, ...), open questions
-    domain.py questions DIR [--for user|po|team|all] [--count]
+    domain.py questions DIR [--for user|po|team|all] [--count] [--tester NAME | --all-testers]
         the open questions waiting for that person (default: user), each in full, so they can be
         asked without opening the file; --count prints only how many. A question with a
-        "- Waits for:" line is parked until its ticket moves and is left out (one line says how many)
+        "- Waits for:" line is parked until its ticket moves and is left out (one line says how many).
+        A user question marked for another tester ("- Ask: user (NAME)") is left out too (one line
+        says how many); --tester picks whose (default: `tester`), --all-testers shows them all
     domain.py questions DIR --waiting [--for user|po|team|all] [--count]
         the open questions that wait for a ticket ("- Waits for: ABC-123 (passes QA)"), with the
         ticket keys first, so their status can be checked
+    domain.py tester
+        the short name this machine's tester signs answers with: the first word of
+        `git config user.name`, in lower case (else $USER); used in {user: NAME YYYY-MM-DD}
 
 Only the Python standard library is used.
 """
 
+import os
 import re
+import subprocess
 import sys
 from collections import deque
 from dataclasses import dataclass, field
@@ -61,6 +69,11 @@ OPEN_QUESTION_ASK = re.compile(r"^-\s+Ask:\s*(?P<ask>.*)$", re.IGNORECASE)
 # "- Waits for: ABC-123, ABC-124 (what must happen, e.g. passes QA)": keys first, the reason in brackets.
 OPEN_QUESTION_WAITS = re.compile(r"^-\s+Waits for:\s*(?P<keys>[^(]*?)\s*(?:\((?P<why>.*)\))?\s*$", re.IGNORECASE)
 TICKET_KEY = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+# A `user:` source: the tester who confirmed it and the date ("user: anna 2026-12-03"); the older
+# form without a name ("user: 2026-12-03") is still valid.
+USER_SOURCE = re.compile(r"^user:\s*(?:(?P<name>[^\W\d][\w.-]*)\s+)?\d{4}-\d{2}-\d{2}\b", re.IGNORECASE)
+# "- Ask: user (anna)": the question is for that tester; plain "user" is for any tester.
+ASK_USER_NAME = re.compile(r"^(?:the\s+)?user\s*\(\s*(?P<name>[^\W\d][\w.-]*)\s*\)", re.IGNORECASE)
 LOG_QUESTION_LINE = re.compile(r"^-\s+(?P<date>\d{4}-\d{2}-\d{2})\s+question:\s*(?P<id>Q-\d+)\b")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HOW_TO_USE_FACTS = """How to use these facts (building-domain-knowledge, note-format.md):
@@ -224,6 +237,18 @@ class OpenQuestion:
         if words and words[0] in ASKEES:
             return words[0]
         return ""
+
+    @property
+    def ask_name(self):
+        """The tester a user question is for ("- Ask: user (anna)"), lower case; "" for any tester."""
+        match = ASK_USER_NAME.match(self.ask.strip())
+        if match and self.askee == "user":
+            return match.group("name").lower()
+        return ""
+
+    def for_tester(self, tester):
+        """True when a user question may be asked to `tester`: no name on it, or theirs."""
+        return not self.ask_name or (bool(tester) and self.ask_name == tester.lower())
 
 
 @dataclass
@@ -540,6 +565,9 @@ def cmd_lint(args):
             for source in fact.sources:
                 if source_kind(source) not in SOURCE_KINDS:
                     warnings.append(f"{name}: unknown source kind in '{source}' (use {', '.join(SOURCE_KINDS)})")
+                elif source_kind(source) == "user" and not USER_SOURCE.match(source):
+                    warnings.append(f"{name}: '{source}' should be 'user: NAME YYYY-MM-DD' (the tester who "
+                                    "confirmed it and the date; the older 'user: YYYY-MM-DD' is fine too)")
             warnings.extend(known_issue_warnings(root, concept, fact))
         unconfirmed = status_counts(concept).get("actual-only", 0)
         if unconfirmed:
@@ -645,15 +673,51 @@ def cmd_related(args):
             print(f"  {question.question_id} {question.title}{waits}")
 
 
+def tester_name():
+    """The short name answers are signed with: the first word of `git config user.name`, lower case.
+
+    Falls back to $USER (or $USERNAME); "" when neither is known. Letters, digits, '.', '-' and '_' only,
+    so it fits {user: NAME YYYY-MM-DD} and "- Ask: user (NAME)".
+    """
+    raw = ""
+    try:
+        result = subprocess.run(["git", "config", "--get", "user.name"], capture_output=True, text=True, timeout=5)
+        raw = result.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        raw = ""
+    if not raw:
+        raw = os.environ.get("USER") or os.environ.get("USERNAME") or ""
+    words = raw.split()
+    if not words:
+        return ""
+    name = re.sub(r"[^\w.-]", "", words[0].lower())
+    if not name or not re.match(r"^[^\W\d]", name):
+        return ""
+    return name
+
+
+def cmd_tester(args):
+    name = tester_name()
+    if not name:
+        sys.exit("no tester name: set `git config --global user.name`")
+    print(name)
+
+
 def cmd_log(args):
+    by = option(args, "--by")
+    args = without_option(args, "--by")
     if len(args) < 3:
-        sys.exit(f"usage: log DIR <kind> \"<what happened>\"; kind is one of {', '.join(LOG_KINDS)}")
+        sys.exit(f"usage: log DIR <kind> \"<what happened>\" [--by NAME]; kind is one of {', '.join(LOG_KINDS)}")
     root, kind = Path(args[0]).expanduser(), args[1]
     if kind not in LOG_KINDS:
         sys.exit(f"kind must be one of {', '.join(LOG_KINDS)}")
     message = " ".join(args[2:]).strip()
     if not message:
         sys.exit("say what happened")
+    if kind == "decision":
+        name = by or tester_name()
+        if name and not re.search(r"\(by [^()]+\)\s*$", message):
+            message = f"{message} (by {name})"
     ensure_skeleton(root)
     line = f"- {date.today().isoformat()} {kind}: {message}\n"
     with (root / "log.md").open("a", encoding="utf-8") as log:
@@ -748,10 +812,17 @@ def oldest_date(domain, questions):
     return min(found) if found else ""
 
 
+def split_by_tester(questions, tester):
+    """(questions this tester may answer, user questions marked for another tester)."""
+    mine = [question for question in questions if question.for_tester(tester)]
+    others = [question for question in questions if not question.for_tester(tester)]
+    return mine, others
+
+
 def cmd_questions(args):
-    positional = without_option(args, "--for")
+    positional = without_option(without_option(args, "--for"), "--tester")
     if not positional:
-        sys.exit("usage: questions DIR [--for user|po|team|all] [--waiting] [--count]")
+        sys.exit("usage: questions DIR [--for user|po|team|all] [--waiting] [--count] [--tester NAME | --all-testers]")
     waiting = "--waiting" in positional
     who = option(args, "--for") or ("all" if waiting else "user")
     if who not in ASKEES + ("all",):
@@ -761,6 +832,11 @@ def cmd_questions(args):
         questions = open_waiting(domain, who)
     else:
         questions = open_for(domain, who)
+    others = []
+    if who == "user" and not waiting and "--all-testers" not in positional:
+        questions, others = split_by_tester(questions, option(args, "--tester") or tester_name())
+    others_line = (f"{len(others)} more for other testers (- Ask: user (NAME)): --all-testers shows them"
+                   if others else "")
     if "--count" in positional:
         print(len(questions))
         return
@@ -779,15 +855,14 @@ def cmd_questions(args):
     parked_line = (f"{parked} more parked until a ticket moves: domain.py questions DIR --waiting" if parked else "")
     if not questions:
         print(f"no open questions for {who}")
-        if parked_line:
-            print(parked_line)
-        return
-    print(f"{len(questions)} open questions for {who}:\n")
-    for question in questions:
-        print("\n".join(question.lines))
-        print()
-    if parked_line:
-        print(parked_line)
+    else:
+        print(f"{len(questions)} open questions for {who}:\n")
+        for question in questions:
+            print("\n".join(question.lines))
+            print()
+    for line in (others_line, parked_line):
+        if line:
+            print(line)
 
 
 def mermaid_id(slug):
@@ -833,6 +908,7 @@ COMMANDS = {
     "graph": cmd_graph,
     "stats": cmd_stats,
     "questions": cmd_questions,
+    "tester": cmd_tester,
 }
 
 

@@ -30,8 +30,13 @@ a product that has both a UI and an API collection).
   (logins and passwords only by name: `login.emailEnv` or `login.usernameEnv`,
   `login.passwordEnv`, `basicAuth.usernameEnv` and `basicAuth.passwordEnv`,
   see "Secrets" below), where the product's secrets come from
-  (`secrets`) and, optionally, the team knowledge repo it shares its
-  knowledge through (`sharedRepo`, see "Team knowledge repo" below). A
+  (`secrets`), which tickets and how much code the domain knowledge may
+  learn from (`domainKnowledge`: `tickets` passed-qa, done or all,
+  `passedStatuses` the Jira statuses that mean passed QA, `code` verify,
+  names-only or off; one block per product, shared in `project.json`,
+  asked for every product with Jira) and, optionally, the team knowledge
+  repo it shares its knowledge through (`sharedRepo`, see "Team knowledge
+  repo" below). A
   mobile surface sets `platform` instead of `appUrl`, plus `installMode`. Runs
   test the installed TestFlight/Google Play/App Tester build by default;
   `installMode` only applies when the request asks for a local build: `clean`
@@ -45,8 +50,9 @@ a product that has both a UI and an API collection).
   known stateful-case caveats, where updated collections and environments are
   published (`publish.target`: `1password`, `local`, `1password+local` or
   `confluence`; the collection always travels with its environments as one
-  package, except to Confluence, which gets the collection alone), and
-  (optionally) a Confluence tracker page to publish results to.
+  package, except to Confluence, which gets the collection alone),
+  (optionally) a Confluence tracker page to publish results to, and the same
+  `domainKnowledge` block as above.
 
 - [`evidence.example.json`](./evidence.example.json) — one file for all products,
   saved as `environments/evidence.json`. It sets whether `qa-tester` records run
@@ -109,9 +115,11 @@ a product that has both a UI and an API collection).
   questions waiting for the PO and the team. `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
-  `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`) and
-  `sharing.publishWhen` (`task-end`, the default, `next-day`, `manual`) set
-  how colleagues' knowledge arrives and when Claude offers to publish yours
+  `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`),
+  `sharing.publishWhen` (`task-end`, the default, `next-day`, `manual`) and
+  `sharing.pullBeforeTask` (`always`, the default, `ask`, `never`) set
+  how colleagues' knowledge arrives, when Claude offers to publish yours and
+  whether a task pulls the team's news before it reads a ticket
   (see "Team knowledge repo"; `preferences.py sharing` sets them).
   Written by `configure-project`, and by
   `skills/configure-project/scripts/preferences.py set` whenever the user

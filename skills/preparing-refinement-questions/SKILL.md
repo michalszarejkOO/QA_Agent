@@ -15,6 +15,9 @@ picked up for dev/QA refinement).
 
 ## Sources
 
+When the product config has `sharedRepo`, bring the team's news first:
+`sharing-qa-projects`, "Before a task".
+
 - The Jira ticket: summary, description, existing acceptance criteria, comments,
   linked issues. Read it with the `reading-jira-tickets` skill, or use
   what's already pasted in. A question already answered in a comment isn't a question.

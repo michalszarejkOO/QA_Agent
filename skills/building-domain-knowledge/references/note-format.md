@@ -25,6 +25,7 @@ A customer's purchase of one or more products, paid in one payment.
 
 ## Rules
 - A customer holds at most 5 unpaid orders at once {code: api@stage:OrderLimits.java; ticket: ABC-458}
+- A cancelled order can't be paid again {user: anna 2026-12-05; observed: ABC-424 2026-12-05 stage}
 
 ## Relations
 - placed by [[customer]] {code: api@stage:Order.java}
@@ -87,11 +88,11 @@ Sources are of two sides, and the difference is the point of this format:
 | --- | --- | --- | --- |
 | `spec` | intended | Page title (and id) or document | `spec: Order statuses (Confluence 98765)` |
 | `ticket` | intended | Ticket key, what its description or AC says | `ticket: ABC-458` |
-| `user` | intended | The user (or the PO/BA through them) confirmed it, with the date | `user: 2026-12-03` |
+| `user` | intended | The tester (or the PO/BA through them) confirmed it: the tester's short name, then the date | `user: anna 2026-12-03` |
 | `code` | actual | `repo@branch:path[#symbol]`, add `@commit` when it came from a sync | `code: api@stage:OrderService.java#cancel` |
 | `observed` | actual | Ticket, date, environment where it was seen | `observed: ABC-424 2026-12-03 stage` |
 | `bug` | actual | The actual behaviour is a known defect: always its `known-issues/` file (in `../testing-knowledge/`), and the bug key when one is filed | `bug: ABC-530 known-issues/order-cancel-409.md`, or `bug: known-issues/order-cancel-409.md` when not filed |
-| `issue` | neither | A gap that is not a defect (work planned for later, agreed with the team), kept in a `known-issues/` file; goes with an intended source | `user: 2026-10-19; issue: known-issues/arabic-translations.md` |
+| `issue` | neither | A gap that is not a defect (work planned for later, agreed with the team), kept in a `known-issues/` file; goes with an intended source | `user: anna 2026-10-19; issue: known-issues/arabic-translations.md` |
 | `inferred` | neither | Why you think so | `inferred: the FE hides the button for this role` |
 
 ### Status of a fact
@@ -108,6 +109,13 @@ whenever you use or quote a fact.
 | **inferred** | only `inferred` | A guess with its reason | No |
 | none | no tag | lint warns | No |
 
+**Who confirmed it.** In a shared team repo several testers answer
+questions, so a `user:` source names who did: `user: NAME YYYY-MM-DD`, NAME
+being the tester's short name from `domain.py tester` (the first word of
+`git config user.name`, in lower case; set `git config --global user.name`
+if it prints nothing). The older form without a name, `user: 2026-12-03`,
+stays valid; `lint` warns only when the date is missing.
+
 A fact becomes **agreed** in two ways only: an intended source that already
 says the same (spec, AC), or the user's confirmation (`user:`). Code and
 behaviour never promote a fact on their own, however often they're seen.
@@ -123,7 +131,7 @@ Append only, oldest first, one line per event, written with `domain.py log`:
 - 2026-12-03 build: first build: 22 concepts from spec (12 pages), code (api@stage@aa9c102, spa@stage@41be0c2), Jira (182 done issues), QA notes; 9 open questions
 - 2026-12-04 finding: ABC-424: [[order]] Lifecycle PAID to CANCELLED agreed (AC + stage)
 - 2026-12-04 question: Q-007 [[order]] cancel after packing: spec allows, app refuses with 409
-- 2026-12-05 decision: Q-007 [[order]]: to bug, ABC-530 (user)
+- 2026-12-05 decision: Q-007 [[order]]: to bug, ABC-530 (by anna)
 - 2026-12-09 fix: ABC-530 deployed on stage, [[order]] known-bug line removed, fact agreed
 ```
 
@@ -131,7 +139,14 @@ Kinds: `build` (a first build or an extension from new sources), `finding`
 (a run's findings applied), `question` (an open question created), `decision`
 (the user's answer), `refresh` (stale notes rechecked), `fix` (a deployed fix
 changed a fact). Name the notes with `[[slug]]`, so lint catches a log line
-pointing at a removed note.
+pointing at a removed note. `domain.py log DIR decision ...` ends the line
+with `(by NAME)`, the tester who answered (`--by NAME` for someone else).
+
+In a team repo every tester appends to the same log, so a pull that finds
+it changed on both sides merges it by itself: every line of both sides,
+identical lines once, sorted by date (`sharing-qa-projects`, "Conflicts").
+Write one event per line, starting with its date, so the merge keeps it
+whole.
 
 ## open-questions.md
 
@@ -150,6 +165,12 @@ pointing at a removed note.
 session-start reminder go by that first word; `lint` warns when an open
 question has none. When the user doesn't know, move it on (`Ask: po (user:
 don't know, 2026-12-15)`).
+
+`Ask: user (anna)` is for one tester: a question from your own run that only
+you can answer (you saw it happen) gets your name (`domain.py tester`).
+Plain `Ask: user` is for any tester. `domain.py questions` and the reminder
+show each tester the questions without a name and those with theirs; the
+rest are only counted ("N for other testers"; `--all-testers` lists them).
 
 A question that can't be settled until a ticket moves (a fix or a change
 still in progress) gets a line under `Ask:`, ticket keys first, then what must
@@ -170,7 +191,7 @@ has Claude read those tickets' status and say when it can be revisited
 question is revisited, not when the ticket moves.
 
 Only the user closes a question (SKILL.md, "Always ask"). Then:
-`- Status: resolved`, a line `- Answer: ... {user: 2026-12-05}`, and the
+`- Status: resolved`, a line `- Answer: ... {user: anna 2026-12-05}`, and the
 concept note updated by the answer:
 
 - **"Tak ma działać"** (the actual behaviour is right): the fact is rewritten
@@ -186,4 +207,17 @@ concept note updated by the answer:
 - **"Czekamy na ABC-505"**: the question stays open with a `- Waits for:`
   line (above).
 
-Numbers are never reused.
+Numbers are never reused. A new question takes the highest number in the
+file plus one.
+
+**Two testers, one number.** With a team repo, two testers can add a
+different question under the same number before either has pulled. The
+pull that brings the other one in keeps this machine's question under its
+number and gives the team's one the next free number. Its references that
+came with the pull (`- see Q-NNN` in the concept notes, `log.md` lines)
+follow, Claude tells you in one line ("the team's Q-007 is now Q-009
+here"), and the renumbered files go out with your next publish, so the team
+repo gets the new number too. The same pull merges the rest of the file
+question by question: a question only one side changed takes that side;
+one both sides changed differently is shown to you as a conflict
+(`sharing-qa-projects`, "Conflicts").

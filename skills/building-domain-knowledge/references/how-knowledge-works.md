@@ -169,12 +169,21 @@ three, in one message (`scripts/questions_hook.py`):
   when, and offers the list for refinement (`domain.py questions --for po` /
   `--for team`, which `preparing-refinement-questions` can use).
 - **Parked until a ticket moves**: a question with `- Waits for: ABC-123
-  (passes QA)` isn't asked. With the reminder of its own kind, Claude reads
-  the ticket's status (read-only, through the Atlassian connector; the hook
-  itself never calls Jira) and, once it is in one of the product's
-  `domainKnowledge.passedStatuses`, says the question can be revisited.
+  (passes QA)` isn't asked. With the reminder of its own kind (and when
+  you say "zadaj mi pytania domenowe"), Claude checks the ticket read-only
+  through the Atlassian connector with one JQL search (`status WAS IN`;
+  the hook itself never calls Jira) and, once it is in, or has passed
+  through, one of the product's `domainKnowledge.passedStatuses`, says the
+  question can be revisited. "Czekamy na ABC-123" is one of the answers to
+  a question, and parks it this way.
 
-The last day each reminder spoke is kept in
+A question can be for one tester: `Ask: user (anna)` is shown only to anna
+(the name is the first word of your `git config user.name`); plain `user`
+is for anyone. Answers carry the name too (`{user: anna 2026-12-05}`, and
+`(by anna)` on the `decision` line in `log.md`), so in a team repo you see
+who decided what.
+
+The last day each reminder spoke, per product, is kept in
 `~/.cache/qa-agent/domain-questions.json`.
 
 ## Secrets
@@ -268,18 +277,39 @@ agreed on, per file (the base). Next time it compares each file with it:
   you decide (take the team's, keep yours, or combine), and only then it
   is merged.
 
+Two files every tester appends to are merged by themselves, without a
+question:
+
+- `log.md` (both folders): every line of both sides is kept, identical
+  lines once, sorted by date.
+- `domain-knowledge/open-questions.md`: merged question by question. A
+  question only one side changed takes that side. When you and a colleague
+  each added a different question under the same number, yours keeps it
+  and theirs gets the next free number; its `see Q-NNN` references and log
+  lines that came with the pull follow, and Claude tells you in one line.
+  Only a question both of you changed differently is shown as a conflict.
+
 **The watcher.** When Claude starts, it fetches the team repo for each
 linked product, pulls or tells you about new knowledge, names any
 conflict, and offers colleagues' open knowledge pull requests for review;
 it merges one only after your yes, then pulls.
 
-**Two settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
+**Before a task.** A session can stay open for hours, so before a task
+reads a ticket (a test, a retest, test cases, refinement questions, the
+domain notes) Claude fetches the team repo once more for that product. When
+the team changed something since your last pull, it pulls it the same way
+(a file changed on both sides is never overwritten) and says in one line
+what came in; when nothing changed it says nothing. That way the test
+cases and expected results come from the newest knowledge.
+
+**Three settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
 publishing always asks first):
 
 | Setting | Options |
 | --- | --- |
 | How colleagues' knowledge arrives (`sharing.pull`) | **auto**: pulled when Claude starts, you get one line; ask: Claude asks first; notify: Claude only says so; manual: only when you ask |
 | When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a task that changed the knowledge (a ticket run, test cases, domain notes); next-day: at the first session of the next day; manual: only when you ask |
+| Whether a task first pulls the team's news (`sharing.pullBeforeTask`) | **always**: pulled before the task reads the ticket, you get one line; ask: Claude asks first; never: only the pull when Claude starts |
 
 **Still planned:** sharing one ticket's handoff and test cases on request
 ("udostępnij ABC-123") so a colleague can take it over; until then a
@@ -309,6 +339,6 @@ the same ticket aren't warned about each other.
 | Preferences after a test run | `configure-project` references/preferences.md |
 | Team repo contract: layout, `products.json`, what is shared | `configure-project` references/team-repo.md |
 | Joining, publishing, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
-| The two sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
+| The three sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
 | Secrets, the 1Password item, `project_secrets.py` | `configure-project` references/testing-knowledge.md, "Sharing project secrets" |
 | Moving an older project skill into the two folders | `updating-qa-agent` migrations/022-domain-knowledge.md |

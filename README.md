@@ -244,11 +244,14 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
 - `skills/building-domain-knowledge/` — keeps how a product works as a
   business (concepts, statuses and transitions, rules, roles, integrations and
   the links between them) as linked notes in the product's
-  `<workDir>/domain-knowledge/`, each fact with its source and confidence. Built once
-  from the spec, the code, the Jira history and QA's notes (in subagents), then
-  grown by every ticket run's domain findings per the `updateDomainKnowledge`
-  preference; contradictions between spec, code and behaviour become open
-  questions. Ticket runs, test cases and refinement questions read only the
+  `<workDir>/domain-knowledge/`, each fact with its source and status. Built once
+  (in subagents) from the spec, QA's notes and the Jira tickets the product's
+  `domainKnowledge` setting counts as tested (passed QA by default, each read in
+  full with its comments; untested tickets stay out), with the code used only to
+  check names and spot disagreements (`code`: verify / names-only / off), never
+  as proof of how it should work. Then grown by every ticket run's domain
+  findings per the `updateDomainKnowledge` preference; contradictions between
+  spec, tickets and behaviour become open questions. Ticket runs, test cases and refinement questions read only the
   notes the ticket touches (`scripts/domain.py related`), and the links point
   to side effects worth checking.
   Open questions sit in one file, each marked with who answers it (`user`,
@@ -432,8 +435,9 @@ This repo's skills and agent stay product-agnostic: nothing in `skills/` or
 outside the repo, in the product's working directory (`workDir`), found
 through its `environments/<product>-<env>.json`:
 
-- **Config** (URLs, logins, repos, collection, Jira connector): the JSON file
-  itself, kept in `<workDir>/config/` and symlinked into `~/.claude/environments/`.
+- **Config** (URLs, repos, collection, Jira connector, and the names of the
+  login variables; the logins and passwords themselves are in
+  `<workDir>/.env.local`): the JSON file itself, kept in `<workDir>/config/` and symlinked into `~/.claude/environments/`.
 - **Project skill** (`projectSkill`, a folder inside `workDir`, symlinked into
   `~/.claude/skills/<product>`): a short map of the product, where things are,
   the steps before a task and its scripts. It points to the two folders below.
@@ -462,8 +466,17 @@ deleting its `workDir`, and the config, output and knowledge all go with it.
 A team can share each product's `domain-knowledge/`, `testing-knowledge/`,
 project skills and secret-free config (`project.json`) through one git repo
 on any host. Your working directory stays separate; changes go out as pull
-requests after your yes and colleagues' arrive when Claude starts. Setup
-asks "Does your team have a repo with project knowledge?".
+requests after your yes and colleagues' arrive when Claude starts and again
+right before a task reads a ticket (`sharing.pullBeforeTask`, `always` by
+default), so a test reads the newest knowledge. A file changed on both
+sides is never overwritten, except the two every tester appends to:
+`log.md` keeps the lines of both sides, and `open-questions.md` merges
+question by question (a number both sides used gets renumbered on the
+incoming side). Answers carry the tester's name (`{user: anna 2026-12-05}`),
+and a question can be for one tester (`Ask: user (anna)`). Setup asks "Does
+your team have a repo with project knowledge?" and three settings: how
+colleagues' changes arrive, when to offer publishing yours, and whether to
+pull before a task.
 
 How the knowledge works end to end (the two folders and how they grow,
 known issues, secrets and the 1Password item, joining, publishing, pulling,

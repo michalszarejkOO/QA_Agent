@@ -18,9 +18,12 @@ Usage:
                                                     how physical mobile devices are reached: prints the
                                                     order, or sets it (first choice, then the fallback)
   preferences.py sharing [--pull auto|ask|notify|manual] [--publish-when task-end|next-day|manual]
+                         [--pull-before-task always|ask|never]
                                                     team knowledge repo: how colleagues' knowledge
-                                                    arrives and when publishing yours is offered;
-                                                    prints both, or sets the ones given
+                                                    arrives, when publishing yours is offered and
+                                                    whether a task pulls the team's news before it
+                                                    reads a ticket; prints all three, or sets the
+                                                    ones given
 
 `set` without --product changes the default for every product; with --product
 it changes only that product. `permissions` without --apply only prints the
@@ -49,10 +52,13 @@ ASSIGN_TICKET_VALUES = ("link", "connector", "api", "never")
 REMIND_PO_TEAM_VALUES = ("weekly", "daily", "never")
 ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES, "remindPoTeamQuestions": REMIND_PO_TEAM_VALUES}
 TRANSPORTS = ("wifi", "usb")
-# Team knowledge repo (sharing-qa-projects): defaults auto and task-end.
+# Team knowledge repo (sharing-qa-projects): defaults auto, task-end and always.
 SHARING_PULL = ("auto", "ask", "notify", "manual")
 SHARING_PUBLISH_WHEN = ("task-end", "next-day", "manual")
-SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end"}
+SHARING_PULL_BEFORE_TASK = ("always", "ask", "never")
+SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end", "pullBeforeTask": "always"}
+SHARING_ALLOWED = {"pull": SHARING_PULL, "publishWhen": SHARING_PUBLISH_WHEN,
+                   "pullBeforeTask": SHARING_PULL_BEFORE_TASK}
 
 # action -> (default, what it does). Keep in step with references/preferences.md.
 ACTIONS = {
@@ -168,38 +174,36 @@ def wanted_rules(prefs):
 
 
 def sharing_values(prefs):
-    """{pull, publishWhen} in effect: the saved values, else the defaults."""
+    """{pull, publishWhen, pullBeforeTask} in effect: the saved values, else the defaults."""
     saved = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
     values = dict(SHARING_DEFAULTS)
-    if saved.get("pull") in SHARING_PULL:
-        values["pull"] = saved["pull"]
-    if saved.get("publishWhen") in SHARING_PUBLISH_WHEN:
-        values["publishWhen"] = saved["publishWhen"]
+    for key, allowed in SHARING_ALLOWED.items():
+        if saved.get(key) in allowed:
+            values[key] = saved[key]
     return values
 
 
 def cmd_sharing(prefs):
-    """Prints or sets the two team knowledge settings."""
-    pull = arg_after("--pull")
-    publish_when = arg_after("--publish-when")
-    if pull is not None and pull not in SHARING_PULL:
-        sys.exit(f"--pull must be one of {', '.join(SHARING_PULL)}")
-    if publish_when is not None and publish_when not in SHARING_PUBLISH_WHEN:
-        sys.exit(f"--publish-when must be one of {', '.join(SHARING_PUBLISH_WHEN)}")
+    """Prints or sets the three team knowledge settings."""
+    wanted = {"pull": arg_after("--pull"), "publishWhen": arg_after("--publish-when"),
+              "pullBeforeTask": arg_after("--pull-before-task")}
+    flags = {"pull": "--pull", "publishWhen": "--publish-when", "pullBeforeTask": "--pull-before-task"}
+    for key, value in wanted.items():
+        if value is not None and value not in SHARING_ALLOWED[key]:
+            sys.exit(f"{flags[key]} must be one of {', '.join(SHARING_ALLOWED[key])}")
     before = sharing_values(prefs)
-    if pull is None and publish_when is None:
-        print(f"sharing.pull        {before['pull']}")
-        print(f"sharing.publishWhen {before['publishWhen']}")
+    if all(value is None for value in wanted.values()):
+        for key in SHARING_DEFAULTS:
+            print(f"sharing.{key:15} {before[key]}")
         return 0
     sharing = prefs.setdefault("sharing", {})
-    if pull is not None:
-        sharing["pull"] = pull
-    if publish_when is not None:
-        sharing["publishWhen"] = publish_when
+    for key, value in wanted.items():
+        if value is not None:
+            sharing[key] = value
     save(PREFS, prefs)
     after = sharing_values(prefs)
-    print(f"sharing.pull: {before['pull']} -> {after['pull']}, "
-          f"sharing.publishWhen: {before['publishWhen']} -> {after['publishWhen']} (saved in {PREFS})")
+    changes = ", ".join(f"sharing.{key}: {before[key]} -> {after[key]}" for key in SHARING_DEFAULTS)
+    print(f"{changes} (saved in {PREFS})")
     return 0
 
 
@@ -284,6 +288,7 @@ def main():
         sharing = sharing_values(prefs)
         print(f"  sharing.pull               {sharing['pull']}")
         print(f"  sharing.publishWhen        {sharing['publishWhen']}")
+        print(f"  sharing.pullBeforeTask     {sharing['pullBeforeTask']}")
         return 0
     if cmd == "permissions":
         return cmd_permissions(prefs)

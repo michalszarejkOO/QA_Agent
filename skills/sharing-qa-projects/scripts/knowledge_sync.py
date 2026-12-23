@@ -12,6 +12,11 @@ branch (the clone, after a fetch) and the base, what both last agreed on
   changed only in the team     comes in with the next pull
   changed on both sides        conflict: nothing is overwritten until the user decides
 A file this machine sent in a pull request that is still open is "waiting".
+Two files are merged by pull without a question (knowledge_merge.py): a log.md
+changed on both sides keeps every line of both, by date; open-questions.md
+merges question by question, and a number both sides used for different new
+questions moves the team's one to the next free number (its references in
+the files that came with it follow).
 
 Usage:
   knowledge_sync.py status  --workdir DIR [--no-fetch] [--json]
@@ -21,7 +26,14 @@ Usage:
       workDir; a conflict needs --team FILE (take the team's version) or
       --mine FILE (keep this machine's; it goes out with the next publish).
       To combine the two, write the combined file into the workDir first and
-      pass --mine FILE.
+      pass --mine FILE. log.md and open-questions.md conflicts are merged by
+      themselves (above) unless --team or --mine names them.
+  knowledge_sync.py before-task --workdir DIR [--mode always|ask|never]
+      before a task reads a ticket: fetches the team repo and, when the team
+      branch has new commits for this product, pulls them (always), lists
+      them for the user's yes (ask, exit 3) or does nothing (never). Silent
+      when nothing is new or the workDir isn't linked. The mode comes from
+      sharing.pullBeforeTask (default always) unless --mode is given.
   knowledge_sync.py publish --workdir DIR [--dry-run] [--title TEXT] [--max-kb 1024]
       copies this machine's changes to a new branch knowledge/<folder>-<time>
       in the clone, checks names, sizes and secrets, commits, pushes that
@@ -41,7 +53,8 @@ Usage:
   knowledge_sync.py offered --workdir DIR              records that publishing was offered today
 
 Settings (preferences file, `sharing`): pull auto | ask | notify | manual,
-publishWhen task-end | next-day | manual. Exit codes: 0 done, 1 usage or
+publishWhen task-end | next-day | manual, pullBeforeTask always | ask | never.
+Exit codes: 0 done, 1 usage or
 config problem, 2 git or host failed, 3 a decision is needed (conflict, or
 pull first), 4 the secret, name or size check stopped a publish.
 Stdlib only, works on macOS system Python 3.9.
@@ -51,6 +64,7 @@ import difflib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +77,7 @@ from typing import Dict, List, Optional
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import git_hosts  # noqa: E402
+import knowledge_merge as km  # noqa: E402
 import product_link as pl  # noqa: E402
 
 SCAN_SECRETS = SCRIPTS.parent.parent / "testing-api" / "scripts" / "scan_secrets.py"
@@ -79,6 +94,10 @@ EXIT_GATE = 4
 
 PULL_MODES = ("auto", "ask", "notify", "manual")
 PUBLISH_WHEN = ("task-end", "next-day", "manual")
+PULL_BEFORE_TASK = ("always", "ask", "never")
+DOMAIN_FOLDER = "domain-knowledge"
+TESTING_FOLDER = "testing-knowledge"
+RENUMBERED = "renumbered: "
 
 SAME = "same"
 INCOMING_NEW = "new in the team repo"
@@ -149,6 +168,18 @@ def sharing_settings():
     if sharing.get("publishWhen") in PUBLISH_WHEN:
         publish_when = sharing["publishWhen"]
     return pull, publish_when
+
+
+def pull_before_task_setting():
+    """sharing.pullBeforeTask from the preferences file, default always."""
+    try:
+        data = json.loads(PREFERENCES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "always"
+    sharing = data.get("sharing") if isinstance(data.get("sharing"), dict) else {}
+    if sharing.get("pullBeforeTask") in PULL_BEFORE_TASK:
+        return sharing["pullBeforeTask"]
+    return "always"
 
 
 # ---------------------------------------------------------------- loading a product
@@ -344,6 +375,7 @@ def count_by_state(states):
 def print_states(states, product):
     """Every file that isn't the same, grouped by what will happen to it."""
     changed = [entry for entry in states if entry.state != SAME]
+    merged, _mapping, _notes = auto_merges(product, states, set())
     print(f"{product.workdir} <-> {product.link.url} ({product.link.branch}), folder {product.link.path}")
     if not product.record.knows():
         print("first sync on this machine: a file that differs counts as changed on both sides")
@@ -361,6 +393,8 @@ def print_states(states, product):
             if entry.state == WAITING:
                 request = product.record.request_for(entry.key) or {}
                 extra = f" ({request.get('link') or request.get('branch')})"
+            if entry.key in merged:
+                extra = " (pull merges it by itself: lines or questions of both sides kept)"
             print(f"  {entry.key}: {entry.state}{extra}")
 
 
@@ -531,24 +565,113 @@ def drop_arrived_entry(product):
         product.record.pending_entry = None
 
 
+def as_text(data):
+    """UTF-8 text of a file's content, or None (missing or binary)."""
+    if data is None:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def merge_keys(product):
+    """(the log.md keys, the open-questions.md key, the domain folder's key prefix)."""
+    domain = product.link.folder_name(DOMAIN_FOLDER)
+    testing = product.link.folder_name(TESTING_FOLDER)
+    return (f"{domain}/log.md", f"{testing}/log.md"), f"{domain}/open-questions.md", f"{domain}/"
+
+
+def auto_merges(product, states, decided):
+    """Conflicts pull settles without a question: ({key: merged bytes}, {team Q id: new id}, notes).
+
+    A log.md changed on both sides keeps the lines of both (knowledge_merge.union_log).
+    open-questions.md is merged question by question against the base; when the same
+    question changed differently on both sides it stays a conflict for the user. A key
+    in `decided` (--team or --mine) is the user's call and left alone.
+    """
+    logs, questions_key, _domain_prefix = merge_keys(product)
+    by_key = {entry.key: entry for entry in states}
+    merged = {}
+    mapping = {}
+    notes = []
+    entry = by_key.get(questions_key)
+    if entry is not None and entry.state == CONFLICT and entry.key not in decided:
+        local_text = as_text(entry.local.data)
+        team_text = as_text(entry.team.data)
+        if local_text is not None and team_text is not None:
+            base = as_text(base_content(product, entry.key, entry.repo_path))
+            result = km.merge_open_questions(base, local_text, team_text)
+            if result is not None:
+                text, mapping = result
+                merged[entry.key] = text.encode("utf-8")
+                for old, new in sorted(mapping.items()):
+                    notes.append(f"{RENUMBERED}the team's {old} is now {new} here ({old} on this machine is a "
+                                 "different question); its references that came with the pull follow")
+    for key in logs:
+        entry = by_key.get(key)
+        if entry is None or entry.state != CONFLICT or key in decided:
+            continue
+        local_text = as_text(entry.local.data)
+        team_text = as_text(entry.team.data)
+        if local_text is None or team_text is None:
+            continue
+        team_text = km.renumber_new_lines(local_text, team_text, mapping)
+        base = as_text(base_content(product, key, entry.repo_path))
+        merged[key] = km.union_log(local_text, team_text, base).encode("utf-8")
+        notes.append(f"{key}: changed on both sides, merged by itself (every line of both, by date)")
+    return merged, mapping, notes
+
+
+def follows_renumbering(product, entry, mapping):
+    """True for an incoming domain note whose new lines may name a renumbered question."""
+    _logs, questions_key, domain_prefix = merge_keys(product)
+    return (bool(mapping) and entry.key.startswith(domain_prefix) and entry.key.endswith(".md")
+            and entry.key != questions_key and entry.team.data is not None and entry.local.path is not None)
+
+
 def pull(product, decided_team, decided_mine):
-    """Copies what came in to the workDir; returns (applied states, notes, unresolved conflicts)."""
+    """Copies what came in to the workDir; returns (applied states, notes, unresolved conflicts).
+
+    log.md and open-questions.md conflicts are merged first (auto_merges); a merged
+    file that differs from the team's goes out with the next publish, like --mine.
+    """
     states = compare(product)
     applied = []
-    notes = []
     unresolved = []
+    merged, mapping, notes = auto_merges(product, states, set(decided_team) | set(decided_mine))
+    kept_mine = set(decided_mine)
     for entry in states:
         if entry.state in INCOMING:
+            before = as_text(entry.local.data) or ""
             notes += write_local(product, entry)
             applied.append(entry)
+            if follows_renumbering(product, entry, mapping):
+                team_text = as_text(entry.team.data)
+                if team_text is not None:
+                    rewritten = km.renumber_new_lines(before, team_text, mapping)
+                    if rewritten != team_text:
+                        entry.local.path.write_text(rewritten, encoding="utf-8")
+                        kept_mine.add(entry.key)
         elif entry.state == CONFLICT:
             if entry.key in decided_team:
                 notes += write_local(product, entry)
                 applied.append(entry)
+            elif entry.key in merged:
+                entry.local.path.parent.mkdir(parents=True, exist_ok=True)
+                entry.local.path.write_bytes(merged[entry.key])
+                applied.append(entry)
+                if merged[entry.key] != entry.team.data:
+                    kept_mine.add(entry.key)
             elif entry.key not in decided_mine:
                 unresolved.append(entry)
+                team_text = as_text(entry.team.data) or ""
+                named = [old for old in mapping if re.search(rf"\b{re.escape(old)}\b", team_text)]
+                if named:
+                    notes.append(f"{entry.key}: the team's version names {', '.join(named)}, renumbered to "
+                                 f"{', '.join(mapping[old] for old in named)}; use the new number when combining")
     head = pl.clone_head(product.link.clone)
-    product.record.files = agreed_files(product, states, set(decided_mine), head)
+    product.record.files = agreed_files(product, states, kept_mine, head)
     product.record.commit = head
     product.record.synced_at = pl.now_text()
     prune_published(product.record)
@@ -567,6 +690,11 @@ def command_pull(workdir, decided_team, decided_mine):
     product = load_product(workdir)
     require_clean_clone(product.link)
     fetch(product.link)
+    return pull_and_report(product, decided_team, decided_mine)
+
+
+def pull_and_report(product, decided_team, decided_mine):
+    """Pulls (after a fetch) and prints what came in, the notes and what still needs the user."""
     applied, notes, unresolved = pull(product, decided_team, decided_mine)
     if applied:
         print(f"came in ({len(applied)}):")
@@ -589,6 +717,53 @@ def command_pull(workdir, decided_team, decided_mine):
     if print_removed_environments(product):
         return EXIT_DECISION
     return EXIT_OK
+
+
+def team_changed_since(product, commit):
+    """True when the team branch changed this product's folder or products.json since `commit`.
+
+    One `git diff --quiet` in the clone; an unknown or unreachable commit counts as changed.
+    """
+    if not commit:
+        return True
+    paths = [product.link.path if product.link.path not in ("", ".") else ".", pl.PRODUCTS_JSON]
+    result = pl.git(product.link.clone, "diff", "--quiet", commit, "HEAD", "--", *paths)
+    return result.returncode != 0
+
+
+def command_before_task(workdir, mode_override):
+    """Before a task reads a ticket: bring the team's new knowledge for this product, per pullBeforeTask."""
+    try:
+        link = pl.shared_repo_of(workdir)
+    except pl.LinkError:
+        link = None
+    if link is None:
+        return EXIT_OK
+    mode = mode_override or pull_before_task_setting()
+    if mode == "never":
+        return EXIT_OK
+    product = load_product(workdir)
+    name = pl.product_name(product.workdir)
+    require_clean_clone(product.link)
+    fetch(product.link, timeout=30)
+    if not team_changed_since(product, product.record.commit):
+        return EXIT_OK
+    states = compare(product)
+    incoming = [entry for entry in states if entry.state in INCOMING]
+    merged, _mapping, _notes = auto_merges(product, states, set())
+    conflicts = [entry for entry in states if entry.state == CONFLICT]
+    if not incoming and not conflicts:
+        return EXIT_OK
+    if mode == "ask":
+        print(f"{name}: the team changed {len(incoming) + len(conflicts)} knowledge file(s) since your last pull:")
+        for entry in incoming + conflicts:
+            extra = " (merged by itself on pull)" if entry.key in merged else ""
+            print(f"  {entry.key}: {entry.state}{extra}")
+        print(f"ask the user whether to pull them before the task; yes: python3 -I {SCRIPTS / 'knowledge_sync.py'} "
+              f"pull --workdir {product.workdir}")
+        return EXIT_DECISION
+    print(f"{name}: team knowledge pulled before the task")
+    return pull_and_report(product, [], [])
 
 
 def command_environment(workdir, name, delete, keep, dry_run):
@@ -935,18 +1110,23 @@ def hook_one(product, pull_mode, publish_when, user, context):
         states = compare(product)
         incoming = [entry for entry in states if entry.state in INCOMING]
         conflicts = [entry for entry in states if entry.state == CONFLICT]
-        if incoming and pull_mode == "auto":
+        mergeable, _mapping, _merge_notes = auto_merges(product, states, set())
+        if (incoming or mergeable) and pull_mode == "auto":
             applied, notes, unresolved = pull(product, [], [])
             user.append(f"{name}: {len(applied)} knowledge file(s) came in from the team")
+            for note in notes:
+                if note.startswith(RENUMBERED):
+                    user.append(f"{name}: {note[len(RENUMBERED):]}")
             if notes:
                 context.append(f"{name}: pulling the team's knowledge also did: " + "; ".join(notes))
             conflicts = unresolved
-        elif incoming and pull_mode == "ask":
-            context.append(f"{name}: {len(incoming)} knowledge file(s) changed in the team repo. Ask the user "
-                           f"whether to pull them now; on yes run {script} pull --workdir {product.workdir}.")
-        elif incoming:
-            user.append(f"{name}: {len(incoming)} knowledge file(s) from the team wait; say \"pobierz wiedzę\" "
-                        "/ \"pull the knowledge\" to get them")
+        elif (incoming or mergeable) and pull_mode == "ask":
+            context.append(f"{name}: {len(incoming) + len(mergeable)} knowledge file(s) changed in the team repo. "
+                           f"Ask the user whether to pull them now; on yes run {script} pull --workdir "
+                           f"{product.workdir}.")
+        elif incoming or mergeable:
+            user.append(f"{name}: {len(incoming) + len(mergeable)} knowledge file(s) from the team wait; say "
+                        "\"pobierz wiedzę\" / \"pull the knowledge\" to get them")
         removed = removed_environment_lines(product)
         if removed:
             context.append(f"{name}: a colleague removed these environments from the team repo, this machine "
@@ -954,6 +1134,7 @@ def hook_one(product, pull_mode, publish_when, user, context):
                            "removed environment X from the team repo. Delete it here too?\" Show the paths; "
                            f"yes: {script} environment --workdir {product.workdir} --name X --delete; no: "
                            "the same with --keep (kept only here, not asked again).")
+        conflicts = [entry for entry in conflicts if entry.key not in mergeable or pull_mode == "auto"]
         if conflicts:
             keys = ", ".join(entry.key for entry in conflicts)
             context.append(f"{name}: these knowledge files changed both here and in the team repo, nothing was "
@@ -1051,6 +1232,9 @@ def parse_arguments(argv):
     environment.add_argument("--delete", action="store_true")
     environment.add_argument("--keep", action="store_true")
     environment.add_argument("--dry-run", action="store_true")
+    before_task = commands.add_parser("before-task")
+    before_task.add_argument("--workdir", required=True)
+    before_task.add_argument("--mode", choices=PULL_BEFORE_TASK)
     commands.add_parser("hook")
     offered = commands.add_parser("offered")
     offered.add_argument("--workdir", required=True)
@@ -1075,6 +1259,8 @@ def run(arguments):
                                    arguments.dry_run)
     if arguments.command == "offered":
         return command_offered(arguments.workdir)
+    if arguments.command == "before-task":
+        return command_before_task(arguments.workdir, arguments.mode)
     return command_hook()
 
 

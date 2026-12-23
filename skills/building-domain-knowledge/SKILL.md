@@ -64,13 +64,15 @@ domain folder):
 | --- | --- |
 | `new DIR slug --title "Title" --kind entity` | A new concept note from the template |
 | `index DIR` | Rewrite the index in README.md, after every change |
-| `log DIR kind "what happened"` | Append a dated line to log.md (`build`, `finding`, `decision`, `question`, `refresh`, `fix`) |
-| `lint DIR` | Broken links, missing front matter (errors); facts without a source, unlinked or stale notes, outdated index (warnings) |
+| `log DIR kind "what happened" [--by NAME]` | Append a dated line to log.md (`build`, `finding`, `decision`, `question`, `refresh`, `fix`); a `decision` line ends with `(by NAME)`, the tester who answered |
+| `lint DIR` | Broken links, missing front matter (errors); facts without a source, a `user:` source without a date, unlinked or stale notes, outdated index (warnings) |
 | `related DIR term ... [--depth 1]` | The concepts a ticket is about, the ones linked to them, their open questions and note paths |
 | `find DIR text` | Every fact that mentions a status, endpoint, field or rule |
 | `graph DIR [--mermaid]` | All relations, as lines or a diagram |
 | `stats DIR` | Concepts, relations, facts per status, open questions |
-| `questions DIR [--for user\|po\|team\|all] [--count]` | The open questions waiting for that person (default `user`), each in full |
+| `questions DIR [--for user\|po\|team\|all] [--count]` | The open questions waiting for that person (default `user`: only this tester's and anyone's, `--all-testers` for every tester's), each in full |
+| `questions DIR --waiting [--for ...]` | The questions parked until a ticket moves, with their ticket keys |
+| `tester` | This tester's short name for `{user: NAME YYYY-MM-DD}` and `Ask: user (NAME)`: the first word of `git config user.name`, lower case |
 
 ## Rules
 
@@ -97,6 +99,8 @@ Used by the context step of `qa-tester`, `testing-api` ticket mode,
 whenever `<workDir>/domain-knowledge/README.md` exists. Cheap by design:
 it never reads the whole folder.
 
+0. When the product has a team knowledge repo, first bring the team's news
+   (`sharing-qa-projects`, "Before a task"), so the notes read are current.
 1. Take the ticket's key nouns: entities, statuses, roles, screens, endpoints
    (for example `order`, `CANCELLED`, `approver`, `/orders`).
 2. Run `domain.py related DIR term1 term2 ... --depth 1`. It prints the facts of
@@ -213,7 +217,8 @@ or spec say (with the source), what the app does (with the source: commit,
 ticket, environment, date). Options, in the user's language:
 
 - **Tak ma działać**: the actual behaviour is right. The fact is written with
-  `{user: today}` added (agreed); for a contradiction with the spec, note
+  `{user: NAME today}` added (agreed; NAME from `domain.py tester`, see
+  note-format.md); for a contradiction with the spec, note
   "spec is outdated" in the open question for the BA.
 - **To bug**: the intended fact stays (or is written from the AC/spec); the
   actual behaviour is recorded next to it as known-bug; offer `reporting-bugs`
@@ -221,9 +226,15 @@ ticket, environment, date). Options, in the user's language:
 - **Nie wiem / zapytam**: `Q-NNN` stays open (or is created) with who to ask
   next (its `Ask:` line moves on, e.g. from `user` to `po`);
   the fact is written as actual-only at most, never as a rule.
+- **Czekamy na ABC-123** (the ticket the user names; offer it when a fix or
+  change for this is still in progress): `Q-NNN` stays open (or is created)
+  with `- Waits for: ABC-123 (passes QA)` under its `Ask:` line, and a
+  `question` log line; the fact is written as actual-only at most. See
+  "Questions that wait for a ticket" below.
 
 Only the answer writes; then follow "Applying a finding", and log it:
-`domain.py log DIR decision "Q-007 [[order]]: cancel after packing refused with 409. User: to bug, ABC-530"`. With `never`, the
+`domain.py log DIR decision "Q-007 [[order]]: cancel after packing refused with 409. User: to bug, ABC-530"`
+(it adds `(by NAME)`, the tester who answered). With `never`, the
 questions are still asked and the answers written: they are the user's
 decisions, not the agent's findings.
 
@@ -263,19 +274,31 @@ decisions, not the agent's findings.
 
 `open-questions.md` is the one place where everything still to be asked is
 kept. Each question's `- Ask:` line starts with who answers it: `user`, `po`
-or `team` (note-format.md). The ones for the user are asked in batches:
+or `team` (note-format.md). `Ask: user (NAME)` is for one tester: a question
+from your own run that only you can answer gets your name (`domain.py
+tester`); plain `user` is for any tester. The ones for the user are asked in
+batches:
 
 - **When**: the session-start reminder (`scripts/questions_hook.py`, at most
   once a day, per the `askDomainQuestions` preference: `ask` offers, `auto`
   starts asking, `never` stays silent), or on request ("zadaj mi pytania
   domenowe", "ask me the domain questions"). A question with a `- Waits
-  for:` line is parked and not asked (below).
+  for:` line is parked and not asked (below). A question for another tester
+  (`Ask: user (NAME)` with their name) isn't yours: the reminder and
+  `domain.py questions` only count it ("N for other testers").
+- **Before asking**, when the product has a team knowledge repo, bring the
+  team's news first (`sharing-qa-projects`, "Before a task"): a colleague
+  may have answered some already.
+- **Parked ones too** (on request, "zadaj mi pytania domenowe"): also run
+  `domain.py questions DIR --waiting` and check those tickets as "Questions
+  that wait for a ticket" says (one JQL search); add the ones whose tickets
+  have passed to this batch, saying which ticket passed.
 - **How**: `domain.py questions DIR` for each product in scope (the one the
   session is about, else every product with questions). Ask as in "Always ask":
   at most four at a time, each standing on its own, with the options **Tak ma
-  działać** / **To bug** / **Nie wiem / zapytam**, plus **Pomiń** (leave it
-  as it is). Before asking, check whether the code or a ticket has settled it
-  since; if so, say so in the question.
+  działać** / **To bug** / **Nie wiem / zapytam** / **Czekamy na ABC-123**,
+  plus **Pomiń** (leave it as it is). Before asking, check whether the code
+  or a ticket has settled it since; if so, say so in the question.
 - **After each batch**: apply the answers ("Applying a finding" and
   note-format.md: resolved with `Answer`, or `Ask:` moved on), log a
   `decision` line per answer, `index`, `lint`, and commit in the repo that
@@ -299,10 +322,13 @@ or `team` (note-format.md). The ones for the user are asked in batches:
   them with the reminder of the question's own kind (a user question with
   the daily one, a PO or team question with theirs): it never calls Jira
   itself, it hands Claude the keys and the product config's
-  `domainKnowledge.passedStatuses`. Claude reads each ticket's status
-  read-only through the product's Atlassian connector; a ticket counts as
-  passed when its status, or one it has passed through, is one of those
-  (none set: ask the user which statuses mean passed QA). For a question
+  `domainKnowledge.passedStatuses`. Claude checks the tickets read-only
+  through the product's Atlassian connector with one JQL search,
+  `key in (ABC-505, ABC-441) AND status WAS IN ("Ready for release", "Done")`
+  (the statuses from `passedStatuses`); a ticket counts as passed when it is
+  in, or has passed through, one of `passedStatuses`, that is when the
+  search returns it (none set: ask the user which statuses mean passed QA,
+  and offer to save them, configure-project product-config.md step 3b). For a question
   whose tickets have all passed, say which question can be revisited and
   offer to do it now: check what the ticket changed, then ask it as above;
   remove the `Waits for:` line with the answer. The rest get one short line

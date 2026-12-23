@@ -88,6 +88,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
 
 ## The run
 
+0. **Team knowledge.** When the product config has `sharedRepo`, bring the
+   team's news first: `sharing-qa-projects`, "Before a task" (the main
+   conversation, before it starts the run).
 1. **Read each ticket** with the `reading-jira-tickets` skill, including its
    "Related issues" section. Find out:
    - **What failed.** A bug: its steps, expected and actual result, the
