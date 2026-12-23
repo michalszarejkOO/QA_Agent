@@ -383,9 +383,9 @@ a secrets file or a value: the scripts report names only.
    `env_secrets.py add-names ...` without `--confirmed` prints the list it
    would write and the names that **look personal** (a tool's token, an
    e-mail or key that isn't the product's): for each of those ask in the
-   same question **My own** (default: `--user`, then
-   `env_secrets.py personal --add NAME` so pushes and checks keep it out of
-   the project file) / Projektowy (`--project NAME`; add a `project` row to
+   same question (in the user's language) **My own** (default: `--user`,
+   then `env_secrets.py personal --add NAME` so pushes and checks keep it
+   out of the project file) / **Project** (`--project NAME`; add a `project` row to
    `setup.md` when there is one). A name on the personal list never goes to
    the project file.
 4. **Add the names and open the file (runs by itself after the yes).**

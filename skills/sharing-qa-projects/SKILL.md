@@ -297,13 +297,14 @@ placeholder, a test value that is public on purpose.
 
 The agent never adds the marker by itself, not even when it is sure. For
 each flagged line it reads the file, shows the line with the value masked
-(`password: ****`, `file:line`) and asks the user (in their language):
+(`password: ****`, `file:line`) and asks the user (labels in the user's
+language):
 
-- **To nie sekret, oznacz** (it's not a secret, mark it): add the marker
-  comment to that line, then run the dry run again;
-- **To sekret, przenieś do pliku z sekretami** (it's a secret, move it):
-  move the value to `.env.project.<product>`, write the variable's name in
-  the file (`setup.md` names it), then run the dry run again.
+- **Not a secret, mark it**: add the marker comment to that line, then run
+  the dry run again;
+- **It's a secret, move it to the secrets file**: move the value to
+  `.env.project.<product>`, write the variable's name in the file
+  (`setup.md` names it), then run the dry run again.
 
 One answer covers one line; a new finding is asked again. Only lines
 that end with `(value not shown)` can take the marker.

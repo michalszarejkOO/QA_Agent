@@ -90,7 +90,8 @@ client too. So:
   example, a placeholder, a deliberately public test value) can carry the
   marker `qa-agent: not-a-secret` in a comment: the scan then skips that one
   line. Never add it yourself: show the line with the value masked and ask
-  (**To nie sekret, oznacz** / **To sekret, przenieś do pliku z sekretami**);
+  (**Not a secret, mark it** / **It's a secret, move it to the secrets file**,
+  in the user's language);
   sharing-qa-projects, "Not a secret: the marker", has the rule.
 - Before anything goes to **1Password** or the **local folder**, the scan is not
   needed: the package is expected to hold secrets there.
