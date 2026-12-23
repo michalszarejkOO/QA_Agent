@@ -29,8 +29,9 @@ feature, written before the pull request, not one per commit.
   copy. When a login or key has no value on your machine (the setup check,
   the end of an update, a test stopped at sign-in, or when you say
   "uzupełnij sekrety"), Claude lists the names with what each is for and
-  where to get it, and asks whether to add them to the product's
-  `.env.local` and open the file, or leave it for later. You type the
+  where to get it, and asks whether to add them to the right file (the
+  product's `.env.project.<product>`, or your own `.env.local` for your
+  personal tokens) and open it, or leave it for later. You type the
   values in your editor and save; Claude checks what's filled in and then
   offers to update the team's 1Password item. An empty line counts as
   missing and is never sent to 1Password. No update question.
@@ -81,7 +82,7 @@ feature, written before the pull request, not one per commit.
   `setup.md` rows say whose account it is and where the config uses it.
   The update lists old names like `..._BACKOFFICE_PASSWORD`, proposes the
   new ones and asks "Rename to the proposed names?"; on yes it renames them
-  in `.env.local`, the configs, `setup.md` and other project files, and
+  in the product's secrets file, the configs, `setup.md` and other project files, and
   offers to update the 1Password item.
 - At the start of a ticket test or retest the agent checks who the ticket
   is assigned to. When it's someone else, it asks before any work: work on
@@ -113,7 +114,7 @@ feature, written before the pull request, not one per commit.
   knowledge, the testing knowledge, the project skills and the product
   config without logins or passwords. Your working directory stays where it
   is; a separate clone is used only to send and fetch, and evidence, notes,
-  your local configs, personal values and `.env.local` never leave your
+  your local configs, personal values and secrets files never leave your
   machine (only the secret-free `project.json` is shared). When a task changed
   the knowledge (a ticket, test cases, domain notes), Claude offers at its
   very end, once everything is written, to send it as a pull request (only
@@ -128,12 +129,13 @@ feature, written before the pull request, not one per commit.
   colleagues' changes arrive (by themselves, ask, only tell, or on request)
   and when to offer sending yours (after a ticket, the next day, or on
   request).
-- Your product's secrets file (`.env.local` in the working directory) is
-  now kept out of git: setup adds it to `.gitignore` next to `config/` when
-  the working directory is inside a git repo, and scripts read it only for
-  the product they are told about, never an app's own `.env.local` found
-  nearby. The update checks your working directories and asks "Add
-  .env.local to .gitignore?", warns when the file is already in a repo, and
+- Your product's secrets file (`.env.project.<product>` in the working
+  directory) is now kept out of git: setup adds `.env.project.*` to
+  `.gitignore` next to `config/` when the working directory is inside a git
+  repo, and scripts read it only for the product they are told about, never
+  an app's own `.env.local` found nearby. The update checks your working
+  directories and asks "Add .env.local to .gitignore?" for older installs,
+  warns when the file is already in a repo, and
   lists your scripts that need to name the working directory.
 - You decide once what the agent does by itself after a test: confirm the
   test environment, publish the API collection, post the Jira comment, file
@@ -265,16 +267,24 @@ feature, written before the pull request, not one per commit.
   workarounds that existed because of the bug. "Jak działa wiedza domenowa"
   or "how does the knowledge work" explains both folders, secrets and
   sharing in one place.
-- Secrets have two fixed places: the product's in `.env.local` in its working
-  directory, your own tokens (Bitbucket, GitLab) in
-  `~/.claude/environments/.env.local`. Scripts read them through one helper
+- Secrets have two fixed places: the product's in `.env.project.<product>`
+  in its working directory (e.g. `.env.project.acme`), your own tokens
+  (Bitbucket, GitLab, the Jira API token) in
+  `~/.claude/environments/.env.local`. Only the product's file goes to the
+  team's 1Password item, whole; your own tokens stay in your file and never
+  go. A personal token found in the product's file stops the push, with
+  the command that moves it to your file, and a pull never writes one into
+  the product's file. The update renames an older `<workDir>/.env.local`
+  to the new name (only after checking it is QA_Agent's and not the app's
+  own), gitignores it, and asks "Move these personal tokens to your own
+  file?" before moving any; the 1Password item stays the same, so
+  colleagues on an older version keep pulling. Scripts read them through one helper
   and never hold a value; `setup.md` lists every name, whether it is the
   product's or yours, and where to get it. The update offers to move secrets
   kept in another repo's env file.
 - Test-account logins and passwords leave the product configs: a config
   names the variables (e-mail, username, password, Basic Auth), the values
-  live only in the product's `.env.local`. A product's
-  `.env.local` can be kept in one 1Password item in the team's vault, so a
+  live only in the product's `.env.project.<product>`. That file can be kept in one 1Password item in the team's vault, so a
   new tester pulls all its secrets at once; 1Password is the source of
   truth, and a value that differs on both sides is never overwritten without
   your decision. Your own tokens never go to 1Password. A project secret's
@@ -283,7 +293,7 @@ feature, written before the pull request, not one per commit.
   nobody has to guess what a value is for. The 1Password item is named
   `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default, one per product, holding every
   variable the agent may read for it. The update moves
-  each login and password from the config into `.env.local` (names only, values never
+  each login and password from the config into the product's secrets file (names only, values never
   shown) and asks where each product's secrets come from (1Password, handed
   over by a person, or none), whether to keep the proposed variable names,
   what to do after you add or change a project secret (ask, auto, never),
