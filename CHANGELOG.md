@@ -11,6 +11,18 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- When a secret or login has to be typed in by hand, Claude first asks
+  once with the list (each name, what it's for, the project file or your
+  own: add / rename / skip), then writes the names, opens the file at the
+  empty line (in VS Code when you have it, at the exact line) and waits
+  until you've filled them in and it has checked, before asking anything
+  else. Every step that leaves an empty name says so, and sending the
+  project secrets to 1Password stops while one is still empty. A name that
+  looks like your own token or e-mail is asked about (yours or the
+  project's), and you can add names to your personal list so they never
+  go into the project file. Updating test-account logins now keeps a
+  shared password's name on lines that name several accounts and writes
+  short `setup.md` rows with the right environment.
 - Test-account e-mails and usernames no longer sit in plain text in the
   knowledge you share with the team. Every account has its own login
   variable next to its password in the product's `.env.project.<product>`
