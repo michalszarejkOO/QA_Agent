@@ -225,8 +225,8 @@ sides already state, a ticket for "Tested in". For these read
 - `auto`: apply them (next section), commit, then list what changed in one line
   per finding, with the note path.
 - `ask`: show them as the lines that would change, grouped by note, and ask
-  once: **Tak** / **Tak, zawsze** (save `auto`) / **Nie** / **Nie, nigdy**
-  (save `never`), with `preferences.py set updateDomainKnowledge auto|never`.
+  once (labels in the user's language): **Yes** / **Yes, always** (save
+  `auto`) / **No** / **No, never** (save `never`), with `preferences.py set updateDomainKnowledge auto|never`.
 - `never`: list them, write nothing.
 
 ## Always ask
@@ -249,9 +249,9 @@ for a bug. Never resolve them yourself.
    together: the known-issues file and its index row that are deleted, the
    workarounds and warnings in the testing knowledge that change, and the
    domain line that becomes the agreed fact (the `bug:` line removed, the fix
-   as the source). Options: **Tak, zaktualizuj** / **Jeszcze nie** (e.g.
-   fixed on one environment only; nothing changes) / **Poprawione
-   częściowo** (only the fixed part goes). This question has no setting:
+   as the source). Options, in the user's language: **Yes, update** / **Not yet** (e.g.
+   fixed on one environment only; nothing changes) / **Partly
+   fixed** (only the fixed part goes). This question has no setting:
    `updateProjectSkill` and `updateDomainKnowledge` never skip it.
 
 Ask one question per item, at most four at a time (more → in batches, and
@@ -259,17 +259,17 @@ say how many are left), each standing on its own: the concept, what the notes
 or spec say (with the source), what the app does (with the source: commit,
 ticket, environment, date). Options, in the user's language:
 
-- **Tak ma działać**: the actual behaviour is right. The fact is written with
+- **Works as intended**: the actual behaviour is right. The fact is written with
   `{user: NAME today}` added (agreed; NAME from `domain.py tester`, see
   note-format.md); for a contradiction with the spec, note
   "spec is outdated" in the open question for the BA.
-- **To bug**: the intended fact stays (or is written from the AC/spec); the
+- **It's a bug**: the intended fact stays (or is written from the AC/spec); the
   actual behaviour is recorded next to it as known-bug; offer `reporting-bugs`
   when there's no bug yet.
-- **Nie wiem / zapytam**: `Q-NNN` stays open (or is created) with who to ask
+- **Don't know / I'll ask**: `Q-NNN` stays open (or is created) with who to ask
   next (its `Ask:` line moves on, e.g. from `user` to `po`);
   the fact is written as actual-only at most, never as a rule.
-- **Czekamy na ABC-123** (the ticket the user names; offer it when a fix or
+- **Waiting for ABC-123** (the ticket the user names; offer it when a fix or
   change for this is still in progress): `Q-NNN` stays open (or is created)
   with `- Waits for: ABC-123 (passes QA)` under its `Ask:` line, and a
   `question` log line; the fact is written as actual-only at most. See
@@ -349,12 +349,12 @@ Whoever answers signs it with their own name (`{user: NAME YYYY-MM-DD}`,
 - **How**: `domain.py questions DIR` for each product in scope (the one the
   session is about, else every product with questions). It prints the three
   groups in order; ask yours first, then the others. Ask as in "Always ask":
-  at most four at a time, each standing on its own, with the options **Tak ma
-  działać** / **To bug** / **Nie wiem / zapytam** / **Czekamy na ABC-123**,
-  plus **Pomiń** (leave it as it is). Before asking, check whether the code
+  at most four at a time, each standing on its own, with the options **Works as
+  intended** / **It's a bug** / **Don't know / I'll ask** / **Waiting for ABC-123**,
+  plus **Skip** (leave it as it is), in the user's language. Before asking, check whether the code
   or a ticket has settled it since; if so, say so in the question. For a
-  question from groups 2 and 3 say whom it was asked of ("pytanie do anny,
-  odpowiedz, jeśli wiesz"); there **Nie wiem** leaves it as it is, for the
+  question from groups 2 and 3 say whom it was asked of ("a question for anna,
+  answer if you know"); there **Don't know** leaves it as it is, for the
   person it was asked of, instead of moving it on.
 - **After each batch**: apply the answers ("Applying a finding" and
   note-format.md: resolved with `Answer`, or `Ask:` moved on), log a

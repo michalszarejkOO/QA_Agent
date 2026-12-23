@@ -74,8 +74,8 @@ domain knowledge's first build in step 10.
    `<workDir>/.env.local` and your own `~/.claude/environments/.env.local`
    for tokens you use in every project.
 2. **Preference (asks only if the preferences file exists without
-   `updateDomainKnowledge`; tappable, default in bold).** "Co robić z tym,
-   czego test nauczył się o działaniu produktu?" (in the user's language):
+   `updateDomainKnowledge`; tappable, default in bold).** "What should I do
+   with what a test learned about how the product works?" (in the user's language):
    **ask** (show the changes to the notes and write them after a yes), `auto`
    (write and commit them, then list what changed), `never` (only list them).
    Say that whatever they pick, a disagreement between how the product should
@@ -153,8 +153,9 @@ domain knowledge's first build in step 10.
       stays in the skill repo's git history and suggest rotating it if that
       repo is shared. Personal data (own e-mail, own VPN profile) is marked as
       personal or left out.
-   4. Ask once for the whole plan: **Przenieś wg planu** / **Chcę zmienić**
-      (take their changes, show the plan again) / **Nie teraz** (keep the
+   4. Ask once for the whole plan, labels in the user's language: **Move as
+      planned** / **I want to change it**
+      (take their changes, show the plan again) / **Not now** (keep the
       skeleton, move nothing; say "przenieś wiedzę testową do
       testing-knowledge" starts it again). Move nothing without the yes.
    5. On the yes: write each topic file (`# Title`, `Read when:`, the moved
@@ -192,9 +193,10 @@ domain knowledge's first build in step 10.
       knowledge`). Never push.
 5. **First domain build (asks per product without
    `<workDir>/domain-knowledge/README.md` after step 3; default: later).**
-   Name the product and ask: **Później** (the phrase "zbuduj wiedzę domenową
-   dla PRODUCT" starts it any time) / **Teraz**. It reads a lot and takes a
-   while, so suggest later when several products are waiting. On **Teraz**,
+   Name the product and ask, in the user's language: **Later** (the phrase
+   "zbuduj wiedzę domenową dla PRODUCT" / "build the domain knowledge for
+   PRODUCT" starts it any time) / **Now**. It reads a lot and takes a
+   while, so suggest later when several products are waiting. On **Now**,
    ask which sources to read (multi-select: spec, code, Jira history, what QA
    already knows; all suggested) and follow `building-domain-knowledge`,
    references/bootstrap.md, before marking this migration applied.
@@ -208,8 +210,8 @@ domain knowledge's first build in step 10.
 7. **Reminder of open questions (asks only if `askDomainQuestions` isn't set;
    tappable, default in bold).** Say that questions only a person can settle
    are kept in `open-questions.md` and that a reminder when Claude starts can
-   bring the ones waiting for them. "Czy przypominać o pytaniach, które czekają
-   na Twoją odpowiedź?": **ask** (at most once a day, offer to go through
+   bring the ones waiting for them. "Should I remind you of the questions waiting
+   for your answer?" (in the user's language): **ask** (at most once a day, offer to go through
    them) / `auto` (start asking them at the first reply) / `never` (only when
    you say "zadaj mi pytania domenowe"). Save with `preferences.py set
    askDomainQuestions <value>`. The hook itself is registered by `setup.sh`

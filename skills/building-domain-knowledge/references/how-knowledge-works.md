@@ -126,8 +126,8 @@ and bug questions:
    Preference `updateDomainKnowledge` decides only for findings that need no
    decision. A contradiction, behaviour nothing confirms, a changed spec or
    an answer to an open question is **always asked**, in every mode, with
-   the options "Tak ma działać", "To bug", "Nie wiem / zapytam" and, when a
-   ticket still in progress will settle it, "Czekamy na ABC-123" (the
+   the options "Works as intended", "It's a bug", "Don't know / I'll ask" and, when a
+   ticket still in progress will settle it, "Waiting for ABC-123" (the
    question is parked until that ticket passes QA, see below).
 
 The defaults are `ask`. Nothing is written silently unless the user chose
@@ -180,7 +180,7 @@ three, in one message (`scripts/questions_hook.py`):
   you say "zadaj mi pytania domenowe"), Claude checks the ticket read-only
   through the Atlassian connector with one JQL search (the hook itself never calls Jira) and, once it has passed through one
   of the product's `domainKnowledge.passedStatuses` and is still there or
-  done (not reopened), says the question can be revisited. "Czekamy na ABC-123" is one of the answers to
+  done (not reopened), says the question can be revisited. "Waiting for ABC-123" is one of the answers to
   a question, and parks it this way.
 
 The questions are shared by the team: everyone sees every one, and anyone

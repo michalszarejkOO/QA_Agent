@@ -30,8 +30,8 @@ such product doesn't need it.
 1. **Explain (runs by itself).** Say in two lines: after a publish the agent
    can now update the collection in your Postman or Bruno itself, with the same
    names, so you don't import it; until now you imported it by hand.
-2. **Ask (tappable options; default in bold).** "Jak aktualizować kolekcję w
-   Postmanie / Bruno po publikacji?" (in the user's language), with the two
+2. **Ask (tappable options; default in bold).** "How should the collection
+   reach Postman / Bruno after a publish?" (in the user's language), with the two
    options and descriptions from configure-project `references/preferences.md`,
    "Choosing in the setup wizard":
    - **manual**: after a publish you import the collection yourself (Postman:

@@ -33,9 +33,9 @@ repo's `skills/` or `agents/`.
 | MUST | Say where every suggestion in a question comes from, inside the question itself: the file (its path), the command (e.g. `op item list`), the tool call or the user's earlier answer. Write "I found the 1Password item `[X] [STG] Login` in `op item list`", never just "I see `[X] [STG] Login`". The user may see only the question dialog, and a suggestion with no source looks like knowledge the agent shouldn't have. If a suggestion is your own guess, say it's a guess. Show URLs and paths in full, never shortened with `…`. |
 | MUST | Get a working directory (`workDir`) from the user for every product before writing its file — it's required, with no silent default. Create it if missing. Every file a run produces for that product (evidence, API run output, worktrees, reports) lands there, so the user can remove a whole project by deleting one folder. |
 | MUST | Offer every product a project skill (`projectSkill`, a skill folder inside its `workDir`, symlinked into `~/.claude/skills/`) and create its `<workDir>/testing-knowledge/` skeleton. The skill is a short router; how to test the product goes to `testing-knowledge/`, how it works to `domain-knowledge/` (fixed names, both in `workDir`; see [references/testing-knowledge.md](./references/testing-knowledge.md)). So this repo's skills stay product-agnostic and the knowledge goes away with the project folder, or is shared through the team knowledge repo (`sharing-qa-projects`). |
-| NEVER | Write a password, a test-account login (e-mail, username), token or key into a config file, `testing-knowledge/` (`setup.md` included), `domain-knowledge/` or the project skill. The config names the variable (`login.emailEnv` or `login.usernameEnv`, `login.passwordEnv`, `basicAuth.usernameEnv`, `basicAuth.passwordEnv`); the value goes into `<workDir>/.env.project.<product>` through `scripts/env_secrets.py set` (from stdin or its hidden prompt, never as a command argument), typed by the user in their own terminal unless they choose to paste it. A value the user doesn't have yet stays missing there (listed by `env_secrets.py missing`), never invented. `REPLACE_ME` is only for a non-secret value nobody knows yet. |
+| NEVER | Write a password, a test-account login (e-mail, username), token or key into a config file, `testing-knowledge/` (`setup.md` included), `domain-knowledge/` or the project skill. The config names the variable (`login.emailEnv` or `login.usernameEnv`, `login.passwordEnv`, `basicAuth.usernameEnv`, `basicAuth.passwordEnv`); the value goes into `<workDir>/.env.project.<product>` typed by the user in that file: after their yes the agent writes the empty name (`scripts/env_secrets.py add-names NAME --workdir DIR --confirmed`) and opens the file at that line (`scripts/env_secrets.py edit --workdir DIR --name NAME`), as the next rule says; never a bare `env_secrets.py set` the user has to run, and never a value as a command argument. Only when the user chooses to paste a value into the chat is it saved with `env_secrets.py set NAME --workdir DIR` from stdin. A value the user doesn't have yet stays missing there (listed by `env_secrets.py missing`), never invented. `REPLACE_ME` is only for a non-secret value nobody knows yet. |
 | MUST | Ask before naming any secret variable, never pick a name silently. Show each proposed name with its reason (the account's role or e-mail it comes from, or the `setup.md` row it reuses for the same account) and ask: use it (suggested) / change it. A login's name says whose account it is (`ACME_STAGING_REVIEWER_PASSWORD`), never the part of the app (`ACME_STAGING_BACKOFFICE_PASSWORD`); Basic Auth keeps `BASIC_AUTH`. The rule is in [references/testing-knowledge.md](./references/testing-knowledge.md), setup.md. |
-| MUST | When a value must be typed by hand (a secret, a login, any `NAME=` the user fills), first ask once with a list (each name, what it is for, project file or your own; **Dodaj** / Zmień nazwę / Nie dodawaj; a name that looks personal: **Mój prywatny** / Projektowy), then write the names into that file yourself (`env_secrets.py add-names ... --confirmed`, empty), open the file at that line (`env_secrets.py edit ... --name NAME`), say which lines to fill and where each value comes from, wait, check it's set (names only), and only then go on: no next question, no 1Password push while a value is still empty, never only the file's path. A script's `EMPTY (fill in before anything else): ...` line starts this at once. Flow: configure-project [references/testing-knowledge.md](./references/testing-knowledge.md), "Filling in missing secrets". |
+| MUST | When a value must be typed by hand (a secret, a login, any `NAME=` the user fills), first ask once with a list (each name, what it is for, project file or your own; **Add** / Rename / Don't add; a name that looks personal: **My own** / Project; labels in the user's language), then write the names into that file yourself (`env_secrets.py add-names ... --confirmed`, empty), open the file at that line (`env_secrets.py edit ... --name NAME`), say which lines to fill and where each value comes from, wait, check it's set (names only), and only then go on: no next question, no 1Password push while a value is still empty, never only the file's path. A script's `EMPTY (fill in before anything else): ...` line starts this at once. On a first setup the project file has no name until the product's config is linked (product-config.md step 9: `add-names` and `edit` exit 1 before that), so names agreed in product-config.md step 4 are only recorded there; right after step 9 links the config, runs `env_secrets.py init` and pulls the team's 1Password item (when there is one), write them, open the file at the first empty one and wait as above, before any push to 1Password. Flow: configure-project [references/testing-knowledge.md](./references/testing-knowledge.md), "Filling in missing secrets". |
 | MUST | End every run by running `python3 environments.example/validate_environments.py` and showing the result, fixing anything it flags before declaring the run done. |
 | NEVER | Write, stage, or suggest committing anything under `environments/` — it's gitignored on purpose (real credentials live there). Only `environments.example/*` is ever committed. |
 | NEVER | Overwrite an existing `environments/*.json` file without showing the user the diff and getting confirmation first — a second run to add a product must not silently clobber the first. |
@@ -152,8 +152,8 @@ repo's `skills/` or `agents/`.
    A question that isn't asked is shown with its current value from
    `show`. Every answer is saved right away, before step 7 marks the
    migration that asks the same thing.
-   The main question, tappable: "Co agent ma robić po teście bez
-   pytania?" (in the user's language), the four options in
+   The main question, tappable: "What should the agent do after a test
+   without asking?" (in the user's language), the four options in
    [references/preferences.md](./references/preferences.md), "Choosing in the
    setup wizard", each with its one-sentence description:
    - **ask** (suggested to start with): asks before every action that leaves
@@ -189,8 +189,9 @@ repo's `skills/` or `agents/`.
    "change my QA_Agent preferences".
    Then ask about the open domain questions: the domain notes keep what only a person can settle (spec and app
    disagree, nothing says how it should work) in `open-questions.md`, and a
-   reminder when Claude starts can bring the ones for the user. "Czy
-   przypominać o pytaniach, które czekają na Twoją odpowiedź?": **ask**
+   reminder when Claude starts can bring the ones for the user. "Should I
+   remind you of the questions waiting for your answer?" (in the user's
+   language): **ask**
    (suggested: at most once a day, offer to go through them) / `auto` (start
    asking them at the first reply) / `never` (only when you say "zadaj mi
    pytania domenowe"). Save with `scripts/preferences.py set
@@ -198,8 +199,9 @@ repo's `skills/` or `agents/`.
    Right after it, ask about the questions for the PO and the team
    (`remindPoTeamQuestions`, same reference, "Choosing in the setup wizard"),
    with one line on why: they otherwise wait until someone asks for them; a
-   regular list keeps them on the refinement agenda. "Jak często przypominać o
-   pytaniach do PO i zespołu?": **weekly** (suggested, the same as when
+   regular list keeps them on the refinement agenda. "How often should I
+   remind you of the questions for the PO and the team?" (in the user's
+   language): **weekly** (suggested, the same as when
    nothing is set) / `daily` / `never` (only when you ask). Save with
    `scripts/preferences.py set remindPoTeamQuestions <value>`.
    Then ask about the gates (`planGates`, same reference, "Choosing in the
@@ -209,8 +211,9 @@ repo's `skills/` or `agents/`.
    before the report, without asking) or **never**. Save it
    with `scripts/preferences.py set planGates <auto|ask|never>`.
    Then ask how a ticket gets assigned to the tester at the start of a test
-   (`assignTicket`, same reference, "Choosing in the setup wizard"), "Jak
-   przypisywać ticket do Ciebie na początku testu?": **link** (suggested, the
+   (`assignTicket`, same reference, "Choosing in the setup wizard"), "How
+   should a ticket be assigned to you at the start of a test?" (in the
+   user's language): **link** (suggested, the
    same as when nothing is set; Jira isn't changed, the agent gives the link
    and you assign yourself), `connector` (assigns after your yes through the
    Atlassian connector; some Jira sites label such changes "Claude with" your
@@ -296,9 +299,9 @@ repo's `skills/` or `agents/`.
    sentences what it is: notes on how the product works (concepts, statuses,
    rules, roles and how they connect), built from the spec, the code, the Jira
    history and what QA already knows, then grown by every ticket run. It reads
-   a lot and takes a while. Ask per product: **Później** (suggested; say the
-   phrase "zbuduj wiedzę domenową dla PRODUCT" starts it any time) /
-   **Teraz**. On **Teraz**, ask which sources to read (multi-select: spec,
+   a lot and takes a while. Ask per product, in the user's language: **Later** (suggested; say the
+   phrase "zbuduj wiedzę domenową dla PRODUCT" / "build the domain
+   knowledge for PRODUCT" starts it any time) / **Now**. On **Now**, ask which sources to read (multi-select: spec,
    code, Jira history, what QA already knows; all suggested) and follow
    `building-domain-knowledge`, references/bootstrap.md, with the sources
    the product's `domainKnowledge` allows (asked in references/product-config.md

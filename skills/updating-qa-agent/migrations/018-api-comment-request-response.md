@@ -31,13 +31,13 @@ format").
    ticket now always shows the endpoint, the request and the response of the
    happy path; a product with its own format chooses whether its comments do
    too. Show the product's current "## Jira QA comment" section.
-2. **Ask once per product (asks; default: Tak, zawsze).** "Czy komentarz do
-   taska API ma zawierać endpoint, request i response?" (in the user's
-   language):
-   - **Tak, zawsze** (recommended): every API ticket comment includes them,
+2. **Ask once per product (asks; default: Yes, always).** "Should the comment on
+   an API ticket include the endpoint, request and response?" (in the user's
+   language, labels too):
+   - **Yes, always** (recommended): every API ticket comment includes them,
      where the format places them or at the end, with tokens, passwords and
      personal data redacted;
-   - **Nie**: the comment holds only what the format says (e.g. a comment
+   - **No**: the comment holds only what the format says (e.g. a comment
      written for the client).
 3. **Write (runs by itself).** Add one line to the section: "API tickets:
    always include endpoint, request and response (happy path)." or "API

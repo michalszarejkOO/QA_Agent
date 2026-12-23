@@ -92,7 +92,8 @@ Before any deep reading, make the list of concepts, cheaply:
 Show it as a table: slug, title, kind, one line on what it is, where the name
 came from. Aim for 10 to 30. Merge synonyms into one concept with aliases (UI
 label vs code name). Ask the user to approve, rename, add or drop, in one
-question: **Zatwierdź listę** / **Chcę zmienić** (then take their changes). This
+question: **Approve the list** / **I want to change it** (in the user's language;
+then take their changes). This
 list is what every subagent works to, so later findings land in the right
 notes.
 
@@ -165,7 +166,7 @@ the findings from all sources into the sections. While merging:
   step to its "Before you start" list as `configure-project`
   `assets/project-skill-template.md` words it, so a session that loads the
   project skill knows the notes exist.
-- Ask: **Commituj** / **Chcę coś poprawić**. After the yes, commit
+- Ask, in the user's language: **Commit** / **I want to fix something**. After the yes, commit
   `domain-knowledge/` in the git repo that contains it (never push):
   `Domain: first build from spec, code, Jira and QA notes`.
 - Close with how it's used from now on: ticket runs read the notes they

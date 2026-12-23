@@ -99,7 +99,7 @@ draft, no question).
    then apply `postJiraComment`, `fileBugs` and `attachEvidence` here. Show its report, the Jira comment draft and any bug
    drafts in full, and what it already did (`auto`: links to the comment and
    bugs, where it published). Then, in this order: ask about each `ask` action
-   ("Tak" / "Nie" / "Tak, zawsze" / "Nie, nigdy"; save "always"/"never" with
+   ("Yes" / "No" / "Yes, always" / "No, never", in the user's language; save "always"/"never" with
    `preferences.py set`) and any safety stop the subagent reported, and act on
    the answers; show the `never` ones as drafts without asking. If the product
    has a publish target the subagent didn't handle, do step 8 here, from the

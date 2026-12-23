@@ -205,17 +205,17 @@ Only the user closes a question (SKILL.md, "Always ask"). Then:
 `- Status: resolved`, a line `- Answer: ... {user: anna 2026-12-05}`, and the
 concept note updated by the answer:
 
-- **"Tak ma działać"** (the actual behaviour is right): the fact is rewritten
+- **"Works as intended"** (the actual behaviour is right): the fact is rewritten
   to it with `user:` added, so it's agreed; the spec line that said otherwise
   goes as `- Spec is outdated: ...` under the question, for the BA.
-- **"To bug"**: the intended fact stays; a line with the actual behaviour and
+- **"It's a bug"**: the intended fact stays; a line with the actual behaviour and
   `{bug: KEY known-issues/<slug>.md}` goes next to it. The known-issues file
   is written in the same step when it doesn't exist yet (testing-knowledge
   format, with a `Domain:` line back to this concept), also when no bug is
   filed (`{bug: known-issues/<slug>.md}`; the file's status says why);
   offer `reporting-bugs` when there's no bug yet.
-- **"Nie wiem"**: the question stays open, with who to ask.
-- **"Czekamy na ABC-505"**: the question stays open with a `- Waits for:`
+- **"Don't know"**: the question stays open, with who to ask.
+- **"Waiting for ABC-505"**: the question stays open with a `- Waits for:`
   line (above).
 
 Numbers are never reused. A new question takes the highest number in the

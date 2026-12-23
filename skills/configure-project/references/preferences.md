@@ -63,8 +63,8 @@ Full `auto` for `updateProjectSkill` and `updateDomainKnowledge` too is set thro
 later.
 
 `updateLocalApp` is not part of these four options. When any product's
-`api.client` is `postman` or `bruno`, ask it as its own question, "Jak
-aktualizować kolekcję w Postmanie / Bruno po publikacji?" (in the user's
+`api.client` is `postman` or `bruno`, ask it as its own question, "How
+should the collection reach Postman / Bruno after a publish?" (in the user's
 language), with two options:
 
 | Option | Writes | Description |
@@ -78,8 +78,8 @@ suggest `1password+local`. For Postman, it needs the Postman API key set up
 connected" until the key is set.
 
 `planGates` is not part of the four options either. Ask it as its own
-question, "Czy przed testem i przed raportem agent ma uruchamiać niezależne
-bramki kontrolne?" (in the user's language), with three options:
+question, "Should the agent run independent check gates before a test and
+before the report?" (in the user's language), with three options:
 
 | Option | Writes | Description |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ bramki kontrolne?" (in the user's language), with three options:
 | **never** | `never` | No gates; the tester rules (follow the plan, ask before any deviation) still apply |
 
 `assignTicket` is not part of the four options either. Ask it as its own
-question, "Jak przypisywać ticket do Ciebie na początku testu?" (in the
+question, "How should a ticket be assigned to you at the start of a test?" (in the
 user's language), with four options:
 
 | Option | Writes | Description |
@@ -116,8 +116,8 @@ The answer is saved for every product; a different way for one product
 ("only for this project") is saved with `--product <product>`.
 
 `remindPoTeamQuestions` is not part of the four options either. Ask it right
-after `askDomainQuestions`, as its own question, "Jak często przypominać o
-pytaniach do PO i zespołu?" (in the user's language), with one line on why:
+after `askDomainQuestions`, as its own question, "How often should I remind
+you of the questions for the PO and the team?" (in the user's language), with one line on why:
 questions only the PO or the team can answer otherwise wait until someone
 asks for them; a regular list keeps them on the refinement agenda.
 
