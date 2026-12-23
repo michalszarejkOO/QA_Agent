@@ -186,6 +186,10 @@ yet, and a test branch can hold untested code, so:
   back once the ticket passes ("Questions that wait for a ticket"). A finding whose intended
   side the spec or a counted ticket already states isn't parked: the
   ticket's AC is then only a second mention, not the source.
+- **Comments.** Only a decision in a comment (PO, BA, client, the team, or a
+  comment naming who decided) is an intended source; a QA report or a
+  developer's note in a comment is the actual side (bootstrap.md, "Which
+  sources count").
 - **Observed behaviour** (`observed:` from this run) is the actual side and
   counts in every mode: it can confirm a counted intended source, and a
   difference from the notes, the spec or a counted ticket is a question

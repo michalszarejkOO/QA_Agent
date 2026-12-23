@@ -38,7 +38,16 @@ and give it to every subagent.
   (`reading-jira-tickets`). A later decision in a comment (the PO's
   clarification, an accepted deviation, "as intended") beats the
   description; a comment that disagrees without a decision is an open
-  question.
+  question. Only a decision is intended: a comment counts as
+  `ticket: KEY comment YYYY-MM-DD` when someone who decides (PO, BA, the
+  client, the team agreeing) states how it should work, or when it names
+  who decided ("PO confirmed ..."). A QA report in a comment ("passed in
+  QA", "tested on stage: ...", retest results, "QA pass of ...") is what
+  was seen: tag it `observed: KEY YYYY-MM-DD [env]`, the actual side, even
+  when the ticket passed. A developer's note on how it was built ("returns
+  409 now", "implemented as ...") is the actual side too, like code: only a
+  second source (`inferred: dev comment KEY YYYY-MM-DD` when it stands
+  alone, so it never becomes a fact by itself).
 - `code`:
   - `verify` (default): names (entities, statuses, endpoints, routes, roles)
     are taken as they are. Each behaviour read from code (rule, limit,
@@ -109,7 +118,7 @@ What each source subagent looks for:
 | Spec | The Confluence pages or documents from the index, through the product's Atlassian connector | Definitions, statuses and transitions, business rules, roles and what they may do, integrations. Tag `spec: title (id)` |
 | Code, back end (`code` not `off`) | Entities, status enums, the service methods that change a status, validation annotations and validators, permission checks (role annotations, guards), controllers per concept, scheduled jobs, outbound calls to integrations | Names; with `verify` also transitions, rules, permissions and jobs as candidates, each with the ticket that introduced it. Tag `code: repo@branch:path#symbol` |
 | Code, front ends (`code` not `off`) | Routes and screens, what each role sees, the API calls a screen makes, client-side validation and messages | Where in the app (names); with `verify` also UI rules and role differences as candidates with their ticket. Tag `code: repo@branch:path` |
-| Jira history | `reading-jira-tickets`, JQL for the tickets `tickets` allows (above), newest first, up to 200 (split the list between two subagents when longer), each read in full: description, AC, every comment, the linked issues it relies on | How behaviour was specified and changed, decisions made in comments, recurring bug areas (as "Where in the app" or rules), terms people use, and the list of tickets that count. Tag `ticket: KEY`, `ticket: KEY comment YYYY-MM-DD` for a comment |
+| Jira history | `reading-jira-tickets`, JQL for the tickets `tickets` allows (above), newest first, up to 200 (split the list between two subagents when longer), each read in full: description, AC, every comment, the linked issues it relies on | How behaviour was specified and changed, decisions made in comments, recurring bug areas (as "Where in the app" or rules), terms people use, and the list of tickets that count. Tag `ticket: KEY`, `ticket: KEY comment YYYY-MM-DD` for a decision in a comment; a QA report in a comment is `observed: KEY YYYY-MM-DD`, a developer's note `inferred: dev comment KEY YYYY-MM-DD` ("Which sources count") |
 | QA knowledge | The project skill, `testing-knowledge/` with its `known-issues/`, the saved `test-cases.md` files | What was seen on an environment: always the actual side, tag `observed: KEY date env`, or `observed: KEY` when the file doesn't say where and when (never `ticket:`: a sighting, bugs included, is not how the product should work). An expected result in a test case comes from its ticket's AC: tag it `ticket: KEY` only when that ticket counts ("Which sources count"), else leave it out |
 
 Split a large source into two subagents (two back-end repos, or Jira by
