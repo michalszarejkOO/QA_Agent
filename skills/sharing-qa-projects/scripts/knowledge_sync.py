@@ -896,12 +896,16 @@ def follows_renumbering(product, entry, mapping):
 
 
 def moved_by_team(product, states):
-    """{old id: new id} for agreed questions a colleague's merge moved to another number (knowledge_merge)."""
+    """{old id: new id} for agreed questions a colleague's merge moved to another number (knowledge_merge).
+
+    A move this machine's open-questions.md already has (its own pull made the
+    renumbering and published it) is left out, so its references stay.
+    """
     _logs, questions_key, _domain_prefix = merge_keys(product)
     for entry in states:
         if entry.key == questions_key and entry.team.data is not None:
             base = as_text(base_content(product, entry.key, entry.repo_path))
-            return km.moved_questions(base, as_text(entry.team.data))
+            return km.moved_questions(base, as_text(entry.team.data), as_text(entry.local.data))
     return {}
 
 

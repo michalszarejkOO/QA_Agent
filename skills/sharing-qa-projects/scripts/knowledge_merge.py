@@ -224,12 +224,31 @@ def without_own_number(question_id, block):
     return renumber(block, {question_id: "Q-#"})
 
 
-def moved_questions(base_text, team_text) -> Dict[str, str]:
+def same_question(question_id, block, other_id, other_block):
+    """True when two blocks are one question: the same text, or the same heading, numbers masked.
+
+    The heading alone is enough so a question answered on one side since is
+    still recognised under its other number.
+    """
+    masked = without_own_number(question_id, block)
+    other = without_own_number(other_id, other_block)
+    if masked == other:
+        return True
+    return masked.split("\n", 1)[0] == other.split("\n", 1)[0]
+
+
+def moved_questions(base_text, team_text, local_text=None) -> Dict[str, str]:
     """{base id: team id} for questions of the base that the team now has under another, new number.
 
     A colleague's pull moved them (merge_open_questions renumbers the team's
     question when both sides used one number), and their old number now holds
     a different question. Empty when either text can't be parsed.
+
+    With `local_text` (this machine's open-questions.md), a move this machine
+    already has is left out: when its file holds the question under the new
+    number, the renumbering was made here (this tester's pull merged the two
+    questions and published the result), so its own references to the old
+    number mean its own question and must not change.
     """
     if base_text is None or team_text is None or base_text == team_text:
         return {}
@@ -239,6 +258,11 @@ def moved_questions(base_text, team_text) -> Dict[str, str]:
         return {}
     base_blocks = dict(base[1])
     team_blocks = dict(team[1])
+    local_blocks = {}
+    if local_text is not None:
+        local = split_questions(local_text)
+        if local is not None:
+            local_blocks = dict(local[1])
     moved = {}
     for qid, block in base[1]:
         if team_blocks.get(qid) == block:
@@ -250,4 +274,9 @@ def moved_questions(base_text, team_text) -> Dict[str, str]:
             if without_own_number(team_id, team_block) == masked:
                 moved[qid] = team_id
                 break
+    for qid in list(moved):
+        new_id = moved[qid]
+        local_block = local_blocks.get(new_id)
+        if local_block is not None and same_question(qid, base_blocks[qid], new_id, local_block):
+            del moved[qid]
     return moved

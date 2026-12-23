@@ -417,8 +417,9 @@ itself"):
   other machines as a plain change of `open-questions.md`; pull then
   prints `renumbered: Q-004 is now Q-005 in the team repo ...` and
   rewrites `Q-004` in this machine's unpublished domain notes (only the
-  lines the team's version doesn't have). Tell the user in one line that
-  their question has a new number.
+  lines the team's version doesn't have). The machine whose pull made the
+  renumbering already has the new numbers, so nothing moves there. Tell
+  the user in one line that their question has a new number.
 
 A merged file that differs from the team's goes out with the next publish,
 like `--mine`. `--team FILE` or `--mine FILE` on one of these files is the
