@@ -153,7 +153,7 @@ entirely — a product needs at least one of the two, per `validate_environments
         empty values and open `<workDir>/.env.project.<product>` at the first
         empty line, wait until the user typed them, check, and only then
         offer the 1Password update, as testing-knowledge.md, "Filling in
-        missing secrets", steps 3 to 6 say. **Later** is fine
+        missing secrets", steps 3 to 7 say. **Later** is fine
         too: the names stay missing and the next check offers it again.
      2. **It's in the team's 1Password item**: step 7b points the product at
         the item and step 9 pulls it.

@@ -119,7 +119,7 @@ print names only.
    **When the output ends with `EMPTY (fill in before anything else)`**
    (empty lines carried over from the old file), run the `edit` command
    from that line, say which lines to fill and where each value comes
-   from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5) before step 7; "later" leaves
+   from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6) before step 7; "later" leaves
    them empty.
 7. **Mentions (asks).** When the scan listed product files that still name
    `.env.local` as the product's file (`testing-knowledge/setup.md`'s

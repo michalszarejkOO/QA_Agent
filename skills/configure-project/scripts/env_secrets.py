@@ -42,18 +42,29 @@ Usage:
                                             rows of <workDir>/testing-knowledge/setup.md and the
                                             login variables (emailEnv, usernameEnv, passwordEnv) of
                                             the product configs whose workDir is DIR; exit 1 if any
-  env_secrets.py add-names NAME... --workdir DIR | --user
+  env_secrets.py add-names NAME... --workdir DIR | --user [--confirmed] [--project NAME]...
                                             appends an empty NAME= line to the project file (or, with
                                             --user, to the user file) for each name it doesn't have yet
                                             (creates the file, mode 600), so the user only types the
                                             values; never writes a value. `missing` says which file
-                                            each name goes into
+                                            each name goes into. Without --confirmed it only shows
+                                            what it would add (exit 3): the user says yes first. A
+                                            name that looks personal (looks_personal: a tool's token
+                                            or someone's e-mail) stops the project file too (exit 3)
+                                            until the user picks: your own file (--user, then
+                                            `personal --add NAME`) or the project (--project NAME)
   env_secrets.py move-to-user NAME... --workdir DIR [--replace]
                                             moves personal names from the project file to the user
                                             file, values unseen; a name the user file already holds
                                             with another value is left alone unless --replace
-  env_secrets.py personal --workdir DIR     names in the project file that look personal (setup.md
-                                            level user, or a known personal token name); exit 1 if any
+  env_secrets.py personal --workdir DIR     names in the project file that are personal (setup.md
+                                            level user, a known personal token name, or your personal
+                                            list); exit 1 if any
+  env_secrets.py personal --add NAME... [--add-pattern REGEX]...
+                                            adds names (or regular expressions) to your personal list,
+                                            ~/.claude/environments/personal-names/personal-names.json,
+                                            merged with the built-in names everywhere (set, add-names,
+                                            push, pull, the checks)
   env_secrets.py edit --workdir DIR | --user [--name NAME]...
                                             opens the file, creating it when missing, at the line
                                             of the first NAME given, else of the first empty NAME=,
@@ -83,8 +94,12 @@ Personal names (`personal`, and project_secrets.py's push guard): a name
 setup.md lists with level `user`, or, without a `project` row, one that
 looks like a personal token: GITHUB_*, GITLAB_*, BITBUCKET_*, FIGMA_*,
 POSTMAN_*, ATLASSIAN_*, JIRA_<SITE>_EMAIL, JIRA_<SITE>_API_TOKEN,
-OP_SERVICE_ACCOUNT_TOKEN. A row with level `project` in setup.md (a shared
-team token on purpose) overrides the pattern.
+OP_SERVICE_ACCOUNT_TOKEN, plus the names and patterns of your personal list
+(environments/personal-names/personal-names.json, `personal --add`). A row
+with level `project` in setup.md (a shared team token on purpose) overrides
+them. A name on no list that still looks like a person's token or e-mail
+(a tool word such as SONAR, or not the product's prefix) is only flagged
+by add-names, for the user to decide.
 
 From Python (a project skill's script):
   sys.path.insert(0, str(Path.home() / ".claude/skills/configure-project/scripts"))
@@ -510,6 +525,102 @@ def personal_reason(name, levels_by_name):
     for pattern, reason in PERSONAL_PATTERNS:
         if pattern.match(name):
             return reason
+    extra_names, extra_patterns = personal_list()
+    if name in extra_names:
+        return f"on your personal list {personal_list_file()}"
+    for pattern in extra_patterns:
+        if pattern.match(name):
+            return f"matches {pattern.pattern} on your personal list {personal_list_file()}"
+    return None
+
+
+# Your own additions to the personal names, merged with PERSONAL_PATTERNS. In a
+# subfolder: top-level *.json files in environments/ are product configs.
+PERSONAL_LIST = Path("personal-names") / "personal-names.json"
+
+
+def personal_list_file():
+    """~/.claude/environments/personal-names/personal-names.json (or under $CLAUDE_CONFIG_DIR)."""
+    return environments_dir() / PERSONAL_LIST
+
+
+def personal_list():
+    """(names, compiled patterns) from the personal list file; empty when there is none.
+
+    Format: {"names": ["ACME_TOOL_TOKEN"], "patterns": ["^SONAR_"]}. A pattern
+    that doesn't compile is skipped with a note on stderr.
+    """
+    path = personal_list_file()
+    if not path.is_file():
+        return set(), []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"note: {path} is not read ({error})", file=sys.stderr)
+        return set(), []
+    names = {name for name in data.get("names") or [] if isinstance(name, str)}
+    patterns = []
+    for text in data.get("patterns") or []:
+        try:
+            patterns.append(re.compile(text))
+        except (re.error, TypeError):
+            print(f"note: {path}: pattern {text!r} doesn't compile, skipped", file=sys.stderr)
+    return names, patterns
+
+
+def add_to_personal_list(names=(), patterns=()):
+    """Adds names and patterns to the personal list file; returns what was new."""
+    for name in names:
+        if not VALID_NAME.match(name):
+            raise ValueError(f"{name!r} is not a valid variable name")
+    for text in patterns:
+        re.compile(text)
+    path = personal_list_file()
+    data = {"names": [], "patterns": []}
+    if path.is_file():
+        data.update(json.loads(path.read_text(encoding="utf-8")))
+    added = []
+    for key, values in (("names", names), ("patterns", patterns)):
+        for value in values:
+            if value not in data[key]:
+                data[key].append(value)
+                added.append(value)
+    write_private(path, json.dumps(data, indent=2) + "\n")
+    return added
+
+
+# Names that look like a person's own sign-in but are on no list: asked, never decided silently.
+TOOL_WORDS = ("GITHUB", "GITLAB", "BITBUCKET", "FIGMA", "POSTMAN", "ATLASSIAN", "JIRA", "CONFLUENCE",
+              "SLACK", "NPM", "DOCKER", "SONAR", "SENTRY", "OPENAI", "ANTHROPIC", "CLAUDE", "GOOGLE",
+              "AZURE", "AWS", "GCP", "VERCEL", "NETLIFY", "BROWSERSTACK", "OP")
+PERSONAL_LOOKING_ENDS = ("_TOKEN", "_API_TOKEN", "_API_KEY", "_PAT", "_ACCESS_TOKEN", "_EMAIL", "_USERNAME")
+
+
+def looks_personal(name, workdir=None):
+    """Why a name looks like a person's own token or e-mail although no list says so, or None.
+
+    A token, API key or e-mail name that names a tool (GITLAB, SONAR, ...) or
+    doesn't start with the product's prefix (ACME_...) looks like someone's
+    own account, not a test account or an environment key. setup.md's
+    `project` row, or a name already personal, is never flagged.
+    """
+    if not name.endswith(PERSONAL_LOOKING_ENDS):
+        return None
+    levels_by_name = setup_levels(workdir) if workdir else {}
+    if levels_by_name.get(name) == "project" or personal_reason(name, levels_by_name):
+        return None
+    words = name.split("_")
+    tool = next((word for word in words[:-1] if word in TOOL_WORDS), None)
+    if tool:
+        return f"a {tool} token or sign-in of a person"
+    prefix = None
+    if workdir:
+        try:
+            prefix = re.sub(r"[^A-Z0-9]+", "_", product_of(workdir).upper()).strip("_")
+        except ProductNotFound:
+            prefix = None
+    if prefix and not name.startswith(prefix + "_"):
+        return f"not a {prefix}_... name: a token or e-mail of a person's own account?"
     return None
 
 
@@ -835,16 +946,27 @@ def main(argv):
         project_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "project"]
         user_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "user"]
         if project_names:
-            print(f"add them: env_secrets.py add-names {' '.join(project_names)} --workdir {workdir}")
+            print(f"add them after the user's yes: env_secrets.py add-names {' '.join(project_names)} "
+                  f"--workdir {workdir} --confirmed")
         if user_names:
-            print(f"add them: env_secrets.py add-names {' '.join(user_names)} --user")
+            print(f"add them after the user's yes: env_secrets.py add-names {' '.join(user_names)} --user --confirmed")
         return 1
 
     if command == "add-names":
         to_user_file = "--user" in names
-        names = [name for name in names if name != "--user"]
+        confirmed = "--confirmed" in names
+        project_ok = []
+        rest = [name for name in names if name not in ("--user", "--confirmed")]
+        while "--project" in rest:
+            position = rest.index("--project")
+            if position + 1 >= len(rest):
+                sys.exit("--project needs a variable name")
+            project_ok.append(rest[position + 1])
+            rest = rest[:position] + rest[position + 2:]
+        names = rest
         if not names or (not workdir and not to_user_file):
-            sys.exit("usage: env_secrets.py add-names NAME... --workdir DIR | add-names NAME... --user")
+            sys.exit("usage: env_secrets.py add-names NAME... --workdir DIR | add-names NAME... --user "
+                     "[--confirmed] [--project NAME]...")
         if to_user_file:
             target = user_file()
         else:
@@ -853,7 +975,33 @@ def main(argv):
             if personal:
                 listed = ", ".join(f"{name} ({why})" for name, why in sorted(personal.items()))
                 sys.exit(f"personal, they go into your own file, not the project's: {listed}. "
-                         f"Run: env_secrets.py add-names {' '.join(sorted(personal))} --user")
+                         f"Run: env_secrets.py add-names {' '.join(sorted(personal))} --user --confirmed")
+        for name in names:
+            if not VALID_NAME.match(name):
+                sys.exit(f"{name!r} is not a valid variable name (letters, digits and _, not starting with a digit)")
+        present = set(parse(target))
+        flagged = {}
+        if not to_user_file:
+            for name in names:
+                why = looks_personal(name, workdir)
+                if why and name not in project_ok:
+                    flagged[name] = why
+        if not confirmed or flagged:
+            level = "your own file" if to_user_file else "the project file"
+            for name in names:
+                state = "already in the file" if name in present else f"would add to {level}"
+                print(f"{name}: {state}")
+            print(f"file: {target}")
+            for name, why in flagged.items():
+                print(f"looks personal: {name} ({why}); move it to your own file and add it to the personal "
+                      f"list? Mój prywatny: env_secrets.py add-names {name} --user --confirmed, then "
+                      f"env_secrets.py personal --add {name}. Projektowy: add --project {name}")
+            if not confirmed:
+                print("nothing written: ask the user first (each name, what it is for, which file: Dodaj / "
+                      "Zmień nazwę / Nie dodawaj), then run again with --confirmed")
+            else:
+                print("nothing written: ask Mój prywatny / Projektowy for the names that look personal")
+            return 3
         try:
             added, already = add_names(names, target)
         except ValueError as error:
@@ -935,8 +1083,24 @@ def main(argv):
         return 1 if conflicts else 0
 
     if command == "personal":
+        if "--add" in names or "--add-pattern" in names:
+            add, add_patterns = [], []
+            rest = list(names)
+            for flag, bucket in (("--add", add), ("--add-pattern", add_patterns)):
+                while flag in rest:
+                    position = rest.index(flag)
+                    if position + 1 >= len(rest):
+                        sys.exit(f"{flag} needs a value")
+                    bucket.append(rest[position + 1])
+                    rest = rest[:position] + rest[position + 2:]
+            try:
+                added = add_to_personal_list(add, add_patterns)
+            except (ValueError, re.error) as error:
+                sys.exit(str(error))
+            print(f"personal list {personal_list_file()}: " + (f"added {', '.join(added)}" if added else "already there"))
+            return 0
         if not workdir:
-            sys.exit("usage: env_secrets.py personal --workdir DIR")
+            sys.exit("usage: env_secrets.py personal --workdir DIR | personal --add NAME... [--add-pattern REGEX]...")
         project = project_file(workdir)
         found = personal_names(parse(project), workdir)
         if not found:

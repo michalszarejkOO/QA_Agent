@@ -71,10 +71,11 @@ fixes it, and the user decides.
    unless the user asks; if they do, `updating-qa-agent` or `configure-project`
    is usually the right skill. One exception: when the report lists secret
    names without a value ("runs can't sign in", "listed in setup.md but not
-   set"), end with one question: **Dopisz nazwy i otwórz plik**
-   (suggested) / Później, since not everyone knows how to add them. On a
-   yes follow configure-project references/testing-knowledge.md, "Filling
-   in missing secrets", from step 3 (it writes the names, opens the file at
-   the first empty line, waits and checks before anything else); nothing
-   changes before the yes. Run as the last step of configure-project or
+   set"), end with the question of configure-project
+   references/testing-knowledge.md, "Filling in missing secrets", step 3
+   (the names, what each is for, which file: **Dodaj** / Zmień nazwę /
+   Nie dodawaj, or Później for all), since not everyone knows how to add
+   them. On a yes follow that section from step 4 (it writes the names,
+   opens the file at the first empty line, waits and checks before
+   anything else); nothing changes before the yes. Run as the last step of configure-project or
    updating-qa-agent, ask nothing: that skill follows the section itself.

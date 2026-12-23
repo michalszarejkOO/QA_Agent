@@ -70,7 +70,7 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    Bitbucket Cloud: `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN`, an Atlassian
    API token with pull request read and write; GitLab: `GITLAB_TOKEN` with
    `api` scope). On a yes, write the names with
-   `configure-project/scripts/env_secrets.py add-names NAME... --user`,
+   `configure-project/scripts/env_secrets.py add-names NAME... --user --confirmed`,
    open the file at the first with the `edit` command it prints, and wait
    until the user typed them (configure-project
    `references/testing-knowledge.md`, "Filling in missing secrets"). Without one, publishing prints the link to open the pull request.

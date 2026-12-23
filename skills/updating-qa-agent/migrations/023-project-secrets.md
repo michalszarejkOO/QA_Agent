@@ -120,7 +120,7 @@ login or a password. The scripts compare and move values themselves.
    a name and an empty line in the project file. **When the output ends
    with `EMPTY (fill in before anything else)`, stop here:** run the
    `edit` command from that line, say which lines to fill and where each
-   value comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5) before step 5. If the
+   value comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6) before step 5. If the
    working directory is a git repo, commit only the `testing-knowledge/`
    files (`Testing knowledge: secret names from the product config`), never
    `config/` or `.env.local`; never push.

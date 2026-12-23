@@ -62,7 +62,7 @@ Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
       here.
    3. Now: write both names into your own file and open it at the first
       (`python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py add-names
-      JIRA_<SITE>_EMAIL JIRA_<SITE>_API_TOKEN --user`, then the `edit`
+      JIRA_<SITE>_EMAIL JIRA_<SITE>_API_TOKEN --user --confirmed`, then the `edit`
       command its `EMPTY` line prints), give the token page on its own line,
       https://id.atlassian.com/manage-profile/security/api-tokens
       and say: your Atlassian e-mail after the first `=`, the new token

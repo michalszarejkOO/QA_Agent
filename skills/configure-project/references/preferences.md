@@ -104,7 +104,7 @@ on (the sites in `atlassian-connectors.json`): `scripts/jira_assign.py names
 `JIRA_<SITE>_API_TOKEN` (`acme.atlassian.net` gives `JIRA_ACME_EMAIL` and
 `JIRA_ACME_API_TOKEN`); the user creates the token at
 https://id.atlassian.com/manage-profile/security/api-tokens; the agent writes
-both names with `scripts/env_secrets.py add-names NAME... --user` and opens
+both names with `scripts/env_secrets.py add-names NAME... --user --confirmed` and opens
 `~/.claude/environments/.env.local` (never in a repo) at the first with the
 `edit` command it prints, the user types both values and says when done
 ([testing-knowledge.md](./testing-knowledge.md), "Filling in missing

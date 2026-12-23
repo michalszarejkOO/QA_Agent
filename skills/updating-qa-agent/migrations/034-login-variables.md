@@ -106,7 +106,7 @@ login and secret masked.
    **When its output ends with `EMPTY (fill in before anything else)`,
    stop here:** run the `edit` command from that line, say which lines to
    fill and where each value comes from, wait until the user says it's
-   done, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5). Step 5 only after that.
+   done, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6). Step 5 only after that.
 5. **Share (asks, only once no name is empty or the user said "later").**
    When the product's `secrets.source` is `1password`,
    `publishProjectSecrets` decides whether the item is updated now (the
