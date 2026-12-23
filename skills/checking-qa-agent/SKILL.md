@@ -63,4 +63,9 @@ fixes it, and the user decides.
    every fix command exactly as printed so the user can copy it. End with what
    matters most to fix first, in one sentence. Don't offer to run the fixes
    unless the user asks; if they do, `updating-qa-agent` or `configure-project`
-   is usually the right skill.
+   is usually the right skill. One exception: when the report lists secret
+   names without a value ("runs can't sign in", "listed in setup.md but not
+   set"), end with the question from configure-project
+   references/testing-knowledge.md, "Filling in missing secrets", step 3
+   (add the names and open the file / later), since not everyone knows how
+   to add them. On a yes follow that section; nothing changes before it.

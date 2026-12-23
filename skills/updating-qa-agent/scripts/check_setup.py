@@ -498,9 +498,9 @@ def secrets_check(r, products):
                     missing.append(f"{name} ({field})")
         if missing:
             r.add("WARN", f"{path.name}: runs can't sign in, not set on this machine: {', '.join(missing)}",
-                  f"add them to {Path(work_dir).expanduser() / '.env.local'}: "
-                  f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} set NAME --workdir {work_dir} "
-                  "(asks for the value without showing it); where to get each: testing-knowledge/setup.md")
+                  "in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (after your yes adds the names to "
+                  f"{Path(work_dir).expanduser() / '.env.local'}, opens it for the values, then updates 1Password); "
+                  "where to get each: testing-knowledge/setup.md")
     for work_dir, entries in by_workdir.items():
         product = entries[0][1].get("product") or entries[0][0].stem
         source = describe_source(entries[0][1].get("secrets"))
@@ -513,10 +513,12 @@ def secrets_check(r, products):
         unset = [name for name, _level in rows if env_secrets.where(name, work_dir) == "missing"]
         if unset:
             names = ", ".join(unset)
-            fix = "where to get each: testing-knowledge/setup.md"
+            fill_in = ("in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (adds the names after your yes "
+                       "and opens .env.local for the values)")
+            fix = f"{fill_in}; where to get each: testing-knowledge/setup.md"
             if (entries[0][1].get("secrets") or {}).get("source") == "1password":
                 fix = (f"python3 -I {SECRETS_SCRIPTS / 'project_secrets.py'} pull --workdir {work_dir} "
-                       "(1Password asks for approval); the rest: testing-knowledge/setup.md")
+                       f"(1Password asks for approval); what 1Password lacks: {fill_in}")
             r.add("INFO", f"{product}: listed in setup.md but not set on this machine: {names}", fix)
 
 

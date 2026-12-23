@@ -1,7 +1,7 @@
 ---
 name: configure-project
-description: Interactive setup wizard that configures this repo's skills (qa-tester, testing-api, routing-qa-tickets, create-quality-metrics, writing-test-cases) for a new team/product after cloning — asks which Atlassian MCP connectors are authorized and for which sites, then asks about each product (ticket prefixes, a required working directory where all of that product's QA output lands, repo path, web/mobile UI and/or API collection, credentials (by name, values in .env.local, optionally in 1Password), where updated collections and environments are published (1Password, a local folder, 1Password + local, or Confluence), a project skill as a short router plus a testing-knowledge folder in the working directory), and writes the resulting ~/.claude/environments/*.json files the other skills already read. Never modifies skill files themselves, only generates config.
-when_to_use: "Trigger on: 'set up QA_Agent', 'zrób setup', 'skonfiguruj QA_Agent', 'dodaj projekt', 'set up this project for my team', 'configure QA_Agent', 'onboard me onto this repo', 'I just cloned this, how do I set it up', running this after ./setup.sh for the first time, adding a new product's config to an existing setup, or any request to create/update files under ~/.claude/environments/. Do NOT trigger for updating an existing install after pulling QA_Agent changes (that's updating-qa-agent), for editing an existing environments/*.json file by hand (just edit it) or for questions about what a config field means (read environments.example/README.md instead)."
+description: Interactive setup wizard that configures this repo's skills for a new team/product after cloning — asks which Atlassian MCP connectors are authorized and for which sites, then asks about each product (ticket prefixes, a required working directory where all of that product's QA output lands, repo path, web/mobile UI and/or API collection, credentials (by name, values in .env.local, optionally in 1Password), where updated collections and environments are published (1Password, a local folder, 1Password + local, or Confluence), a project skill as a short router plus a testing-knowledge folder in the working directory), and writes the resulting ~/.claude/environments/*.json files the other skills already read. Never modifies skill files themselves, only generates config.
+when_to_use: "Trigger on: 'set up QA_Agent', 'zrób setup', 'skonfiguruj QA_Agent', 'dodaj projekt', 'set up this project for my team', 'configure QA_Agent', 'onboard me onto this repo', 'uzupełnij sekrety', 'dopisz brakujące envy', 'fill in the secrets', 'I just cloned this, how do I set it up', running this after ./setup.sh for the first time, adding a new product's config to an existing setup, or any request to create/update files under ~/.claude/environments/. Do NOT trigger for updating an existing install after pulling QA_Agent changes (that's updating-qa-agent), for editing an existing environments/*.json file by hand (just edit it) or for questions about what a config field means (read environments.example/README.md instead)."
 ---
 
 # Configure project
@@ -253,7 +253,10 @@ repo's `skills/` or `agents/`.
    made (full paths), and remind the
    user of anything still marked `REPLACE_ME` and of every secret name still
    missing from `.env.local` (`scripts/env_secrets.py missing --workdir
-   <workDir>`, each with where to get it) before the config is fully live. Note explicitly that connector *authorization*
+   <workDir>`, each with where to get it) before the config is fully live,
+   and offer to fill them in ([references/testing-knowledge.md](references/testing-knowledge.md),
+   "Filling in missing secrets": add the names, open the file, update
+   1Password; "later" is an option). Note explicitly that connector *authorization*
    (whether a connector is actually live for its site right now) can drift
    independently of these files — that's checked live by each skill at run time, not
    by this wizard.

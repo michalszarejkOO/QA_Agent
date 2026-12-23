@@ -29,8 +29,19 @@ Usage:
   env_secrets.py set NAME --workdir DIR         saves a value in the project file; the value comes from
   env_secrets.py set NAME --user                stdin, or a prompt that doesn't show it, never from the
                                             command line. --user saves it in the user file instead
-  env_secrets.py missing --workdir DIR          the names in <workDir>/testing-knowledge/setup.md that
-                                            neither file has (never a value); exit 1 if any
+  env_secrets.py missing --workdir DIR          the names neither file has a value for (never a value):
+                                            rows of <workDir>/testing-knowledge/setup.md and the
+                                            login variables (emailEnv, usernameEnv, passwordEnv) of
+                                            the product configs whose workDir is DIR; exit 1 if any
+  env_secrets.py add-names NAME... --workdir DIR
+                                            appends an empty NAME= line to the project file for each
+                                            name it doesn't have yet (creates the file, mode 600), so
+                                            the user only types the values; never writes a value
+  env_secrets.py edit --workdir DIR | --user    opens the file in the default text editor (macOS
+                                            `open -t`, Linux `xdg-open`), creating it when missing
+
+A name with an empty value (NAME=) counts as missing everywhere: get, where
+and missing treat it as absent, and project_secrets.py never pushes it.
 
 Without --workdir only the user file is read: the project level needs the
 product's working directory named explicitly. A .env.local found in the
@@ -57,8 +68,11 @@ The agent proposes a name with its reason and asks before saving one.
 Stdlib only, works on macOS system Python 3.9.
 """
 import getpass
+import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -117,6 +131,11 @@ def parse(path):
     if path is None or not path.is_file():
         return {}
     return parse_text(path.read_text(encoding="utf-8"))
+
+
+def filled(values):
+    """Only the names that have a value: an empty NAME= line waits for the user and counts as missing."""
+    return {name: value for name, value in values.items() if value}
 
 
 def format_line(name, value):
@@ -252,6 +271,109 @@ def setup_rows(workdir):
     return rows
 
 
+LOGIN_ENV_KEYS = ("emailEnv", "usernameEnv", "passwordEnv")
+
+
+def environments_dir():
+    """The folder that holds the product configs (~/.claude/environments or under $CLAUDE_CONFIG_DIR)."""
+    return user_file().parent
+
+
+def same_folder(first, second):
+    """True when two folder paths (with ~ or not) point to the same place."""
+    return Path(str(first)).expanduser().resolve() == Path(str(second)).expanduser().resolve()
+
+
+def login_variables(node, prefix=""):
+    """(dotted field, variable name) for every emailEnv, usernameEnv and passwordEnv in a config."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key in LOGIN_ENV_KEYS and isinstance(value, str):
+                found.append((path, value))
+            elif isinstance(value, (dict, list)):
+                found += login_variables(value, path)
+    elif isinstance(node, list):
+        for value in node:
+            found += login_variables(value, prefix)
+    return found
+
+
+def config_login_names(workdir):
+    """(name, where it is used) for the login variables of every product config with this workDir.
+
+    Where it is used reads like "acme-staging.json surfaces.backoffice.login.passwordEnv".
+    One entry per name: a name used by several configs lists each use.
+    """
+    uses = {}
+    for path in sorted(environments_dir().glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not data.get("workDir"):
+            continue
+        if not same_folder(data["workDir"], workdir):
+            continue
+        for field, name in login_variables(data):
+            uses.setdefault(name, []).append(f"{path.name} {field}")
+    return [(name, ", ".join(places)) for name, places in uses.items()]
+
+
+def needed_names(workdir):
+    """(name, why it is needed) from setup.md rows and the product configs, each name once, setup.md first."""
+    needed = []
+    seen = set()
+    for name, level in setup_rows(workdir) or []:
+        needed.append((name, f"setup.md, level {level or '?'}"))
+        seen.add(name)
+    for name, places in config_login_names(workdir):
+        if name not in seen:
+            needed.append((name, f"config {places}"))
+            seen.add(name)
+    return needed
+
+
+def add_names(names, path):
+    """Appends NAME= for each name the file doesn't hold yet; returns (added, already there).
+
+    A name already in the file, empty or not, is left alone: its value is never touched.
+    """
+    for name in names:
+        if not VALID_NAME.match(name):
+            raise ValueError(f"{name!r} is not a valid variable name (letters, digits and _, not starting with a digit)")
+    text = HEADER
+    if path.is_file():
+        text = path.read_text(encoding="utf-8")
+    present = set(parse_text(text))
+    added = []
+    already = []
+    for name in names:
+        if name in present or name in added:
+            already.append(name)
+        else:
+            added.append(name)
+    if added or not path.is_file():
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += "".join(f"{name}=\n" for name in added)
+        write_private(path, text)
+    return added, already
+
+
+def open_in_editor(path):
+    """Opens the file in the default text editor without waiting for it; returns the command used, or None."""
+    if sys.platform == "darwin":
+        command = ["open", "-t", str(path)]
+    elif shutil.which("xdg-open"):
+        command = ["xdg-open", str(path)]
+    else:
+        return None
+    subprocess.run(command, check=True)
+    return " ".join(command[:-1])
+
+
 def read_secret_input(name):
     """The value to save: piped stdin, or a prompt that doesn't echo what is typed."""
     if sys.stdin.isatty():
@@ -354,19 +476,52 @@ def main(argv):
     if command == "missing":
         if not workdir:
             sys.exit("usage: env_secrets.py missing --workdir DIR")
-        rows = setup_rows(workdir)
-        if rows is None:
-            print(f"no {Path(workdir).expanduser() / SETUP_FILE}: no list of names to check")
+        if setup_rows(workdir) is None:
+            print(f"no {Path(workdir).expanduser() / SETUP_FILE}: only the product configs' login variables are checked")
+        needed = needed_names(workdir)
+        if not needed:
+            print("no names to check: no setup.md rows and no login variables in the product configs")
             return 0
-        missing_rows = [(name, level) for name, level in rows if where(name, workdir) == "missing"]
-        if not missing_rows:
-            print(f"all {len(rows)} name(s) in setup.md are set")
+        missing_names = [(name, why) for name, why in needed if where(name, workdir) == "missing"]
+        if not missing_names:
+            print(f"all {len(needed)} name(s) are set")
             return 0
-        for name, level in missing_rows:
-            print(f"{name}: missing (level {level or '?'})")
+        for name, why in missing_names:
+            print(f"{name}: missing ({why})")
         return 1
 
-    sys.exit(f"unknown command: {command} (get, where, names, init, set, missing)")
+    if command == "add-names":
+        if not workdir or not names:
+            sys.exit("usage: env_secrets.py add-names NAME... --workdir DIR")
+        target = project_file(workdir)
+        try:
+            added, already = add_names(names, target)
+        except ValueError as error:
+            sys.exit(str(error))
+        for name in added:
+            print(f"added: {name}= (empty, type the value)")
+        for name in already:
+            print(f"already in the file: {name}")
+        print(f"file: {target}")
+        return 0
+
+    if command == "edit":
+        if "--user" in names:
+            target = user_file()
+        elif workdir:
+            target = project_file(workdir)
+        else:
+            sys.exit("usage: env_secrets.py edit --workdir DIR | edit --user")
+        if not target.exists():
+            create_private(target)
+        opened_with = open_in_editor(target)
+        if opened_with is None:
+            print(f"no way to open an editor here; open it yourself: {target}")
+            return 1
+        print(f"opened with {opened_with}: {target}")
+        return 0
+
+    sys.exit(f"unknown command: {command} (get, where, names, init, set, missing, add-names, edit)")
 
 
 if __name__ == "__main__":

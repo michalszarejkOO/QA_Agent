@@ -31,7 +31,9 @@ notes, run output and secrets never leave a tester's machine.
    the domain knowledge, testing knowledge and project skill.
 3. Secrets: when the product keeps them in 1Password, setup pulls the item
    (`QA_AGENT_<PRODUCT>_ENV_LOCAL`) after your approval; anything still
-   missing is listed with where to get it (`testing-knowledge/setup.md`).
+   missing is listed with where to get it (`testing-knowledge/setup.md`),
+   and Claude offers to add those names to `.env.local` and open the file
+   for you to type the values (or later).
    Answer the few personal questions (your Atlassian connector, where your
    code repos are).
 4. Work as usual. After a ticket, answer the questions about what the run
@@ -222,6 +224,18 @@ The last day each reminder spoke, per product, is kept in
     nobody changed the item in the meantime;
   - only names `setup.md` marks `project` go up; the user's own file never
     does.
+- A missing value is never left as a bare command to run. Whenever names
+  have no value (the setup check, the end of an update or of the setup
+  wizard, a run stopped at a login, or "uzupełnij sekrety"), Claude lists
+  them with what each is for and where to get it, and asks: add the names
+  and open the file / later / paste the values here. On a yes,
+  `env_secrets.py add-names` writes empty `NAME=` lines into
+  `<workDir>/.env.local` and `env_secrets.py edit` opens it in the text
+  editor; you type the values and save. Claude then checks which are
+  filled in (an empty line counts as missing and is never pushed) and,
+  for a product kept in 1Password, offers the push per
+  `publishProjectSecrets`. Details: `configure-project`
+  references/testing-knowledge.md, "Filling in missing secrets".
 - Where a product's secrets come from is a product setting
   (`secrets.source`: `1password`, `manual` with the names from `setup.md`
   and whom to ask, or `none`). The team repo's `products.json` carries the
@@ -322,8 +336,9 @@ the same ticket aren't warned about each other.
   the end-of-run questions; that is how the knowledge grows correctly.
 - Answer domain questions when reminded, or say "zadaj mi pytania domenowe".
 - Ask "jak działa X" or "co jest powiązane z Y" any time.
-- A missing secret: the script or the agent names it; `setup.md` says where
-  to get it, and it goes into the right `.env.local`.
+- A missing secret: the agent names it, says where to get it (`setup.md`)
+  and offers to add the name to `.env.local` and open the file; you type
+  the value, and it goes on to 1Password. Or say "uzupełnij sekrety".
 - Say "udostępnij wiedzę" to publish now, "pobierz wiedzę" to pull now,
   "przejrzyj PR-y z wiedzą" to review colleagues' pull requests.
 - Never put a password, token or a real customer's data into either folder.
@@ -341,4 +356,5 @@ the same ticket aren't warned about each other.
 | Joining, publishing, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
 | The three sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
 | Secrets, the 1Password item, `project_secrets.py` | `configure-project` references/testing-knowledge.md, "Sharing project secrets" |
+| Filling in missing secret values | `configure-project` references/testing-knowledge.md, "Filling in missing secrets" |
 | Moving an older project skill into the two folders | `updating-qa-agent` migrations/022-domain-knowledge.md |

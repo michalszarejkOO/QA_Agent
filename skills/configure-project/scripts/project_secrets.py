@@ -517,7 +517,7 @@ def command_source(settings):
 
 def command_status(settings, scratch):
     require_onepassword(settings)
-    local_values = env_secrets.parse(local_file(settings))
+    local_values = env_secrets.filled(env_secrets.parse(local_file(settings)))
     remote = read_remote(settings, scratch)
     base = load_base(settings)
     print(f"1Password item {settings.item!r} in vault {settings.vault!r}")
@@ -547,7 +547,7 @@ def command_pull(settings, decided, scratch):
     require_onepassword(settings)
     path = local_file(settings)
     local_text = path.read_text(encoding="utf-8") if path.is_file() else env_secrets.HEADER
-    local_values = env_secrets.parse_text(local_text)
+    local_values = env_secrets.filled(env_secrets.parse_text(local_text))
     remote = read_remote(settings, scratch)
     if remote is None or not remote.has_file:
         raise ProjectSecretsError(f"1Password item {settings.item!r} in vault {settings.vault!r} has no "
@@ -580,7 +580,7 @@ def command_pull(settings, decided, scratch):
         new_text = env_secrets.replace_values(local_text, changes)
     if changes or not path.is_file():
         env_secrets.write_private(path, new_text)
-    save_base(settings, remote.version, base, env_secrets.parse_text(new_text), remote.values)
+    save_base(settings, remote.version, base, env_secrets.filled(env_secrets.parse_text(new_text)), remote.values)
     print(f"pulled from {settings.item!r} (version {remote.version}) into {path}")
     print("\n".join(report) if report else "  already the same, nothing changed")
     return EXIT_OK
@@ -631,7 +631,7 @@ def verify_upload(settings, sent_text, version_before, scratch):
 
 def command_push(settings, decided, dry_run, scratch):
     require_onepassword(settings)
-    local_values = env_secrets.parse(local_file(settings))
+    local_values = env_secrets.filled(env_secrets.parse(local_file(settings)))
     allowed, held_back = pushable_names(settings, local_values)
     remote = read_remote(settings, scratch)
     base = load_base(settings)

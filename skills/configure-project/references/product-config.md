@@ -141,10 +141,11 @@ entirely — a product needs at least one of the two, per `validate_environments
      get there, in the user's language, three options (before the first
      value lands in `<workDir>/.env.local`, gitignore it when the workDir
      is inside a git repo, as SKILL.md's rule says):
-     1. **I'll add it myself** (suggested): give them, on its own line,
-        `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
-        to run in their own terminal (it asks for the value without showing
-        it), or say they can add the line `<NAME>=...` to `<workDir>/.env.local`.
+     1. **Add the names and open the file** (suggested): add the names with
+        empty values and open `<workDir>/.env.local` for the user to type
+        them, then offer the 1Password update, as testing-knowledge.md,
+        "Filling in missing secrets", steps 4 to 6 say. **Later** is fine
+        too: the names stay missing and the next check offers it again.
      2. **It's in the team's 1Password item**: step 7b points the product at
         the item and step 9 pulls it.
      3. **I'll paste it here**: say it then stays in this conversation's
@@ -449,7 +450,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      Then, whatever the source, list what is still missing with
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`,
      each name with its level and "Where to get it" from `setup.md` (with
-     `manual`, that is whom to ask).
+     `manual`, that is whom to ask), and offer to fill them in as
+     testing-knowledge.md, "Filling in missing secrets", says (add the
+     names, open the file, then update 1Password; "later" is an option).
 
 10. **Gather the product's files from elsewhere (asks before every move).** Files
    from before this setup often sit outside `workDir`: collection exports on the

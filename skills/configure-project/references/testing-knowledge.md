@@ -159,7 +159,11 @@ without showing it; `env_secrets.py init --workdir <workDir>` creates missing
 files readable only by their owner; `env_secrets.py set NAME --workdir
 <workDir>` saves a value read from stdin or from a prompt that doesn't show
 it (never from the command line); `env_secrets.py missing --workdir <workDir>`
-lists the names of this table that neither file has.
+lists the names of this table, and the login variables of the product's
+configs, that have no value; `env_secrets.py add-names NAME... --workdir
+<workDir>` adds them with empty values and `env_secrets.py edit --workdir
+<workDir>` opens the file for the user to type them ("Filling in missing
+secrets" below).
 
 Test-account logins and passwords are rows here too: a product config holds
 only the variable's name (`surfaces.<surface>.login.emailEnv` or
@@ -265,6 +269,70 @@ report, never a value):
   never a value, outside every shared folder): that is how a change on one
   side is told from a stale copy.
 
+### Filling in missing secrets
+
+Not everyone knows how to add a value to `.env.local`, so the agent never
+hands over a bare `env_secrets.py set NAME` command and leaves it there.
+Whenever names are missing, it offers to prepare the file. That happens when
+`checking-qa-agent` or `setup.sh` reports "runs can't sign in" or "listed in
+setup.md but not set", when an update or the setup wizard ends with missing
+names, when a run stops because `env_secrets.py get` exited 1, or when the
+user asks ("uzupełnij sekrety", "dopisz brakujące envy", "fill in the
+secrets"). Never read, print or repeat `.env.local` or a value: the scripts
+report names only.
+
+1. **List what's missing (runs by itself), per product.**
+   `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`
+   lists every name without a value, from `setup.md` rows and the login
+   variables of the product's configs. Show one table: name, what it is for
+   (the config field or the `setup.md` row) and where to get it (`setup.md`'s
+   "Where to get it", or "ask the team" when there's no row). Names that come
+   from a config or `setup.md` are already agreed. A secret with no name yet
+   (a new login, a new key) gets a proposed name and its reason first, and
+   the user's yes, per the naming rule above.
+2. **1Password first (only with `secrets.source` `1password`).** Say that
+   1Password may ask for approval, then run `project_secrets.py status
+   --workdir <workDir>`. When the item already holds some of the names
+   ("behind 1Password"), offer `project_secrets.py pull --workdir <workDir>`
+   first and run step 1 again: only what's still missing goes on.
+3. **Ask (tappable options, default in bold), one question per product,
+   naming the file and the names:**
+   - **Dopisz nazwy i otwórz plik** (suggested): add the names with empty
+     values to `<workDir>/.env.local` and open it in the text editor; you
+     type each value after `=` and save.
+   - **Później**: nothing changes now. Runs that need these names stop
+     there, and the next check reminds you.
+   - **Wkleję wartości tutaj**: the values then stay in this conversation's
+     history. Save each with `env_secrets.py set NAME --workdir <workDir>`
+     reading it from stdin, never as a command argument, and never repeat
+     it.
+   Users may pick only some of the names ("tylko audytor"), so use the
+   names they give.
+4. **Add the names and open the file (runs by itself after the yes).**
+   `env_secrets.py add-names NAME... --workdir <workDir>` appends an empty
+   `NAME=` line for each name the file doesn't have yet (it creates the
+   file with mode 600; when the workDir is a git repo, gitignore
+   `.env.local` first, as configure-project's SKILL.md says). Then
+   `env_secrets.py edit --workdir <workDir>` opens it. Tell the user, in one
+   or two lines, which lines to fill in, where each value comes from, and to
+   save the file and say when it's done. An empty line counts as missing
+   everywhere, so a value they don't have yet can stay empty.
+5. **Check (runs by itself once the user says it's done).** Run `missing`
+   again and show which names now have a value and which are still empty,
+   names only. When the product has a `setup.md` and a name filled in now
+   has no row, add a `project` row (what it's for, where to get it) and a
+   `log.md` line, since only names with a `project` row go to 1Password.
+6. **Update 1Password (only with `secrets.source` `1password` and at least
+   one value filled in).** Follow `publishProjectSecrets`
+   ([preferences.md](./preferences.md)), the same as under "Hard rules":
+   always start with `project_secrets.py push --workdir <workDir> --dry-run`
+   (names only). `ask` shows the names it would write and asks; `auto`
+   pushes, except that creating the item or a name that needs a decision
+   is asked in every mode; `never` only says the item lacks them. With
+   `manual`, say who else needs the new values.
+7. **Show the result:** per product, the names filled in, the names still
+   empty, and whether 1Password was updated (the item's new version).
+
 ### known-issues/
 
 `known-issues/README.md` indexes the issues:
@@ -317,9 +385,10 @@ One line per change, oldest first:
 - **Adding or changing a project secret** (a new variable, a rotated
   password): a new name is proposed with its reason and asked first
   (setup.md above: a login names the account, never the part of the
-  app), then save the value with `env_secrets.py set NAME --workdir
-  <workDir>` (the user types it, or pipes it from where it already is; never
-  echo it), add or update its `setup.md` row in the same change, and log it.
+  app), then get the value into `.env.local` as "Filling in missing
+  secrets" says (the name added and the file opened for the user, or
+  `env_secrets.py set NAME --workdir <workDir>` from stdin; never echo it),
+  add or update its `setup.md` row in the same change, and log it.
   Then, when the product's `secrets.source` is `1password`, read the
   `publishProjectSecrets` preference
   ([preferences.md](./preferences.md)). Always start with
