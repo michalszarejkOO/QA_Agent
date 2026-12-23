@@ -34,8 +34,8 @@ Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
    it's someone else it asks before any work, and when it isn't you it either
    gives you the link to assign yourself or, after your yes, assigns it for
    you.
-2. **Ask (tappable options; default in bold).** "Jak przypisywać ticket do
-   Ciebie na początku testu?" (in the user's language), with the four options
+2. **Ask (tappable options; default in bold).** "How should the ticket be assigned
+   to you at the start of a test?" (in the user's language), with the four options
    and descriptions from configure-project `references/preferences.md`,
    "Choosing in the setup wizard":
    - **link** (suggested, the same as when nothing is set): Jira isn't

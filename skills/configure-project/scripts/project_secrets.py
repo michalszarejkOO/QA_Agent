@@ -290,7 +290,7 @@ def print_empty_nobody_filled(names, settings):
     """The empty-in-1Password names and the command that adds them here, after the user's yes."""
     if not names:
         return
-    print(f"empty in 1Password, nobody filled it in: {', '.join(names)}. Ask the user (Dodaj / Nie dodawaj), then: "
+    print(f"empty in 1Password, nobody filled it in: {', '.join(names)}. Ask the user (Add / Don't add), then: "
           f"python3 -I {SCRIPTS / 'env_secrets.py'} add-names {' '.join(names)} --workdir {settings.workdir} "
           f"--confirmed; it ends with the EMPTY line that opens the file for the values")
 

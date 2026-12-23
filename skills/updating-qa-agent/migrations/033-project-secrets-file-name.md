@@ -73,32 +73,32 @@ print names only.
 3. **Rename (asks once for every `qa-agent` file; one question per `mixed`
    or `unknown` file).**
    - `qa-agent` (the file has QA_Agent's header, or every name is one the
-     product's configs or `setup.md` know): "Zmienić nazwę `.env.local` na
-     `.env.project.<product>` w: ..." (in the user's language) with
-     **Zmień nazwę** (suggested) / Pokaż mi najpierw nazwy / Pomiń.
+     product's configs or `setup.md` know): "Rename `.env.local` to
+     `.env.project.<product>` in: ..." (in the user's language) with
+     **Rename** (suggested) / Show me the names first / Skip.
    - `mixed` (some names are QA_Agent's, others not: the workDir is also the
      app's repo and its `.env.local` is shared): show both lists and ask
-     **Przenieś tylko nazwy QA_Agent** (suggested, `--only-known`; the app's
-     names stay in `.env.local`) / Przenieś cały plik (`--rename`) /
-     Pomiń.
+     **Move only QA_Agent's names** (suggested, `--only-known`; the app's
+     names stay in `.env.local`) / Move the whole file (`--rename`) /
+     Skip.
    - `unknown` (no name the product knows, no QA_Agent header: likely the
-     app's own file): show the names and ask **To plik aplikacji, zostaw go**
+     app's own file): show the names and ask **It's the app's file, leave it**
      (suggested, `--app-file`: creates an empty `.env.project.<product>`, so
-     the scripts stop pointing at `.env.local`) / To sekrety QA_Agent,
-     zmień nazwę (`--rename`) / Pomiń.
+     the scripts stop pointing at `.env.local`) / It's QA_Agent's secrets,
+     rename it (`--rename`) / Skip.
    - Both files exist (an earlier step of this update already wrote the new
      one): `--rename` adds the names only the old file has and deletes it.
      When a name holds different values in the two files (exit 3), ask per
-     name which one works, without showing either: **Nowy plik**
-     (`--prefer-new NAME`, suggested: it was written last) / Stary plik
+     name which one works, without showing either: **New file**
+     (`--prefer-new NAME`, suggested: it was written last) / Old file
      (`--prefer-old NAME`).
 4. **Personal tokens (asks, once per working directory with any).** List
    each personal name with its reason ("setup.md level user", "a personal
    Git host, Figma, Postman or Atlassian token", "your own Jira sign-in").
    Say they never go to the team's 1Password and belong in your own
-   `~/.claude/environments/.env.local`. Ask **Przenieś do mojego pliku**
-   (suggested, `--move-personal`) / Zostaw (then the push stops until they
-   move) / To token zespołu (keep it, and add a `project` row for it to
+   `~/.claude/environments/.env.local`. Ask **Move to my file**
+   (suggested, `--move-personal`) / Leave it (then the push stops until they
+   move) / It's a team token (keep it, and add a `project` row for it to
    `setup.md`, which allows it). A name your own file already holds with
    another value is reported, not moved: ask which one works and rerun with
    `--replace-user NAME`, or open the project file
@@ -143,7 +143,7 @@ print names only.
    - when it lists names "not in 1Password yet" (often the ones the merge
      in step 6 brought over from the old file, which migration 023 left out
      of its first sync), show `project_secrets.py push --workdir <workDir>
-     --dry-run` and ask **Wyślij do 1Password** (suggested) / Nie teraz,
+     --dry-run` and ask **Send to 1Password** (suggested) / Not now,
      whatever `publishProjectSecrets` says; push after the yes, and on a
      conflict (exit 3) ask per name (`--onepassword NAME` / `--local
      NAME`);

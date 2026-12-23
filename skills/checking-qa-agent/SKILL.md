@@ -82,8 +82,8 @@ fixes it, and the user decides.
    in", "listed in setup.md but not set", "API token not set", "empty in
    1Password, nobody filled it in"), end with the question of configure-project
    references/testing-knowledge.md, "Filling in missing secrets", step 3
-   (the names, what each is for, which file: **Dodaj** / Zmień nazwę /
-   Nie dodawaj, or Później for all), since not everyone knows how to add
+   (the names, what each is for, which file: **Add** / Rename /
+   Don't add, or Later for all), since not everyone knows how to add
    them. On a yes follow that section from step 4 (it writes the names,
    opens the file at the first empty line, waits and checks before
    anything else); nothing changes before the yes. Run as the last step of configure-project or

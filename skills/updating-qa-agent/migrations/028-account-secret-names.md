@@ -66,8 +66,8 @@ moves values itself and prints names only.
    yes; the real file in `<workDir>/config/`).
 4. **Confirm the names (asks once per product; tappable, default in bold).**
    Show the final list, each old name, new name and reason, and ask:
-   **Zmień nazwy na proponowane** / Chcę zmienić (take the new names and show
-   the list again) / Zostaw jak jest (nothing changes for this product). Then
+   **Rename to the proposed names** / I want to change them (take the new names and show
+   the list again) / Leave as is (nothing changes for this product). Then
    show
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py rename --product <product> [--name OLD=NEW]... --dry-run`:
    the renames, how many names `.env.project.<product>` holds, and every config and
@@ -115,7 +115,7 @@ moves values itself and prints names only.
    1Password asks for approval and show
    `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py push --workdir <workDir> --dry-run`
    (names only: the new names to add, the old ones "removed on this
-   machine"). Ask **Nie teraz** (suggested) / **Wyślij do 1Password**. Push
+   machine"). Ask **Not now** (suggested) / **Send to 1Password**. Push
    only after that explicit yes, whatever `publishProjectSecrets` says: run
    it again without `--dry-run`; when it asks about an old name (exit 3),
    `--local <OLD>` removes it from the item (this machine no longer has it),
@@ -132,7 +132,7 @@ moves values itself and prints names only.
    `config_passwords.py surface-names` and `env_secrets.py missing --workdir
    <workDir>` per product, and show per product the renamed names and
    whether 1Password was updated. Names still missing on this machine are
-   not only listed: ask **Uzupełnij teraz** (suggested) / Później, and on
+   not only listed: ask **Fill in now** (suggested) / Later, and on
    yes run configure-project `references/testing-knowledge.md`, "Filling in
    missing secrets" (the add-names or edit command `missing` prints).
 

@@ -81,7 +81,7 @@ login or a password. The scripts compare and move values themselves.
 3. **Where project secrets come from (asks once per working directory;
    tappable, default in bold).** Skip a product whose configs already share
    a `secrets` block. Ask as `configure-project` product-config.md step 7b
-   does, "Skąd nowa osoba w zespole bierze sekrety projektu?" (in the user's
+   does, "Where does a new person on the team get the project's secrets?" (in the user's
    language): **1Password** (suggested when the product publishes its
    collection to 1Password, `api.publish.onePassword`; otherwise **manual**
    is suggested), `manual`, `none` (not when step 2 found logins for it).
@@ -100,8 +100,8 @@ login or a password. The scripts compare and move values themselves.
    step 2 with each name's reason; for a row marked "ask whose account it
    is", ask whose login it is first and propose `<PRODUCT>_<ENV>_<ROLE>_...`
    from the answer (a login names the account, never the part of the app;
-   configure-project testing-knowledge.md, setup.md). Then ask: **Użyj tych
-   nazw** / **Chcę zmienić** (take the new names, e.g. one name for an
+   configure-project testing-knowledge.md, setup.md). Then ask: **Use these
+   names** / **I want to change them** (take the new names, e.g. one name for an
    account shared by every environment, and show the list again). Then show
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py apply --product <product> [--name <file>:<field>=<NAME>]... --where "<where to get it>" --dry-run`
    and, after the yes, run it with `--confirmed` instead of `--dry-run`
@@ -128,8 +128,8 @@ login or a password. The scripts compare and move values themselves.
    `config/` or a secrets file; never push.
 5. **After a project secret changes (asks only when a product's source is
    `1password` and `preferences.py show` lists `publishProjectSecrets` as
-   `(default)`; tappable, default in bold).** "Co robić, gdy dodasz albo
-   zmienisz sekret projektu?": **ask** (show the names and ask before
+   `(default)`; tappable, default in bold).** "What should happen when you add or
+   change a project secret?" (in the user's language): **ask** (show the names and ask before
    updating the 1Password item), `auto` (update it by itself; a conflict
    still asks), `never` (only remind that the item lacks them). Save with
    `python3 -I ~/.claude/skills/configure-project/scripts/preferences.py set publishProjectSecrets <value>`.
@@ -143,8 +143,8 @@ login or a password. The scripts compare and move values themselves.
    Otherwise say that 1Password asks for approval, then run
    `project_secrets.py status --workdir <workDir>` and show its table (names
    only).
-   - **The item exists** (a teammate migrated first): offer **Pobierz
-     teraz** (suggested) / **Nie teraz**. On yes run `project_secrets.py pull
+   - **The item exists** (a teammate migrated first): offer **Pull
+     now** (suggested) / **Not now**. On yes run `project_secrets.py pull
      --workdir <workDir>`; for each name it lists (exit 3), ask whether to
      keep 1Password's value (suggested: it's the source of truth) or this
      machine's, and run it again with `--onepassword NAME` /
@@ -154,8 +154,8 @@ login or a password. The scripts compare and move values themselves.
      --workdir <workDir> --dry-run` (which names go up: every name of the
      project file with a value; an empty name stops it until it is filled
      in, and a personal name, or one that looks personal, stops it until
-     the user moves it to their own file or says it is the project's) and ask **Nie teraz** (suggested) /
-     **Wyślij do 1Password**. Push only after that explicit yes, whatever
+     the user moves it to their own file or says it is the project's) and ask **Not now** (suggested) /
+     **Send to 1Password**. Push only after that explicit yes, whatever
      `publishProjectSecrets` says. On a conflict (exit 3) ask per name and run
      it again with `--onepassword NAME` / `--local NAME`. Show the item and
      its new version.
@@ -167,8 +167,8 @@ login or a password. The scripts compare and move values themselves.
    <workDir>/.env.project.<product>`. Show per product: the fields that now hold
    `emailEnv` / `usernameEnv` / `passwordEnv` with their names, the
    `secrets` source, and whether 1Password was synced. Names still missing
-   on this machine are not only listed: ask **Uzupełnij teraz** (suggested)
-   / Później, and on yes run configure-project
+   on this machine are not only listed: ask **Fill in now** (suggested)
+   / Later, and on yes run configure-project
    `references/testing-knowledge.md`, "Filling in missing secrets" (the
    add-names or edit command `missing` prints, the user types the values,
    check names only).

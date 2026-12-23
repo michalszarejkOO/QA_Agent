@@ -45,8 +45,8 @@ when it writes the product (product-config.md step 9).
    ignored, so it could be committed; the fix adds one line to that repo's
    `.gitignore`. Show each repo root with the exact line to add (the path of
    `.env.local` relative to the repo root, e.g. `/.env.local` or
-   `products/acme/.env.local`). Ask: **Dodaj do .gitignore** / Pokaż mi
-   najpierw każdą zmianę / Pomiń (in the user's language).
+   `products/acme/.env.local`). Ask: **Add to .gitignore** / Show me
+   each change first / Skip (in the user's language).
 3. **Write (runs by itself after the yes).** Append the line to each repo's
    `.gitignore` (create it if missing) and show the diff. Don't commit it
    unless the user asks; it is their repo.

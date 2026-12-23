@@ -81,31 +81,31 @@ digit, a symbol or mixed case becomes `<value>`).
    - **field**: a login block without a login variable.
    A working directory with nothing to do is one line ("ok").
 3. **Ask (default in bold), once per working directory with findings.**
-   - Will move: "Przenieść te konta do zmiennych o proponowanych nazwach?"
-     (in the user's language) with the list of pairs: **Tak** (`--accept
-     ID` for each e-mail) / Zmień nazwy (`--name ID=NAME` or `--name
+   - Will move: "Move these accounts to variables with the proposed names?"
+     (in the user's language) with the list of pairs: **Yes** (`--accept
+     ID` for each e-mail) / Change the names (`--name ID=NAME` or `--name
      ID:PASSWORD_VAR=NAME` for one pair, `--password ...` for its password
-     name) / Pokaż najpierw (`--dry-run`) / Pomiń. Every account keeps its
+     name) / Show first (`--dry-run`) / Skip. Every account keeps its
      own pair; never one name for two accounts.
    - Each e-mail that needs a decision, in questions of up to four: whose
      account and which environment, then the proposed name
-     (`--name ID=NAME`), or **To nie login, zostaw** (`--keep ID`, not asked
+     (`--name ID=NAME`), or **Not a login, leave it** (`--keep ID`, not asked
      again). A known value held by several variables: which of them the
      listed lines are about (`--name ID=NAME`, one of those names).
-   - Each line with a password typed in clear: **Przenieś do zmiennej**
+   - Each line with a password typed in clear: **Move to a variable**
      (suggested): ask which account's password it is and the name (that
      account's `_PASSWORD`, or ask before adding a new one), run
      configure-project `references/testing-knowledge.md`, "Filling in
      missing secrets" for it (the user types the value into the file),
      then open the text file at that line so the user replaces the value
-     with the variable name / Zostaw na razie. Never copy the value
+     with the variable name / Leave it for now. Never copy the value
      yourself.
    - Personal addresses: say they are people's addresses, not test
-     accounts, and must not go to the team repo: **Usunę je / zastąpię
-     rolą sam** (open the file at that line; afterwards `--keep ID` only if
-     the user decided it may stay) / Zostaw na razie. No project variable.
-   - Each missing login variable: **Dodaj X** (proposed, suggested) / Inna
-     nazwa. The value is added empty: the user fills it in right after
+     accounts, and must not go to the team repo: **I'll remove them / replace
+     them with a role myself** (open the file at that line; afterwards `--keep ID` only if
+     the user decided it may stay) / Leave it for now. No project variable.
+   - Each missing login variable: **Add X** (proposed, suggested) / Another
+     name. The value is added empty: the user fills it in right after
      step 4.
 4. **Do it (runs by itself after the answers).** Per working directory one
    call, with `--dry-run` first when the user asked to see it:

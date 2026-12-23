@@ -165,7 +165,7 @@ by `pull`. A name on no list that still looks like a person's own token or
 e-mail (a tool word such as `SONAR_TOKEN`, or a token or e-mail name without
 the product's prefix) is not decided silently either: `set` and `add-names`
 stop on it, `push` stops, `pull` leaves it out and the setup check warns,
-until the user picks **Mój prywatny** (their own file) or **Projektowy** (a
+until the user picks **Mine** (their own file) or **Project** (a
 `project` row here, or `--project NAME` for that one command). `env_secrets.py personal --workdir <workDir>` lists them and
 `env_secrets.py move-to-user NAME... --workdir <workDir>` moves them without
 showing a value. A team token shared on purpose gets a `project` row.
@@ -258,8 +258,8 @@ variables (`ACME_STAGE_REVIEWER_EMAIL` / `ACME_STAGE_REVIEWER_PASSWORD`).
 a new name (configure-project, a migration, `config_passwords.py`, a secret
 added during a run, a new row here), show each proposed name with its reason
 (the role or e-mail it comes from, or the existing row it reuses for the
-same account) and ask, in the user's language: **Użyj tej nazwy**
-(suggested) / **Zmień**. Scripts only propose; nothing writes a name the
+same account) and ask, in the user's language: **Use this name**
+(suggested) / **Change it**. Scripts only propose; nothing writes a name the
 user hasn't confirmed (`config_passwords.py apply` and `rename` refuse to
 write without `--confirmed`).
 
@@ -329,8 +329,8 @@ This section is the one place for the flow; every skill, migration and
 script points here. **The rule, always:** whenever a value must be typed by
 hand (a password, a login, a key, any `NAME=` the user fills), the agent
 1. asks once before any new name goes into a file: a list with each name,
-   what it is for and which file (project or your own); **Dodaj** /
-   Zmień nazwę / Nie dodawaj,
+   what it is for and which file (project or your own); **Add** /
+   Rename / Don't add,
 2. writes the names itself into that file, empty
    (`env_secrets.py add-names ... --confirmed`),
 3. opens the file at the empty line (`env_secrets.py edit ... --name NAME`),
@@ -340,7 +340,7 @@ hand (a password, a login, a key, any `NAME=` the user fills), the agent
 and only then goes on to anything else: the next question, a 1Password push,
 the next step of a migration. Never ask the next question while a value is
 still empty, never only name the file's path, never hand over a bare
-`env_secrets.py set NAME` command. When the user says "później" / "later",
+`env_secrets.py set NAME` command. When the user says "later" (in any language),
 the lines stay empty, the summary lists them, and a push stops on them.
 
 Every script that leaves empty `NAME=` lines (`env_secrets.py add-names`,
@@ -378,12 +378,12 @@ a secrets file or a value: the scripts report names only.
 3. **Ask once before adding (tappable, default in bold).** One list for
    every name not in its file yet: name, what it is for, which file (the
    project's `.env.project.<product>` or your own
-   `~/.claude/environments/.env.local`). **Dodaj** / Zmień nazwę (take the
-   new name, show the list again) / Nie dodawaj (left out, stays missing).
+   `~/.claude/environments/.env.local`). **Add** / Rename (take the
+   new name, show the list again) / Don't add (left out, stays missing).
    `env_secrets.py add-names ...` without `--confirmed` prints the list it
    would write and the names that **look personal** (a tool's token, an
    e-mail or key that isn't the product's): for each of those ask in the
-   same question **Mój prywatny** (default: `--user`, then
+   same question **Mine** (default: `--user`, then
    `env_secrets.py personal --add NAME` so pushes and checks keep it out of
    the project file) / Projektowy (`--project NAME`; add a `project` row to
    `setup.md` when there is one). A name on the personal list never goes to

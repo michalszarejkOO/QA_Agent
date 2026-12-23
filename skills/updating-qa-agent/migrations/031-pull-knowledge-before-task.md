@@ -43,7 +43,7 @@ team repo" step 5, whenever a team repo is connected or created.
    team changed nothing.
 2. **Ask (tappable options; default in bold).** First one line on why it
    matters (a colleague may change what the test reads while your session is
-   open), then "Pobierać zmiany zespołu przed każdym zadaniem?" (in the
+   open), then "Pull the team's changes before every task?" (in the
    user's language):
    - **always** (recommended, the same as when nothing is set): before a
      task reads a ticket, Claude pulls what the team changed and says it in

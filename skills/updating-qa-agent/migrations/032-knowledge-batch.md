@@ -57,8 +57,8 @@ created.
    say the current `sharing.publishWhen`.
 2. **Ask about publishing (tappable options; default in bold).** First one
    line on why it matters (what you learned helps the team only once it's
-   shared; publishing always asks), then "Kiedy proponować wysłanie Twojej
-   wiedzy do zespołu?" (in the user's language). Put the current value
+   shared; publishing always asks), then "When should I offer to send your
+   knowledge to the team?" (in the user's language). Put the current value
    first when it isn't task-end:
    - **task-end** (recommended): after a task that changed the knowledge
      Claude asks, with three answers: send now, add to the batch and send
@@ -70,8 +70,8 @@ created.
 3. **Ask about the reminder (tappable options; default in bold).** Only when
    the answer was task-end or batch; with next-day or manual skip to step 4
    and save 3. First one line on why (a batch that waits for days keeps the
-   team on old knowledge), then "Po ilu zadaniach w paczce pytać o jej
-   wysłanie?" (in the user's language):
+   team on old knowledge), then "After how many tasks in a batch should
+   I ask to send it?" (in the user's language):
    - **3** (recommended): after 3 tasks Claude asks whether to send the
      batch; "later" starts the count again.
    - another number (Other): the same after that many tasks.

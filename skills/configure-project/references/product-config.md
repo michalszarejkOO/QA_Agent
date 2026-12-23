@@ -141,8 +141,8 @@ entirely — a product needs at least one of the two, per `validate_environments
      only when the user can't say (testing-knowledge.md, setup.md). **Always
      ask, never pick silently**: show each proposed name with its reason
      ("role reviewer from login.role", "setup.md already has a row for the
-     reviewer account"; never the e-mail itself) and ask **Użyj tych nazw** (suggested) / **Chcę
-     zmienić** (in the user's language). When one account works on every
+     reviewer account"; never the e-mail itself) and ask **Use these names** (suggested) / **I want to
+     change them** (in the user's language). When one account works on every
      environment, one name without the environment part
      (`ACME_REVIEWER_EMAIL`) serves every file. Then ask how the values
      get there, in the user's language, three options. Only remember the
@@ -346,16 +346,16 @@ entirely — a product needs at least one of the two, per `validate_environments
      product's secrets (every login variable from step 4 and the `project` rows of
      `setup.md`) live in `<workDir>/.env.project.<product>` on each tester's machine, and
      that the team can keep that file in one 1Password item so a new tester
-     gets everything at once. Ask "Skąd nowa osoba w zespole bierze sekrety
-     projektu?" (in the user's language):
+     gets everything at once. Ask "Where does a new person on the team get the
+     project's secrets?" (in the user's language):
      - **1Password** (suggested when the product publishes its collection to
        1Password or `op` is installed): one Secure Note item in the team's
        vault holds the product's secrets file; setup pulls it, and changes are
        pushed back (that file whole; the user's own tokens never go). → `"secrets": {"source": "1password", "onePassword":
        {"vault": ..., "item": ...}}`.
-     - **Ręcznie / manual**: someone hands the values over; `setup.md` says
+     - **Manual**: someone hands the values over; `setup.md` says
        who. → `{"source": "manual"}`.
-     - **Brak / none**: the product has no secrets. → `{"source": "none"}`.
+     - **None**: the product has no secrets. → `{"source": "none"}`.
        Don't offer it as the suggestion when the config names a login variable.
      For **1Password**: the vault defaults to `api.publish.onePassword.vault`
      of this product (say it comes from that field), otherwise list
@@ -375,8 +375,8 @@ entirely — a product needs at least one of the two, per `validate_environments
      instead (show its `--dry-run` output first; it updates every config of
      this working directory).
      Finally, when the source is **1Password** and `preferences.py show`
-     lists `publishProjectSecrets` as `(default)` (not chosen yet), ask "Co robić, gdy dodasz albo
-     zmienisz sekret projektu?" (in the user's language): **ask** (suggested:
+     lists `publishProjectSecrets` as `(default)` (not chosen yet), ask "What should happen when you add or
+     change a project secret?" (in the user's language): **ask** (suggested:
      show the names and ask before updating the 1Password item), **auto**
      (update the item by itself; a conflict still asks), **never** (only
      remind that the item lacks them). Save with
@@ -408,13 +408,13 @@ entirely — a product needs at least one of the two, per `validate_environments
        to a file; write the section describing it (or linking that file, kept
        inside the skill folder).
      - Only for a product with an `api` block that chose **Default with
-       changes** or **Our own format**, ask "Czy komentarz do taska API ma
-       zawierać endpoint, request i response?" (in the user's language):
-       - **Tak, zawsze** (recommended): add the line "API tickets: always
+       changes** or **Our own format**, ask "Should an API task's comment
+       include the endpoint, request and response?" (in the user's language):
+       - **Yes, always** (recommended): add the line "API tickets: always
          include endpoint, request and response (happy path)." to the section.
          Every API ticket comment then has them, placed where the format says
          or at the end, with tokens, passwords and personal data redacted.
-       - **Nie**: add "API tickets: no endpoint, request or response." The
+       - **No**: add "API tickets: no endpoint, request or response." The
          comment holds only what the format says.
        The default API template always has them, so don't ask with
        **Default template**.

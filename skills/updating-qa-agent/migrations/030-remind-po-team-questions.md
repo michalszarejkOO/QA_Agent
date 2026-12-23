@@ -43,8 +43,8 @@ marks this migration applied).
    the team can answer, which otherwise wait until someone asks for them; a
    regular list keeps them on the refinement agenda. Questions that wait for
    a ticket come back when that ticket passes QA.
-2. **Ask (tappable options; default in bold).** "Jak często przypominać o
-   pytaniach do PO i zespołu?" (in the user's language), with the options and
+2. **Ask (tappable options; default in bold).** "How often should I remind you
+   of the questions for the PO and the team?" (in the user's language), with the options and
    descriptions from configure-project `references/preferences.md`,
    "Choosing in the setup wizard":
    - **weekly** (suggested, the same as when nothing is set): once a week, at

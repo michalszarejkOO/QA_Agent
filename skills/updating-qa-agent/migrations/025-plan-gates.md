@@ -43,8 +43,8 @@ links the `test-plan-reviewer` agent.
    announces each step against the plan); a separate read-only agent can check
    the plan, the test data and the environment before a test, and the results
    before the report; its findings come back as questions, it changes nothing.
-3. **Ask (tappable options; default in bold).** "Czy przed testem i przed
-   raportem agent ma uruchamiać niezależne bramki kontrolne?" (in the user's
+3. **Ask (tappable options; default in bold).** "Should the agent run independent
+   check gates before a test and before the report?" (in the user's
    language), with the three options and descriptions from configure-project
    `references/preferences.md`, "Choosing in the setup wizard":
    - **ask** (suggested, the same as when nothing is set): the agent asks
@@ -72,7 +72,7 @@ links the `test-plan-reviewer` agent.
       project skill, and propose the lines for the four sections, each with
       the source of the line it comes from and a link to the topic file that
       holds the details (one fact in one place). Ask once per product:
-      **Uzupełnij wg propozycji** / **Chcę zmienić** / **Zostaw pusty** (the
+      **Fill in as proposed** / **I want to change it** / **Leave it empty** (the
       gates fill it over time). What nothing confirms is not guessed: it goes
       to the file's "Open questions" section.
    4. On the yes, write the lines, set the index date, add a `log.md` line
