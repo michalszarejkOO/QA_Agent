@@ -146,7 +146,8 @@ describe. Don't try to fix the setup yourself.
    clicking just rationalizes whatever you clicked.
    If the evidence folder has a run of the same ticket on another platform
    (e.g. `<workDir>/qa-evidence/<TICKET>/<date>-android/` when testing iOS),
-   read `qa-tester/cross-platform-parity.md` first: that run is your baseline.
+   read `~/.claude/skills/testing-apps/references/cross-platform-parity.md`
+   first: that run is your baseline.
    **Gates.** When the brief says `planGates` is `auto` or `ask` and carries
    no gate results, stop here and return the scenario list (with test data
    and expected results): the conversation that started you runs gates B1–B3
