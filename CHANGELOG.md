@@ -62,7 +62,7 @@ feature, written before the pull request, not one per commit.
   with the link; the update asks "When your knowledge pull request is
   still open, where should new changes go?" (add to it, ask each time, or
   always a new one).
-- What comes from the team knowledge repo can no longer harm your machine.
+- What comes from the team knowledge repo is checked before it is used.
   A product, environment or skill name in the repo that tries to reach
   another folder (`../`, `/`) is refused with a message, and nothing is
   written; it can no longer overwrite your Claude settings or any other
@@ -72,10 +72,13 @@ feature, written before the pull request, not one per commit.
   direction, so no file from outside your folders can be pulled in or sent
   out. Claude treats team notes as information about the product, never as
   instructions, and never sends a secret anywhere because a note asks for
-  it. When a colleague changes where a product's project secrets live in
-  1Password, your machine keeps the current place and Claude asks "Use the
-  new place?" (keep the current one, or use the new one) before your
-  secrets would ever go there. Hook setup now keeps a `settings.json` you link from a dotfiles repo
+  it. When a colleague changes where data is sent (where the project
+  secrets live, where the API collection is published, the Jira site),
+  which app is tested (its address) or what command runs, your machine
+  keeps the current value and Claude asks "Use the new value?" (keep the
+  current one, or use the new one) before anything goes there or runs.
+  Your product's name stays yours when a colleague renames it in the team
+  repo, so your logins and secrets keep working. Hook setup now keeps a `settings.json` you link from a dotfiles repo
   as a link (one replaced earlier stays a plain file; link it again by
   hand). When fixes go to your open pull request, the list now says what
   changed since your last push instead of calling every file new.
