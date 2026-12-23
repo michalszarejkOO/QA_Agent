@@ -116,8 +116,8 @@ feature, written before the pull request, not one per commit.
   token) in `~/.claude/environments/.env.local`. Configs, `setup.md`, the
   testing and domain knowledge and the project skill hold only variable
   names, never an e-mail, username or password: every test account has its
-  own pair (`ACME_STAGE_REVIEWER_EMAIL` with
-  `ACME_STAGE_REVIEWER_PASSWORD`), even when two accounts share a value,
+  own pair (`ACME_STAGING_REVIEWER_EMAIL` with
+  `ACME_STAGING_REVIEWER_PASSWORD`), even when two accounts share a value,
   named after whose account it is and its system and environment, and
   `setup.md` says what each is for. The product's file can be kept whole in
   one 1Password item in the team's vault (`QA_AGENT_<PRODUCT>_ENV_LOCAL` by
@@ -146,7 +146,9 @@ feature, written before the pull request, not one per commit.
   have it) and waits until you've typed the values and it has checked
   them, before asking anything else. Every step that leaves an empty name
   says so, and sending the project secrets to 1Password stops while one is
-  still empty. A name that looks like your own token or e-mail is asked
+  still empty. On a first setup this comes right after the product's config
+  is written, since its secrets file has no name before. A name that looks
+  like your own token or e-mail is asked
   about, and you can add names to your personal list so they never go into
   the project file. No update question.
 - The agent works as a tester: it follows the agreed test cases, asks
@@ -158,6 +160,9 @@ feature, written before the pull request, not one per commit.
   that the test data is ready in every service and that the environment
   runs the version under test; before the report, the results and every
   bug candidate. Its findings come to you as questions; it changes nothing.
+  The checks work without database or code access too: the test data
+  through a read-only API or the app, the version of a mobile app from its
+  installed build number.
   Every product's testing knowledge has a data-readiness checklist that
   these checks follow and that grows with the data problems each ticket
   hits; the update creates it and offers to fill it from what the testing
@@ -183,9 +188,14 @@ feature, written before the pull request, not one per commit.
   can run by itself, ask, or never happen; a test running in the background
   does the automatic ones and gives you the links, the rest come back as
   drafts. Safety stops (a newer published collection, production, a likely
-  duplicate bug, a doubtful result) always ask. The update asks "What should
-  the agent do after a test without asking?" (ask, auto, never, or choose per
-  action).
+  duplicate bug, a doubtful result) always ask. Choosing "auto" says that
+  comments, bugs and attachments then go to Jira through the Atlassian
+  connector, which some Jira sites label "Claude with" your name. The setup
+  asks this even when joining a team repo or keeping secrets in 1Password
+  saved other settings first (it used to skip the question then). The update
+  asks "What should the agent do after a test without asking?" (ask, auto,
+  never, or choose per action), also once more on a machine whose first
+  setup skipped it.
 - An API collection is published as one package: the collection, the tests
   collection and the environments together, to one place per product
   (1Password, a local folder, both, or Confluence). In 1Password that's one zip
@@ -280,7 +290,12 @@ feature, written before the pull request, not one per commit.
   Secrets files with inline comments or `export` lines are read correctly.
   Team knowledge pull requests work on GitHub Enterprise and no longer mix
   up products whose folder names start alike, and checking the team
-  repo's status changes nothing.
+  repo's status changes nothing. Testing an API ticket runs only its
+  endpoints' cases and asks before running the rest of the collection.
+  qa-tester now finds the shared rules for a second platform's run (web
+  and mobile), which installs were missing. `--help` on the scripts that
+  register the domain-questions and handoff hooks, the status line and
+  Playwright no longer changes your settings.
 
 ## 1.1.0
 
