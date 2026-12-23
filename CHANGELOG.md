@@ -46,9 +46,12 @@ feature, written before the pull request, not one per commit.
   date, and open questions are merged one by one: when you and a colleague
   both added a question under the same number, theirs gets the next free
   number and Claude tells you in one line. Answers now carry the tester's
-  name (`{user: anna 2026-12-05}`, taken from your git user name), and a
-  question can be for one tester (`Ask: user (anna)`): your reminder shows
-  only yours and anyone's, and counts the others'.
+  name (`{user: anna 2026-12-05}`, taken from your git user name). Open
+  questions are shared by the whole team: a question can name the tester
+  who most likely knows (`Ask: user (anna)`), but everyone sees it and
+  anyone who knows may answer. You see your own first, then those asked of
+  other testers ("answer if you know"), then the PO's and the team's
+  ("answer if you know or already heard it").
 - Open domain questions are now reminded for everyone who has to answer
   them, not only you. Besides your own daily reminder, a session start
   says (weekly by default) how many questions wait for the PO and for the
