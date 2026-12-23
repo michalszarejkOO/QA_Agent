@@ -110,7 +110,7 @@ What each source subagent looks for:
 | Code, back end (`code` not `off`) | Entities, status enums, the service methods that change a status, validation annotations and validators, permission checks (role annotations, guards), controllers per concept, scheduled jobs, outbound calls to integrations | Names; with `verify` also transitions, rules, permissions and jobs as candidates, each with the ticket that introduced it. Tag `code: repo@branch:path#symbol` |
 | Code, front ends (`code` not `off`) | Routes and screens, what each role sees, the API calls a screen makes, client-side validation and messages | Where in the app (names); with `verify` also UI rules and role differences as candidates with their ticket. Tag `code: repo@branch:path` |
 | Jira history | `reading-jira-tickets`, JQL for the tickets `tickets` allows (above), newest first, up to 200 (split the list between two subagents when longer), each read in full: description, AC, every comment, the linked issues it relies on | How behaviour was specified and changed, decisions made in comments, recurring bug areas (as "Where in the app" or rules), terms people use, and the list of tickets that count. Tag `ticket: KEY`, `ticket: KEY comment YYYY-MM-DD` for a comment |
-| QA knowledge | The project skill, `testing-knowledge/` with its `known-issues/`, the saved `test-cases.md` files | What was seen on an environment. Tag `observed: KEY date env` when the file says where and when, else `ticket: KEY` |
+| QA knowledge | The project skill, `testing-knowledge/` with its `known-issues/`, the saved `test-cases.md` files | What was seen on an environment: always the actual side, tag `observed: KEY date env`, or `observed: KEY` when the file doesn't say where and when (never `ticket:`: a sighting, bugs included, is not how the product should work). An expected result in a test case comes from its ticket's AC: tag it `ticket: KEY` only when that ticket counts ("Which sources count"), else leave it out |
 
 Split a large source into two subagents (two back-end repos, or Jira by
 year) rather than letting one cut its reading short.
@@ -123,8 +123,10 @@ the findings from all sources into the sections. While merging:
 - Only what "Which sources count" allows becomes a fact. A code candidate
   joins a line as its second tag, never as its only one; a candidate with
   nothing else behind it is left out (listed in the summary).
-- The same fact from two sources → one line, both tags. Spec or a counted
-  ticket plus code (`verify`), or anything plus `observed`, is confirmed.
+- The same fact from two sources → one line, both tags. An intended source
+  (spec, a counted ticket, the user) plus an actual one (code with `verify`,
+  `observed`) is confirmed (agreed). Code plus `observed` stays actual-only:
+  both show the same implementation, bugs included.
 - Two sources disagree (the spec says 10, the code says 5; the spec allows it,
   the code returns 409) → `open-questions.md`, as note-format.md shows. These
   are the most useful output of the whole build: they are spec gaps, likely
