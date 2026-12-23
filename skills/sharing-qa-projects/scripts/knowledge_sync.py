@@ -1288,6 +1288,11 @@ def login_findings(data, logins):
     return found
 
 
+def name_in_text(key):
+    """True for prose (.md, .txt), where a login becomes its `NAME`; a script reads the variable instead."""
+    return key.lower().endswith((".md", ".txt"))
+
+
 def gate(outgoing, max_bytes, logins=None):
     """Problems that stop a publish: a secrets file name, a file over the size limit, a possible secret.
 
@@ -1311,8 +1316,12 @@ def gate(outgoing, max_bytes, logins=None):
         for _label, line, kind, key_name in secret_findings(scanner, entry.key, entry.local.data):
             problems.append(secret_problem(entry.key, line, kind, key_name))
         for line, name in login_findings(entry.local.data, logins):
+            if name_in_text(entry.key):
+                fix = f"write `{name}` instead"
+            else:
+                fix = f"read {name} at run time (env_secrets.py get {name}; plain_logins.py scan says how)"
             problems.append(f"{entry.key}:{line}: the value of {name}, a test-account login, in plain text; "
-                            f"write `{name}` instead (value not shown)")
+                            f"{fix} (value not shown)")
     return problems
 
 

@@ -81,7 +81,14 @@ digit, a symbol or mixed case becomes `<value>`).
      common to look for (a product name, a folder name);
    - **not a login**: git SSH addresses, example and pattern addresses,
      service accounts, ids kept before;
-   - **field**: a login block without a login variable.
+   - **field**: a login block without a login variable;
+   - **a login inside a script: change it by hand**: the lines above that
+     are in a script, SQL or a data file (anything but `.md` and `.txt`),
+     each with `file:line`, `<login-ID>`, the variable it gets and how that
+     kind of file reads it at run time. apply saves the value under that
+     name like any other, but never edits these files: a backticked name
+     there breaks them (the shell runs it as a command, SQL and Python take
+     it as literal text). Step 5 changes them, one file at a time.
    A working directory with nothing to do is one line ("ok").
 3. **Ask (default in bold), once per working directory with findings.**
    - Will move: "Move these accounts to variables with the proposed names?"
@@ -116,7 +123,7 @@ digit, a symbol or mixed case becomes `<value>`).
    It saves each e-mail under its name and each new password as a copy of
    the shared one (exit 3, nothing written, when a name already holds
    another value: ask for another name), checks they read back the same,
-   replaces the values in the text with the names in backticks (and the
+   replaces the values in `.md` and `.txt` files with the names in backticks (and the
    password name on a second account's lines), adds the config fields, an
    empty line in the secrets file for each name with no value yet, a
    `setup.md` row for each new name (whose account, its environment, where
@@ -126,13 +133,40 @@ digit, a symbol or mixed case becomes `<value>`).
    stop here:** run the `edit` command from that line, say which lines to
    fill and where each value comes from, wait until the user says it's
    done, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6). Step 5 only after that.
-5. **Share (asks, only once no name is empty or the user said "later").**
+5. **Scripts (asks, once per file; never automatic).** For each file under
+   "a login inside a script" (apply printed them as `script: ... not
+   changed`):
+   - Read it with
+     `python3 -I ~/.claude/skills/updating-qa-agent/scripts/plain_logins.py show-script --workdir <workDir> <file>`
+     (logins and secrets masked; never open the file itself).
+   - Propose the change the scan names for its kind, in the user's
+     language, as a short before/after of the lines involved: a shell
+     script sets `NAME="$(python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir "$WORKDIR")"`
+     and uses `"$NAME"`; a Python script calls `env_secrets.get("NAME",
+     workdir=WORKDIR)` (configure-project `references/testing-knowledge.md`,
+     "Hard rules": the working directory from the script's own location);
+     SQL takes the login as a parameter or keeps a placeholder with a
+     comment naming the variable; JSON or YAML gets a placeholder that the
+     script or collection loading it fills from the variable.
+   - Ask: **Change it** / Not now (the scan keeps listing it, and publishing
+     stops on it).
+   - After a yes: replace the line holding the login with
+     `plain_logins.py replace-line --workdir <workDir> --file <file> --line N --id ID --text '<new line>' --confirmed`
+     (it keeps the indentation and refuses text that holds a login or a
+     secret); add the other lines (reading the variable, an import) with a
+     normal edit, since they hold no value.
+   - Check it and say the result: `bash -n <file>` for a shell script,
+     `python3 -m py_compile <file>` for Python,
+     `python3 -c "import json,sys; json.load(open(sys.argv[1]))" <file>` for
+     JSON. When the check fails, show the error and fix it before the next
+     file.
+6. **Share (asks, only once no name is empty or the user said "later").**
    When the product's `secrets.source` is `1password`,
    `publishProjectSecrets` decides whether the item is updated now (the
    new login names go to it with the rest of the file).
-6. **Show the result.** Run `plain_logins.py scan` again and show per
-   working directory: what was replaced, the names added, what the user
-   kept, and `python3 environments.example/validate_environments.py`'s
+7. **Show the result.** Run `plain_logins.py scan` again and show per
+   working directory: what was replaced, the names added, which scripts
+   were changed and which wait, what the user kept, and `python3 environments.example/validate_environments.py`'s
    result.
 
 ## Verify

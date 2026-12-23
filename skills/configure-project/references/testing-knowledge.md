@@ -482,7 +482,9 @@ One line per change, oldest first:
 - No passwords, tokens, API keys, peppers, JWT secrets or other credentials
   anywhere in `testing-knowledge/`, `domain-knowledge/` or the project
   skill, and no test-account e-mail or username either: name the variable
-  and where it comes from (`setup.md`) instead. Found one while writing or
+  and where it comes from (`setup.md`) instead. In a script, SQL or data
+  file the variable is read at run time (below), never written as a
+  backticked name, which breaks it. Found one while writing or
   moving? Stop, say so, and propose the variable and its `setup.md` row
   that replace it. Publishing to the team repo stops on the value of a
   login variable written in a file; `updating-qa-agent/scripts/plain_logins.py

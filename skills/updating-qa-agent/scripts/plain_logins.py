@@ -50,6 +50,11 @@ files only. The scan sorts what it finds into groups:
                     the user kept
   field             a `login` block with passwordEnv but no emailEnv or
                     usernameEnv
+  in a script       the lines of the above that are in a script, SQL or a
+                    data file (anything but .md and .txt): apply saves the
+                    value but never edits these files, since a backticked
+                    name breaks them; the scan says per language how to read
+                    the variable at run time instead
 
 Usage:
   plain_logins.py scan [--product NAME]
@@ -79,6 +84,18 @@ Usage:
       the one from --field, an empty line in the project file and a setup.md
       row.
 
+  plain_logins.py check-scripts [--product NAME]
+      lines in scripts and data files where an older apply put `NAME` in place
+      of a login (migration 037); comment lines are left out; exit 1 when found
+  plain_logins.py show-script --workdir DIR FILE
+      the file with line numbers, every e-mail, known login and project secret
+      masked, to propose a change by hand
+  plain_logins.py replace-line --workdir DIR --file FILE --line N --id ID --text TEXT --confirmed
+      after the user's yes for that file: replaces line N, which must hold
+      login ID, with TEXT (keeping its indentation); stops when TEXT holds a
+      login or a secret. Other lines (an import, reading the variable) are
+      edited normally: they hold no value
+
 Ids are the first 8 hex digits of the value's SHA-256, so they stay the same
 between scan and apply. Exit codes: 0 done (scan: nothing to do), 1 usage
 problem or (scan) something to do, 3 a variable holds another value
@@ -106,7 +123,17 @@ EXIT_USAGE = 1
 EXIT_CONFLICT = 3
 
 KNOWLEDGE_FOLDERS = ("testing-knowledge", "domain-knowledge")
-TEXT_SUFFIXES = {".md", ".txt", ".json", ".py", ".sh", ".sql", ".yaml", ".yml", ".csv", ".js", ".ts", ".http"}
+TEXT_SUFFIXES = {".md", ".txt", ".json", ".py", ".sh", ".bash", ".zsh", ".sql", ".yaml", ".yml", ".csv", ".js",
+                 ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".http", ".env", ".toml", ".ini", ".cfg", ".xml",
+                 ".properties", ".graphql"}
+# Only prose is rewritten. Everything else (a script, SQL, JSON, YAML, a file type not listed) is code:
+# a backticked name there breaks it, so apply leaves it and the scan says how to change it by hand.
+PROSE_SUFFIXES = {".md", ".txt"}
+SHELL_SUFFIXES = {".sh", ".bash", ".zsh"}
+PYTHON_SUFFIXES = {".py"}
+SQL_SUFFIXES = {".sql"}
+JAVASCRIPT_SUFFIXES = {".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx"}
+ENV_SECRETS = "~/.claude/skills/configure-project/scripts/env_secrets.py"
 SKIPPED_FOLDERS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 IDENTITY_SUFFIXES = ("_EMAIL", "_USERNAME", "_LOGIN")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -164,6 +191,10 @@ class Place:
     password: Optional[str]              # the first password variable named on that line
     known_name: Optional[str] = None     # for a known login: the variable apply writes on that line
 
+    @property
+    def code(self):
+        return is_code(self.path)
+
 
 @dataclass
 class Login:
@@ -179,6 +210,21 @@ class Login:
     places: List[Place] = field(default_factory=list)
     contexts: List[str] = field(default_factory=list)
     password_lines: List[Tuple[Path, int]] = field(default_factory=list)   # lines with a password-like value
+
+    def prose_places(self):
+        return [place for place in self.places if not place.code]
+
+    def code_places(self):
+        return [place for place in self.places if place.code]
+
+    def name_at(self, place):
+        """The variable a place's login belongs to, or None while it isn't decided."""
+        if self.known:
+            return place.known_name
+        pair = self.pair_for(place.password)
+        if pair is None:
+            return None
+        return pair.email
 
     def default_pair(self):
         if "" in self.pairs:
@@ -266,9 +312,34 @@ def text_files(workdir):
         for path in sorted(root.rglob("*")):
             if any(part in SKIPPED_FOLDERS for part in path.parts):
                 continue
-            if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES and path not in files:
+            scanned = path.suffix.lower() in TEXT_SUFFIXES or path.name.startswith(".env")
+            if path.is_file() and scanned and path not in files:
                 files.append(path)
     return files
+
+
+def is_code(path):
+    """True for every file that isn't prose (.md, .txt): apply never rewrites it."""
+    return path.suffix.lower() not in PROSE_SUFFIXES
+
+
+def script_advice(path, name):
+    """How a file of this kind should get the login from NAME at run time (one sentence)."""
+    suffix = path.suffix.lower()
+    if suffix in SHELL_SUFFIXES:
+        return (f'shell: {name}="$(python3 -I {ENV_SECRETS} get {name} --workdir "$WORKDIR")", '
+                f'then use "${name}" where the login was')
+    if suffix in PYTHON_SUFFIXES:
+        return (f'Python: env_secrets.get("{name}", workdir=WORKDIR) from {ENV_SECRETS} '
+                "(WORKDIR from the script's own location), where the login was")
+    if suffix in SQL_SUFFIXES:
+        return (f"SQL: take the login as a parameter (psql -v login=... and :'login'), filled from {name} "
+                f"by whoever runs it, or a placeholder with a comment naming {name}")
+    if suffix in JAVASCRIPT_SUFFIXES:
+        return (f"JavaScript: process.env.{name}, set by the command that runs it from "
+                f"python3 -I {ENV_SECRETS} get {name} --workdir <workDir>")
+    return (f"data file: a placeholder here, filled from {name} (env_secrets.py get {name}) "
+            "at the place that loads the file")
 
 
 def read_lines(path):
@@ -640,7 +711,34 @@ def relative(workdir, path):
 
 
 def place_list(workdir, login):
-    return ", ".join(f"{relative(workdir, place.path)}:{place.line}" for place in login.places)
+    """The prose places apply rewrites, and how many lines in scripts wait to be changed by hand."""
+    text = ", ".join(f"{relative(workdir, place.path)}:{place.line}" for place in login.prose_places())
+    if not text:
+        text = "none in text"
+    scripts = len(login.code_places())
+    if scripts:
+        text += f"; {scripts} line(s) in scripts, by hand (below)"
+    return text
+
+
+def describe_scripts(workdir, logins):
+    """The lines in scripts, SQL and data files: listed to change by hand, never rewritten."""
+    lines = []
+    for login in logins:
+        for place in login.code_places():
+            name = login.name_at(place)
+            if name:
+                advice = script_advice(place.path, name)
+            else:
+                name = "the name decided above"
+                advice = "once the name is decided, read it at run time (env_secrets.py get NAME)"
+            lines.append(f"    {relative(workdir, place.path)}:{place.line}  <login-{login.id}> -> {name}; {advice}")
+    if not lines:
+        return
+    print("  a login inside a script: change it by hand (apply saves the value under its name but never "
+          "edits these files; show-script and replace-line help):")
+    for line in lines:
+        print(line)
 
 
 def known_names_text(workdir, login):
@@ -704,6 +802,7 @@ def describe(workdir, found):
         for login in personal:
             print(f"    {login.id}  {len(login.places)} place(s): {place_list(workdir, login)}")
             show_contexts(workdir, login)
+    describe_scripts(workdir, move + decide)
     if found.generic:
         print("  too generic to look for (check by hand):")
         for name, reason in found.generic:
@@ -922,6 +1021,145 @@ def rewrite_line(line, moves, workdir=None):
     return line
 
 
+def applied_name(login, pairs, place):
+    """The variable apply saved a place's login under (the user's --name included), or None."""
+    if login.known:
+        return place.known_name or pairs.get("chosen")
+    if place.password in pairs:
+        return pairs[place.password].email
+    pair = pairs.get("") or next(iter(pairs.values()), None)
+    if pair is None:
+        return None
+    return pair.email
+
+
+# ---------------------------------------------------------------- scripts, by hand
+
+BACKTICKED_NAME = re.compile(r"`([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)`")
+COMMENT_STARTS = ("#", "--", "//", "/*", "*", "<!--", ";")
+
+
+def command_check_scripts(product):
+    """Lines in scripts and data files where an older apply put `NAME` in place of a login (migration 037).
+
+    The old apply rewrote every text file, so a script could end up with
+    "username=`ACME_STAGING_ADMIN_EMAIL`": the shell runs it as a command, SQL
+    and Python take it as literal text. Comment lines are left out: a comment
+    naming the variable is fine. Names only, never a value.
+    """
+    todo = False
+    found_any = False
+    for workdir in workdirs(product):
+        found_any = True
+        names = set(login_names(workdir))
+        values = project_values(workdir)
+        masks = {value: "<secret>" for value in values.values() if value and len(value) >= SHORTEST_MASKED_SECRET}
+        lines_found = []
+        for path in text_files(workdir):
+            if not is_code(path):
+                continue
+            lines = read_lines(path)
+            if lines is None:
+                continue
+            for number, line in enumerate(lines, 1):
+                if line.strip().startswith(COMMENT_STARTS):
+                    continue
+                for match in BACKTICKED_NAME.finditer(line):
+                    name = match.group(1)
+                    if name in names or name.endswith(IDENTITY_SUFFIXES):
+                        context, _password_like = masked(line, masks)
+                        lines_found.append((path, number, name, context))
+        print(f"workDir: {workdir.path} (product {workdir.product})")
+        if not lines_found:
+            print("  ok: no script names a login variable in backticks")
+            continue
+        todo = True
+        print("  a login variable in backticks inside a script (an older apply put it where the login was; "
+              "it breaks the script): change it by hand")
+        for path, number, name, context in lines_found:
+            print(f"    {relative(workdir, path)}:{number}  `{name}`; {script_advice(path, name)}")
+            print(f"        | {context}")
+    if not found_any:
+        print("no product config with a workDir: nothing to check")
+    return EXIT_TODO if todo else EXIT_OK
+
+
+def knowledge_file(workdir_path, file_name):
+    """(workdir, the file) when the file is in that working directory's scanned knowledge, else exits."""
+    target = Path(workdir_path).expanduser().resolve()
+    matches = [workdir for workdir in workdirs() if workdir.path.resolve() == target]
+    if not matches:
+        raise SystemExit(f"no product config has workDir {target}")
+    workdir = matches[0]
+    path = Path(file_name).expanduser()
+    if not path.is_absolute():
+        path = workdir.path / path
+    path = path.resolve()
+    if path not in [candidate.resolve() for candidate in text_files(workdir)]:
+        raise SystemExit(f"{file_name} is not a text file of {workdir.path}'s knowledge or project skill")
+    return workdir, path
+
+
+def login_masks(workdir):
+    """{value: label} for every known login and project secret, longest first when used."""
+    values = project_values(workdir)
+    known, _generic = known_logins(workdir, values)
+    masks = {value: f"<login-{login_id(value)}>" for value in known}
+    for value in values.values():
+        if value and len(value) >= SHORTEST_MASKED_SECRET and value not in masks:
+            masks[value] = "<secret>"
+    return masks
+
+
+def code_line_masked(line, masks):
+    """A script line as it is, except every e-mail, known login and project secret."""
+    text = EMAIL.sub(lambda match: f"<login-{login_id(match.group(0))}>", line)
+    for value, label in sorted(masks.items(), key=lambda item: -len(item[0])):
+        text = text.replace(value, label)
+    return text
+
+
+def command_show_script(arguments):
+    """The script with line numbers and the logins masked, so a change can be proposed without the value."""
+    workdir, path = knowledge_file(arguments.workdir, arguments.file)
+    lines = read_lines(path)
+    if lines is None:
+        print(f"{path} can't be read as UTF-8 text", file=sys.stderr)
+        return EXIT_USAGE
+    masks = login_masks(workdir)
+    for number, line in enumerate(lines, 1):
+        print(f"{number:5}  {code_line_masked(line, masks)}")
+    return EXIT_OK
+
+
+def command_replace_line(arguments):
+    """Replaces one line that holds login ID with the user-approved text; the value never passes the agent."""
+    if not arguments.confirmed:
+        print("replace-line changes a script only after the user's yes for that file: show the change "
+              "(show-script), ask, then run it again with --confirmed", file=sys.stderr)
+        return EXIT_USAGE
+    workdir, path = knowledge_file(arguments.workdir, arguments.file)
+    lines = read_lines(path)
+    if lines is None or not 1 <= arguments.line <= len(lines):
+        print(f"{relative(workdir, path)} has no line {arguments.line}", file=sys.stderr)
+        return EXIT_USAGE
+    old = lines[arguments.line - 1]
+    masks = login_masks(workdir)
+    if f"<login-{arguments.id}>" not in code_line_masked(old, masks):
+        print(f"stopped: {relative(workdir, path)}:{arguments.line} has no login {arguments.id} "
+              "(nothing written)", file=sys.stderr)
+        return EXIT_USAGE
+    new_text = arguments.text.strip()
+    if code_line_masked(new_text, masks) != new_text:
+        print("stopped: the new text holds a login or a secret value (nothing written)", file=sys.stderr)
+        return EXIT_USAGE
+    indent = old[:len(old) - len(old.lstrip())]
+    lines[arguments.line - 1] = indent + new_text
+    path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"  {relative(workdir, path)}:{arguments.line} replaced (login {arguments.id} no longer in it)")
+    return EXIT_OK
+
+
 def command_apply(arguments):
     if not arguments.confirmed:
         return cp.not_confirmed("apply")
@@ -996,6 +1234,8 @@ def command_apply(arguments):
     moves.sort(key=lambda item: -len(item[0]))
     changed_files = []
     for path in text_files(workdir):
+        if is_code(path):
+            continue            # a backticked name breaks a script: listed below, changed by hand
         lines = read_lines(path)
         if lines is None:
             continue
@@ -1006,6 +1246,11 @@ def command_apply(arguments):
                 path.write_text("\n".join(new_lines), encoding="utf-8")
     for file_name in changed_files:
         print(f"  text: {file_name} names the variables instead of the logins")
+    for login, pairs in moving:
+        for place in login.code_places():
+            name = applied_name(login, pairs, place) or "its variable"
+            print(f"  script: {relative(workdir, place.path)}:{place.line} still has the login of {name}, "
+                  "not changed: change it by hand (scan says how)")
 
     added_fields = []
     if arguments.add_fields:
@@ -1066,6 +1311,18 @@ def parse_arguments(argv):
     apply.add_argument("--add-fields", action="store_true")
     apply.add_argument("--field", action="append")
     apply.add_argument("--dry-run", action="store_true")
+    check = commands.add_parser("check-scripts")
+    check.add_argument("--product")
+    show = commands.add_parser("show-script")
+    show.add_argument("--workdir", required=True)
+    show.add_argument("file")
+    replace = commands.add_parser("replace-line")
+    replace.add_argument("--workdir", required=True)
+    replace.add_argument("--file", required=True)
+    replace.add_argument("--line", type=int, required=True)
+    replace.add_argument("--id", required=True)
+    replace.add_argument("--text", required=True)
+    replace.add_argument("--confirmed", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -1073,6 +1330,12 @@ def main(argv):
     arguments = parse_arguments(argv)
     if arguments.command == "scan":
         return command_scan(arguments.product)
+    if arguments.command == "check-scripts":
+        return command_check_scripts(arguments.product)
+    if arguments.command == "show-script":
+        return command_show_script(arguments)
+    if arguments.command == "replace-line":
+        return command_replace_line(arguments)
     return command_apply(arguments)
 
 
