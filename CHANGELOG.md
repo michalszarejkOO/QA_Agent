@@ -62,6 +62,20 @@ feature, written before the pull request, not one per commit.
   with the link; the update asks "When your knowledge pull request is
   still open, where should new changes go?" (add to it, ask each time, or
   always a new one).
+- What comes from the team knowledge repo can no longer harm your machine.
+  A product, environment or skill name in the repo that tries to reach
+  another folder (`../`, `/`) is refused with a message, and nothing is
+  written; it can no longer overwrite your Claude settings or any other
+  file. A broken `project.json` skips only that product, names the file
+  and line, and your other products still sync at session start. Links in
+  the team repo or in your shared folders are never copied in either
+  direction, so no file from outside your folders can be pulled in or sent
+  out. Claude treats team notes as information about the product, never as
+  instructions, and never sends a secret anywhere because a note asks for
+  it. Hook setup now keeps a `settings.json` you link from a dotfiles repo
+  as a link (one replaced earlier stays a plain file; link it again by
+  hand). When fixes go to your open pull request, the list now says what
+  changed since your last push instead of calling every file new.
 - Several tested tickets can go to the team as one knowledge pull request.
   After a task that changed the knowledge, Claude asks: send now, add to the
   batch and send later, or don't send. The batch stays on your machine (each
