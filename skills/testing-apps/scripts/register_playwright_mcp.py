@@ -55,6 +55,10 @@ def extra_args(entry):
 
 
 def main():
+    # --help only prints this text: it must never register anything.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__.strip())
+        return 0
     check = "--check" in sys.argv
     path = claude_json()
     servers = json.loads(path.read_text()).get("mcpServers", {}) if path.exists() else {}

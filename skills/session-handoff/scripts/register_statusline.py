@@ -42,6 +42,10 @@ def write(path, data):
 
 
 def main():
+    # --help only prints this text: it must never register anything.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__.strip())
+        return 0
     path = config_dir() / "settings.json"
     backup = config_dir() / "statusline.previous.json"
     try:
