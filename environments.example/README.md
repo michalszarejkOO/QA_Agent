@@ -104,7 +104,9 @@ a product that has both a UI and an API collection).
   to `never`), `auto` or `never`, in `actions` for every product and in
   `products.<product>` for one. `assignTicket` has its own values: `link` (the
   default: the ticket link, you assign yourself), `connector`, `api` (assign
-  after your yes) or `never`. `results.saveReportFiles` also saves reports as files (they're always
+  after your yes) or `never`. `remindPoTeamQuestions` too: `weekly` (the
+  default), `daily` or `never`, how often a session start lists the domain
+  questions waiting for the PO and the team. `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
   `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`) and

@@ -5,9 +5,10 @@ Usage: register_questions_hook.py [--check]
 
 Adds to the user settings (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR) one
 SessionStart hook, matcher "startup|resume|clear", running questions_hook.py
---hook, so it works whatever folder Claude is opened in. The hook speaks at
-most once a day; what it does is the askDomainQuestions preference (ask / auto /
-never), and with "never" it stays registered and prints nothing. An existing
+--hook, so it works whatever folder Claude is opened in. What it says is set by
+the askDomainQuestions (ask / auto / never) and remindPoTeamQuestions (weekly /
+daily / never) preferences; with both at "never" it stays registered and prints
+nothing. An existing
 entry for questions_hook.py is updated in place (the repo moved); every other
 hook and setting is left as it is. Safe to run any number of times.
 

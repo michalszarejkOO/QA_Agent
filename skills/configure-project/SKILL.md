@@ -83,7 +83,10 @@ repo's `skills/` or `agents/`.
      asking and `project_secrets.py pull` offered, the base recorded, then
      the `.env.local` names from `setup.md` still missing), then the two
      settings (`sharing.pull`, `sharing.publishWhen`). A joined product
-     needs no step 3; ask only what joining listed as `ask:`, then go on
+     needs no step 3; ask only what joining listed as `ask:`, plus
+     product-config.md step 3b when the product has a `jira` block and its
+     `project.json` brought no `domainKnowledge` (the team's choice comes
+     with `project.json` and isn't asked again), then go on
      with step 3 for products the repo doesn't have;
    - we want one, nobody made it yet: follow "Creating a team repo" in
      the same skill after the products are configured (end of step 3).
@@ -169,6 +172,16 @@ repo's `skills/` or `agents/`.
    pytania domenowe"). Save with `scripts/preferences.py set
    askDomainQuestions <value>`. Ask this even when the preferences file
    already exists but has no `askDomainQuestions` in `actions`.
+   Right after it, ask about the questions for the PO and the team
+   (`remindPoTeamQuestions`, same reference, "Choosing in the setup wizard"),
+   with one line on why: they otherwise wait until someone asks for them; a
+   regular list keeps them on the refinement agenda. "Jak często przypominać o
+   pytaniach do PO i zespołu?": **weekly** (suggested, the same as when
+   nothing is set) / `daily` / `never` (only when you ask). Save with
+   `scripts/preferences.py set remindPoTeamQuestions <value>`, here too
+   before step 7 marks migration `030-remind-po-team-questions` applied. Ask
+   this even when the preferences file already exists but has no
+   `remindPoTeamQuestions` in `actions`.
    Then ask about the gates (`planGates`, same reference, "Choosing in the
    setup wizard"): **ask** (suggested, the same as when nothing is set; asks
    before each gate), **auto** (an independent read-only agent checks the
@@ -251,5 +264,7 @@ repo's `skills/` or `agents/`.
    phrase "zbuduj wiedzę domenową dla PRODUCT" starts it any time) /
    **Teraz**. On **Teraz**, ask which sources to read (multi-select: spec,
    code, Jira history, what QA already knows; all suggested) and follow
-   `building-domain-knowledge`, references/bootstrap.md. (The reminder about
+   `building-domain-knowledge`, references/bootstrap.md, with the sources
+   the product's `domainKnowledge` allows (asked in references/product-config.md
+   step 3b). (The reminder about
    open domain questions, `askDomainQuestions`, was already asked in step 5b.)

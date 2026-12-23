@@ -243,6 +243,8 @@ def check_product_config(data, connectors):
         errors += check_secrets_block(data["secrets"])
     if "sharedRepo" in data:
         errors += check_shared_repo_block(data["sharedRepo"])
+    if "domainKnowledge" in data:
+        errors += check_domain_knowledge_block(data["domainKnowledge"])
 
     if "jira" in data:
         jira = data["jira"]
@@ -337,6 +339,32 @@ def check_secrets_block(block):
 
 SHARED_FOLDERS = {"domain-knowledge", "testing-knowledge", "skills"}
 VALID_HOSTS = {"github", "bitbucket-cloud", "bitbucket-server", "gitlab", "local", "other"}
+
+
+DOMAIN_TICKETS = {"passed-qa", "done", "all"}
+DOMAIN_CODE = {"verify", "names-only", "off"}
+
+
+def check_domain_knowledge_block(block):
+    """The product's "domainKnowledge" block: which tickets and how much code feed the domain
+    notes (building-domain-knowledge, references/bootstrap.md, "Which sources count")."""
+    if not isinstance(block, dict):
+        return ["'domainKnowledge' must be an object"]
+    errors = []
+    tickets = block.get("tickets", "passed-qa")
+    if tickets not in DOMAIN_TICKETS:
+        errors.append(f"'domainKnowledge.tickets' must be one of {sorted(DOMAIN_TICKETS)}, got {tickets!r}")
+    code = block.get("code", "verify")
+    if code not in DOMAIN_CODE:
+        errors.append(f"'domainKnowledge.code' must be one of {sorted(DOMAIN_CODE)}, got {code!r}")
+    statuses = block.get("passedStatuses")
+    if statuses is not None and (not isinstance(statuses, list) or not statuses
+                                 or not all(isinstance(s, str) and s.strip() for s in statuses)):
+        errors.append("'domainKnowledge.passedStatuses' must be a non-empty list of Jira status names")
+    if tickets == "passed-qa" and statuses is None:
+        errors.append("'domainKnowledge.passedStatuses' is required when 'tickets' is passed-qa "
+                      "(the Jira statuses that mean a ticket passed QA)")
+    return errors
 
 
 def check_shared_repo_block(block):
@@ -455,10 +483,11 @@ def check_postman_file(data):
 PREF_ACTIONS = {"confirmTicketEnvironment", "publishCollection", "postJiraComment", "fileBugs",
                 "attachEvidence", "updateProjectSkill", "updateDomainKnowledge", "askDomainQuestions",
                 "updateLocalApp", "publishProjectSecrets",
-                "planGates", "assignTicket"}
+                "planGates", "assignTicket", "remindPoTeamQuestions"}
 PREF_VALUES = {"ask", "auto", "never"}
 # Actions with their own values instead of ask/auto/never.
-PREF_ACTION_VALUES = {"assignTicket": {"link", "connector", "api", "never"}}
+PREF_ACTION_VALUES = {"assignTicket": {"link", "connector", "api", "never"},
+                      "remindPoTeamQuestions": {"weekly", "daily", "never"}}
 PERMISSION_GROUPS = {"1password-read", "1password-write", "jira-read", "jira-write", "confluence-read",
                      "confluence-write"}
 

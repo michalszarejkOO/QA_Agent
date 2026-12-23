@@ -1,31 +1,48 @@
 #!/usr/bin/env python3
-"""Reminds the user, at most once a day, that the domain knowledge has open
-questions waiting for their answer.
+"""Reminds the user of the domain knowledge's open questions: the ones waiting for
+their own answer (at most once a day), the ones for the PO and the team (weekly
+by default), and the ones parked until a ticket moves.
 
 Usage:
-  questions_hook.py --hook     Claude Code SessionStart hook: once a day, when a
-                               product has open questions for the user, prints
-                               JSON with a message for the user and context for
-                               Claude; otherwise nothing.
+  questions_hook.py --hook     Claude Code SessionStart hook: when a reminder is
+                               due, prints JSON with one message for the user and
+                               context for Claude; otherwise nothing.
   questions_hook.py            One line per product: how many open questions
-                               wait for the user, the PO and the team. Never
-                               marks the day as shown.
+                               wait for the user, the PO, the team and a ticket,
+                               and the reminder settings. Never marks anything
+                               as shown.
 
 Products are the files in ~/.claude/environments/ (or $CLAUDE_CONFIG_DIR) with a
-`workDir`; their questions are in <workDir>/domain-knowledge/open-questions.md,
-and a question waits for the user when its "- Ask:" line starts with "user"
-(domain.py questions). When the session starts inside a product's workDir or
-project skill, only that product counts; anywhere else every product does.
+`workDir`; their questions are in <workDir>/domain-knowledge/open-questions.md.
+Who a question waits for is the first word of its "- Ask:" line (user, po,
+team); a question with a "- Waits for: ABC-123 (passes QA)" line is parked and
+not counted for anyone (domain.py questions). When the session starts inside a
+product's workDir or project skill, only that product counts; anywhere else
+every product does.
 
-What the hook does is the `askDomainQuestions` preference
-(qa-agent-preferences.json, per product or for all, see
-skills/configure-project/references/preferences.md):
-  ask    (default) offer to go through the questions
-  auto   start asking them at the first reply
-  never  stay silent; the user asks for them ("zadaj mi pytania domenowe")
+Three kinds of reminder, combined into one message per session start:
 
-The day it last spoke is kept in ~/.cache/qa-agent/domain-questions.json. Any
-error means silence: a session start must never fail or wait because of it.
+  user      the `askDomainQuestions` preference, at most once a day:
+              ask    (default) offer to go through the user's questions
+              auto   start asking them at the first reply
+              never  stay silent; the user asks ("zadaj mi pytania domenowe")
+  po/team   the `remindPoTeamQuestions` preference, per product:
+              weekly (default) on the first session 7 or more days after the last one
+              daily  at most once a day
+              never  stay silent; the list comes on request or in refinement prep
+            says how many questions wait for the PO and for the team (and since
+            when, from log.md's `question` lines) and offers the refinement list.
+  waiting   rides along with the reminder of the question's own kind: a parked
+            question for the user is checked with the user's reminder, one for the
+            PO or the team with theirs. The hook never calls Jira: it tells Claude
+            which tickets to check (read-only, through the product's Atlassian
+            connector) and the product's domainKnowledge.passedStatuses.
+
+Preferences are in qa-agent-preferences.json (per product or for all, see
+skills/configure-project/references/preferences.md). The last day each kind
+spoke is kept in ~/.cache/qa-agent/domain-questions.json: "lastShown" (user,
+one date) and "poTeamShown" ({product: date}). Any error means silence: a
+session start must never fail or wait because of it.
 """
 import datetime
 import importlib.util
@@ -39,9 +56,17 @@ ENV_DIR = CLAUDE_DIR / "environments"
 PREFS = ENV_DIR / "qa-agent-preferences.json"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "qa-agent" / "domain-questions.json"
 DOMAIN_FOLDER = "domain-knowledge"  # fixed name, inside the product's workDir
-ACTION = "askDomainQuestions"
-VALUES = ("ask", "auto", "never")
-DEFAULT = "ask"
+
+# The user's own questions: askDomainQuestions, at most once a day.
+USER_ACTION = "askDomainQuestions"
+USER_VALUES = ("ask", "auto", "never")
+USER_DEFAULT = "ask"
+
+# The PO's and the team's questions: remindPoTeamQuestions, per product.
+PO_TEAM_ACTION = "remindPoTeamQuestions"
+PO_TEAM_VALUES = ("weekly", "daily", "never")
+PO_TEAM_DEFAULT = "weekly"
+PO_TEAM_DAYS = {"daily": 1, "weekly": 7}
 
 
 def load_json(path):
@@ -60,22 +85,31 @@ def load_domain_module():
     return module
 
 
-def preference(prefs, product):
-    """The askDomainQuestions value for one product: per product, then for all, then the default."""
-    value = ((prefs.get("products") or {}).get(product) or {}).get(ACTION)
-    if value in VALUES:
+def preference(prefs, product, action, values, default):
+    """One action's value for one product: per product, then for all, then the default."""
+    value = ((prefs.get("products") or {}).get(product) or {}).get(action)
+    if value in values:
         return value
-    value = (prefs.get("actions") or {}).get(ACTION)
-    if value in VALUES:
+    value = (prefs.get("actions") or {}).get(action)
+    if value in values:
         return value
-    return DEFAULT
+    return default
+
+
+def user_preference(prefs, product):
+    return preference(prefs, product, USER_ACTION, USER_VALUES, USER_DEFAULT)
+
+
+def po_team_preference(prefs, product):
+    return preference(prefs, product, PO_TEAM_ACTION, PO_TEAM_VALUES, PO_TEAM_DEFAULT)
 
 
 def products():
-    """One entry per working directory: {"product", "domainFolder", "folders"}.
+    """One entry per working directory: {"product", "domainFolder", "folders", "passedStatuses"}.
 
     domainFolder is <workDir>/domain-knowledge; folders are the workDir and the
-    projectSkill, used to tell which product a session is about.
+    projectSkill, used to tell which product a session is about; passedStatuses
+    is domainKnowledge.passedStatuses from the config ([] when not set).
     """
     found = {}
     for path in sorted(ENV_DIR.glob("*.json")):
@@ -87,9 +121,14 @@ def products():
             "product": data.get("product") or path.stem,
             "domainFolder": work_dir / DOMAIN_FOLDER,
             "folders": {work_dir},
+            "passedStatuses": [],
         })
         if data.get("projectSkill"):
             entry["folders"].add(Path(str(data["projectSkill"])).expanduser())
+        block = data.get("domainKnowledge")
+        statuses = block.get("passedStatuses") if isinstance(block, dict) else None
+        if isinstance(statuses, list) and not entry["passedStatuses"]:
+            entry["passedStatuses"] = [str(status) for status in statuses]
     return list(found.values())
 
 
@@ -107,25 +146,59 @@ def in_scope(all_products, cwd):
     return here or all_products
 
 
-def counts(domain, product):
-    """{"user": n, "po": n, "team": n} open questions for one product, or None without domain knowledge."""
+def question_summary(domain, product):
+    """What one product's open-questions.md holds, or None without domain knowledge.
+
+    {"user": n, "po": n, "team": n,            answerable now (not waiting for a ticket)
+     "poTeamOldest": "YYYY-MM-DD" or "",      earliest log.md date of the PO/team ones
+     "waitingUser": [question], "waitingPoTeam": [question]}   parked until a ticket moves
+    """
     folder = product["domainFolder"]
     if not (folder / "open-questions.md").exists():
         return None
     loaded = domain.load(folder)
-    return {who: len(domain.open_for(loaded, who)) for who in domain.ASKEES}
+    summary = {who: len(domain.open_for(loaded, who)) for who in domain.ASKEES}
+    po_team = domain.open_for(loaded, "po") + domain.open_for(loaded, "team")
+    summary["poTeamOldest"] = domain.oldest_date(loaded, po_team)
+    waiting = domain.open_waiting(loaded)
+    summary["waitingUser"] = [q for q in waiting if q.askee not in ("po", "team")]
+    summary["waitingPoTeam"] = [q for q in waiting if q.askee in ("po", "team")]
+    return summary
 
 
-def shown_today():
-    return load_json(CACHE).get("lastShown") == datetime.date.today().isoformat()
+def today():
+    return datetime.date.today()
 
 
-def mark_shown():
+def read_cache():
+    data = load_json(CACHE)
+    return data if isinstance(data, dict) else {}
+
+
+def write_cache(data):
     try:
         CACHE.parent.mkdir(parents=True, exist_ok=True)
-        CACHE.write_text(json.dumps({"lastShown": datetime.date.today().isoformat()}) + "\n")
+        CACHE.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     except OSError:
         pass
+
+
+def user_due(cache):
+    return cache.get("lastShown") != today().isoformat()
+
+
+def po_team_due(cache, product, mode):
+    """True when the product's PO/team reminder hasn't spoken for its interval (1 or 7 days)."""
+    if mode == "never":
+        return False
+    shown = (cache.get("poTeamShown") or {}).get(product)
+    if not shown:
+        return True
+    try:
+        last = datetime.date.fromisoformat(shown)
+    except ValueError:
+        return True
+    return (today() - last).days >= PO_TEAM_DAYS[mode]
 
 
 def hook_input():
@@ -136,54 +209,143 @@ def hook_input():
         return {}
 
 
-def context(waiting, mode):
-    listing = "; ".join(
-        f"{w['product']}: {w['user']} (folder {w['domainFolder']})" for w in waiting)
+def plural(number, word):
+    return f"{number} {word}" if number == 1 else f"{number} {word}s"
+
+
+def waiting_line(question):
+    why = f" ({question.waits_why})" if question.waits_why else ""
+    return (f"{question.question_id} {question.title} [ask: {question.askee or '?'}] "
+            f"waits for {', '.join(question.waits_for)}{why}")
+
+
+def user_context(entries, mode):
+    listing = "; ".join(f"{e['product']}: {e['user']} (folder {e['domainFolder']})" for e in entries)
     out = f"Open domain-knowledge questions waiting for the user's answer: {listing}.\n"
     if mode == "auto":
         out += ("At your first reply in this session, first handle what the user asked, then say in their "
                 "language how many domain questions wait for them and start asking them, following the "
                 "building-domain-knowledge skill, section \"Asking the open questions\". If they say not now, "
-                "stop and don't bring it up again this session.")
+                "stop and don't bring it up again this session.\n")
     else:
         out += ("At your first reply in this session, after handling what the user asked, tell them in their "
                 "language in one or two lines how many questions about how the product works wait for their "
                 "answer (per product) and ask whether to go through them now. On a yes, follow the "
                 "building-domain-knowledge skill, section \"Asking the open questions\". On a no, carry on and "
-                "don't bring it up again this session.")
+                "don't bring it up again this session.\n")
     return out
+
+
+def po_team_context(entries):
+    parts = []
+    for e in entries:
+        since = f", the oldest logged {e['poTeamOldest']}" if e["poTeamOldest"] else ""
+        parts.append(f"{e['product']}: {e['po']} for the PO, {e['team']} for the team{since} "
+                     f"(folder {e['domainFolder']})")
+    return ("Open domain-knowledge questions that only the PO or the team can answer: " + "; ".join(parts) + ".\n"
+            "In the same first reply (one message with any other reminder), tell the user in their language in "
+            "one or two lines how many wait for the PO and for the team and offer to prepare the list for "
+            "refinement: `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py questions "
+            "<folder> --for po` and `--for team` (the preparing-refinement-questions skill can use it). Their "
+            "answers come back through the user and are written as building-domain-knowledge, \"Asking the open "
+            "questions\", says. On a no, carry on and don't bring it up again this session.\n")
+
+
+def waiting_context(entries):
+    lines = []
+    for e in entries:
+        statuses = (", ".join(f'"{s}"' for s in e["passedStatuses"]) if e["passedStatuses"]
+                    else "not set in the product config (domainKnowledge.passedStatuses): ask the user which "
+                         "statuses mean passed QA")
+        lines.append(f"- {e['product']} (folder {e['domainFolder']}; statuses that mean passed QA: {statuses}):")
+        lines.extend(f"    {waiting_line(q)}" for q in e["waiting"])
+    return ("Open domain-knowledge questions parked until a ticket moves:\n" + "\n".join(lines) + "\n"
+            "In the same first reply, read each listed ticket's status, read-only, through the product's "
+            "Atlassian connector (reading-jira-tickets, \"Which connector\"; the issue only, no comments needed). "
+            "A ticket counts as passed when its status, or one it has passed through, is one of the statuses "
+            "above. For each question whose tickets have all passed, say which question can now be revisited "
+            "and offer to do it (building-domain-knowledge, \"Asking the open questions\", \"Questions that wait "
+            "for a ticket\"); remove its \"- Waits for:\" line only after the user's answer. For the rest say at "
+            "most one short line (how many still wait). Never write to Jira. If the connector isn't available, "
+            "say the tickets couldn't be checked and carry on.\n")
 
 
 def run_hook():
     data = hook_input()
-    if data.get("source") == "compact" or shown_today():
+    if data.get("source") == "compact":
         return 0
     prefs = load_json(PREFS)
     domain = load_domain_module()
+    cache = read_cache()
     cwd = Path(data.get("cwd") or os.getcwd())
-    waiting = []
-    modes = set()
+    check_user = user_due(cache)
+
+    user_entries = []
+    user_modes = set()
+    po_team_entries = []
+    po_team_shown = []
+    waiting_entries = []
     for product in in_scope(products(), cwd):
-        mode = preference(prefs, product["product"])
-        if mode == "never":
+        name = product["product"]
+        summary = question_summary(domain, product)
+        if not summary:
             continue
-        numbers = counts(domain, product)
-        if not numbers or not numbers["user"]:
-            continue
-        waiting.append({**product, **numbers})
-        modes.add(mode)
-    if not waiting:
+        waiting = []
+        user_mode = user_preference(prefs, name)
+        if check_user and user_mode != "never":
+            if summary["user"]:
+                user_entries.append({**product, **summary})
+                user_modes.add(user_mode)
+            waiting += summary["waitingUser"]
+        po_team_mode = po_team_preference(prefs, name)
+        if po_team_due(cache, name, po_team_mode):
+            if summary["po"] or summary["team"]:
+                po_team_entries.append({**product, **summary})
+            waiting += summary["waitingPoTeam"]
+            if summary["po"] or summary["team"] or summary["waitingPoTeam"]:
+                po_team_shown.append(name)
+        if waiting:
+            waiting_entries.append({**product, "waiting": waiting})
+    if not (user_entries or po_team_entries or waiting_entries):
         return 0
-    mark_shown()
-    total = sum(w["user"] for w in waiting)
-    per_product = ", ".join(f"{w['product']} {w['user']}" for w in waiting)
-    word = "question" if total == 1 else "questions"
-    message = (f"Domain knowledge: {total} open {word} waiting for your answer ({per_product}). "
-               "Say \"zadaj mi pytania domenowe\" / \"ask me the domain questions\" to go through them.")
-    mode = "auto" if modes == {"auto"} else "ask"
+
+    # Mark only the kinds that speak now; a kind with nothing to say keeps its date.
+    if user_entries or any(q.askee not in ("po", "team") for e in waiting_entries for q in e["waiting"]):
+        cache["lastShown"] = today().isoformat()
+    shown = cache.get("poTeamShown") if isinstance(cache.get("poTeamShown"), dict) else {}
+    for name in po_team_shown:
+        shown[name] = today().isoformat()
+    cache["poTeamShown"] = shown
+    write_cache(cache)
+
+    messages = []
+    context = ""
+    if user_entries:
+        total = sum(e["user"] for e in user_entries)
+        per_product = ", ".join(f"{e['product']} {e['user']}" for e in user_entries)
+        messages.append(f"{plural(total, 'open question')} waiting for your answer ({per_product}); "
+                        "say \"zadaj mi pytania domenowe\" / \"ask me the domain questions\"")
+        context += user_context(user_entries, "auto" if user_modes == {"auto"} else "ask")
+    if po_team_entries:
+        per_product = []
+        for e in po_team_entries:
+            since = f", oldest from {e['poTeamOldest']}" if e["poTeamOldest"] else ""
+            per_product.append(f"{e['product']}: {e['po']} for the PO, {e['team']} for the team{since}")
+        messages.append("questions for the PO and the team (" + "; ".join(per_product) + "); "
+                        "Claude can prepare the list for refinement")
+        context += po_team_context(po_team_entries)
+    if waiting_entries:
+        keys = sorted({key for e in waiting_entries for q in e["waiting"] for key in q.waits_for})
+        count = sum(len(e["waiting"]) for e in waiting_entries)
+        if len(keys) == 1:
+            check = "Claude checks whether it has passed QA"
+        else:
+            check = "Claude checks whether they have passed QA"
+        messages.append(f"{plural(count, 'question')} waiting for a ticket ({', '.join(keys)}); {check}")
+        context += waiting_context(waiting_entries)
     print(json.dumps({
-        "systemMessage": "❓ " + message,
-        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context(waiting, mode)},
+        "systemMessage": "❓ Domain knowledge: " + "; ".join(messages) + ".",
+        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context.rstrip()},
     }))
     return 0
 
@@ -196,13 +358,15 @@ def run_report():
         print("no product with a workDir in", ENV_DIR)
         return 0
     for product in all_products:
-        numbers = counts(domain, product)
-        mode = preference(prefs, product["product"])
-        if numbers is None:
-            print(f"{product['product']}: no domain knowledge yet ({product['domainFolder']})")
+        name = product["product"]
+        summary = question_summary(domain, product)
+        if summary is None:
+            print(f"{name}: no domain knowledge yet ({product['domainFolder']})")
             continue
-        print(f"{product['product']}: {numbers['user']} for the user, {numbers['po']} for the PO, "
-              f"{numbers['team']} for the team; reminder: {mode}")
+        waiting = len(summary["waitingUser"]) + len(summary["waitingPoTeam"])
+        print(f"{name}: {summary['user']} for the user, {summary['po']} for the PO, "
+              f"{summary['team']} for the team, {waiting} waiting for a ticket; "
+              f"reminders: you {user_preference(prefs, name)}, PO and team {po_team_preference(prefs, name)}")
     return 0
 
 

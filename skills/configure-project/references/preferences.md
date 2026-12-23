@@ -8,7 +8,8 @@ user decides once, per action, and isn't asked again:
 `~/.claude/environments/qa-agent-preferences.json` (or under `$CLAUDE_CONFIG_DIR`),
 one file for this machine. Shape:
 [`qa-agent-preferences.example.json`](../../../environments.example/qa-agent-preferences.example.json).
-No file means every action is at its default, `ask` (`assignTicket`: `link`),
+No file means every action is at its default, `ask` (`assignTicket`: `link`,
+`remindPoTeamQuestions`: `weekly`),
 which is how QA_Agent behaved before the file existed.
 
 ## Values
@@ -36,6 +37,7 @@ Read a value with
 | `updateProjectSkill` | after any run that proposed lines for the testing knowledge (the name stays for compatibility) | Add the proposed lines to their topic files in `<workDir>/testing-knowledge/`, with a `log.md` line, and commit ([testing-knowledge.md](./testing-knowledge.md), "Writing to it after a run") |
 | `updateDomainKnowledge` | after any run that returned domain findings (`building-domain-knowledge`) | Apply the findings that need no decision to `<workDir>/domain-knowledge/` and commit. A contradiction, or behaviour nothing says it should have, is asked in every mode (`building-domain-knowledge`, "Always ask") |
 | `askDomainQuestions` | `building-domain-knowledge/scripts/questions_hook.py` (SessionStart hook, at most once a day) | Start asking the domain knowledge's open questions waiting for the user at the first reply. `ask` (default) offers it in one line, `never` stays silent until the user asks ("zadaj mi pytania domenowe"). Not part of the four options below: `configure-project` step 5b asks it separately |
+| `remindPoTeamQuestions` | the same hook, per product | Its own values, not `ask` / `auto` / `never`: `weekly` (default) on the first session 7 or more days after the last one, `daily` at most once a day, `never` only on request. It says how many open domain questions wait for the PO and for the team (and the oldest one's date from `log.md`) and offers the list for refinement (`domain.py questions --for po` / `--for team`). Questions parked with `- Waits for: ABC-123` are checked with the reminder of their own kind (the user's with `askDomainQuestions`, the PO's and team's with this one): Claude reads those tickets' status read-only and says which question can be revisited. Not part of the four options below: `configure-project` step 5b asks it |
 | `updateLocalApp` | `testing-api` (publishing.md step 8) | After a publish, replace the collection and environments in this machine's Postman (through the Postman API) or Bruno (its folder). Default `never`, shown as **manual**: the user imports it |
 | `publishProjectSecrets` | whoever adds or changes a value in `<workDir>/.env.local` for a product whose `secrets.source` is `1password` ([testing-knowledge.md](./testing-knowledge.md), "Sharing project secrets") | Update the product's 1Password item with `project_secrets.py push` (it still stops on a conflict). `ask` (default) shows the names and asks first; `never` only reminds that the item lacks them. Not part of the four options below: `configure-project` product-config.md step 7b asks it |
 | `planGates` | `writing-test-cases`, `testing-api` ticket mode, `routing-qa-tickets` / `qa-tester`, `retesting-tickets` | Run the `test-plan-reviewer` gates (plan soundness, test data, environment, results review) at their points without asking. `ask` asks before each gate, `never` skips them. See `writing-test-cases` [references/tester-role-and-gates.md](../../writing-test-cases/references/tester-role-and-gates.md) |
@@ -109,6 +111,21 @@ now: the first assignment says what is missing and uses **link** meanwhile.
 
 The answer is saved for every product; a different way for one product
 ("only for this project") is saved with `--product <product>`.
+
+`remindPoTeamQuestions` is not part of the four options either. Ask it right
+after `askDomainQuestions`, as its own question, "Jak często przypominać o
+pytaniach do PO i zespołu?" (in the user's language), with one line on why:
+questions only the PO or the team can answer otherwise wait until someone
+asks for them; a regular list keeps them on the refinement agenda.
+
+| Option | Writes | Description |
+| --- | --- | --- |
+| **weekly** (suggested, also when nothing is set) | `weekly` | Once a week, at the first session, Claude says how many questions wait for the PO and for the team and offers to prepare the list for refinement |
+| **daily** | `daily` | The same, at most once a day |
+| **never** | `never` | No reminder; the list comes when you ask ("pytania do PO") or when refinement questions are prepared |
+
+Save it with `scripts/preferences.py set remindPoTeamQuestions
+<weekly|daily|never>`.
 
 **`auto` never skips a safety stop.** These always ask, whatever the file says:
 a newer published version than the run started from, a collection or

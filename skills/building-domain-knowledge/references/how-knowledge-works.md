@@ -87,7 +87,16 @@ learned as a rule.
 `domain-knowledge/` is built on request ("zbuduj wiedzę domenową dla ABC")
 or from the setup wizard, from the spec, the code, Jira history and what QA
 already knows, in subagents (references/bootstrap.md). The user approves the
-concept list first. `testing-knowledge/` starts as a skeleton created by
+concept list first. What may become a fact is a per-product setting asked in
+setup (`domainKnowledge` in the product config, shared with the team):
+
+| Setting | Options |
+| --- | --- |
+| Which tickets it learns from (`tickets`) | **passed-qa**: only tickets that passed QA, by the Jira statuses you name for this project (picked from its workflow, or typed); done: every closed ticket; all: every ticket, unfinished ones only as open questions |
+| How it uses the code (`code`) | **verify**: names, and the code confirms a fact a passed ticket or the spec states or raises an open question, never a fact of its own; names-only; off |
+
+Tickets are always read in full, with every comment; a later decision in a
+comment beats the description. `testing-knowledge/` starts as a skeleton created by
 `configure-project`, or is moved out of an older project skill by migration
 022 after a file-by-file plan the user approves.
 
@@ -149,10 +158,24 @@ one. Never pushed by the agent.
 ### Open questions
 
 What only a person can settle sits in `domain-knowledge/open-questions.md`,
-each marked for `user`, `po` or `team`. Preference `askDomainQuestions`
-decides whether a session start reminds the user (at most once a day), or
-the user says "zadaj mi pytania domenowe". The PO's questions can go to
-refinement through `preparing-refinement-questions`.
+each marked for `user`, `po` or `team`. A session start reminds of all
+three, in one message (`scripts/questions_hook.py`):
+
+- **Yours**: preference `askDomainQuestions`, at most once a day (`ask`
+  offers, `auto` starts asking, `never` waits for "zadaj mi pytania
+  domenowe").
+- **The PO's and the team's**: preference `remindPoTeamQuestions`, `weekly`
+  by default, `daily` or `never`. It says how many wait for each and since
+  when, and offers the list for refinement (`domain.py questions --for po` /
+  `--for team`, which `preparing-refinement-questions` can use).
+- **Parked until a ticket moves**: a question with `- Waits for: ABC-123
+  (passes QA)` isn't asked. With the reminder of its own kind, Claude reads
+  the ticket's status (read-only, through the Atlassian connector; the hook
+  itself never calls Jira) and, once it is in one of the product's
+  `domainKnowledge.passedStatuses`, says the question can be revisited.
+
+The last day each reminder spoke is kept in
+`~/.cache/qa-agent/domain-questions.json`.
 
 ## Secrets
 

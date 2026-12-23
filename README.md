@@ -253,8 +253,11 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
   to side effects worth checking.
   Open questions sit in one file, each marked with who answers it (`user`,
   `po`, `team`); a SessionStart hook reminds you at most once a day of the
-  ones waiting for you (`askDomainQuestions`: ask / auto / never), and
-  "zadaj mi pytania domenowe" goes through them any time.
+  ones waiting for you (`askDomainQuestions`: ask / auto / never), weekly of
+  the ones for the PO and the team with an offer of the refinement list
+  (`remindPoTeamQuestions`: weekly / daily / never), and of questions parked
+  until a ticket passes QA (`- Waits for: ABC-123`), whose status Claude then
+  reads. "zadaj mi pytania domenowe" goes through yours any time.
 - `skills/analyzing-recordings/` — looks at a screen recording or screenshot
   the user gives as a file path, in the context of its product and ticket,
   inside a subagent: extracts only the frames where the screen changes

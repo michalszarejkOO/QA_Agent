@@ -19,6 +19,12 @@
     "notes": "Optional: the team knowledge repo this product's knowledge is shared through (sharing-qa-projects; written by team_repo.py join, link or add-product). One block per product: every environment file of the same workDir carries the same one. 'url' any git remote, 'clone' this machine's clone of it (one per repo, never the workDir), 'branch' the team branch pull requests go to, 'path' the product's folder in the repo. Optional 'folders' maps domain-knowledge / testing-knowledge / skills to other names the repo uses; optional 'host' (github, bitbucket-cloud, bitbucket-server, gitlab, local, other) when the URL doesn't tell. What was last synced is kept in environments/knowledge-sync/, not here."
   },
   "ticketPrefixes": ["ACME"],
+  "domainKnowledge": {
+    "tickets": "passed-qa",
+    "passedStatuses": ["Ready for release", "Done"],
+    "code": "verify",
+    "notes": "Optional: which sources feed the domain notes (building-domain-knowledge, references/bootstrap.md, 'Which sources count'). One block per product: every environment file of the same workDir carries the same one, and it is shared with the team in project.json. 'tickets': passed-qa (default; only tickets that are in, or have passed through, one of 'passedStatuses'), done (any ticket in a done-category status) or all (every ticket; one not finished becomes an open question, never a fact). 'passedStatuses': the Jira status names that mean a ticket passed QA in this project, required for passed-qa. 'code': verify (default; the code confirms a fact a passed ticket or the spec states, or raises an open question, never a fact of its own), names-only (names of entities, statuses, endpoints, routes only) or off. Tickets are always read in full, with comments."
+  },
   "targetBranch": "staging",
   "basicAuth": {
     "usernameEnv": "ACME_STAGING_BASIC_AUTH_USERNAME",

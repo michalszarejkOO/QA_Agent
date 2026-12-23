@@ -7,6 +7,47 @@ it will read.
 
 `DIR` below is `<workDir>/domain-knowledge/` (`workDir` from the product config).
 
+## Which sources count
+
+The product config's `domainKnowledge` block (one per product, written by
+`configure-project`, references/product-config.md step 3b; missing block =
+the defaults below) decides what may become a fact. Read it before step 1
+and give it to every subagent.
+
+- `tickets`:
+  - `passed-qa` (default): only tickets that are in, or have passed through,
+    one of `passedStatuses` (JQL `status WAS IN ("A", "B")`). A ticket that
+    passed and was reopened since (now in a status before them) doesn't
+    count until it passes again. Missing `passedStatuses` with `passed-qa`:
+    ask the user which statuses mean "passed QA" (step 3b's question) and
+    save the answer before reading.
+  - `done`: tickets in a status of Jira's done category.
+  - `all`: every ticket; one not finished gives open questions only.
+
+  A ticket outside the chosen set doesn't enter the notes at all: no fact,
+  no marker. The existing tested facts it would change stay as they are.
+  List such tickets in the summary (step 5), so a refresh picks them up once
+  they pass.
+- Every ticket that counts is read in full: description, acceptance
+  criteria, every comment and the linked issues it relies on
+  (`reading-jira-tickets`). A later decision in a comment (the PO's
+  clarification, an accepted deviation, "as intended") beats the
+  description; a comment that disagrees without a decision is an open
+  question.
+- `code`:
+  - `verify` (default): names (entities, statuses, endpoints, routes, roles)
+    are taken as they are. Each behaviour read from code (rule, limit,
+    transition, permission, message) is a candidate with the ticket that
+    introduced it (`git log` / `git blame` on the branch read). It may only
+    add a second source to a fact a counted ticket or the spec states, and
+    only when that ticket counts too. Code that disagrees with such a fact
+    → open question with both sides. Code alone never makes a fact: the
+    branch may hold changes nobody tested. This is a read, not a retest.
+  - `names-only`: names only, no behaviour candidates.
+  - `off`: no code subagent.
+- Spec pages, QA notes with `observed:` and the user's recorded answers
+  count as before.
+
 ## 1. Skeleton and what's there already
 
 - `DIR` already has concepts → this isn't a first build. Say how many, run
@@ -61,9 +102,9 @@ What each source subagent looks for:
 | Source | Reads | Brings back |
 | --- | --- | --- |
 | Spec | The Confluence pages or documents from the index, through the product's Atlassian connector | Definitions, statuses and transitions, business rules, roles and what they may do, integrations. Tag `spec: title (id)` |
-| Code, back end | Entities, status enums, the service methods that change a status, validation annotations and validators, permission checks (role annotations, guards), controllers per concept, scheduled jobs, outbound calls to integrations | Transitions with their trigger and endpoint, rules with their limit or message, who may call what, what a job changes. Tag `code: repo@branch:path#symbol` |
-| Code, front ends | Routes and screens, what each role sees, the API calls a screen makes, client-side validation and messages | Where in the app, rules the UI enforces, role differences. Tag `code: repo@branch:path` |
-| Jira history | `reading-jira-tickets`, JQL: the project's done stories and bugs, newest first, up to 200, read summary, description and AC | How behaviour was specified and changed, recurring bug areas (as "Where in the app" or rules), terms people use. Tag `ticket: KEY` |
+| Code, back end (`code` not `off`) | Entities, status enums, the service methods that change a status, validation annotations and validators, permission checks (role annotations, guards), controllers per concept, scheduled jobs, outbound calls to integrations | Names; with `verify` also transitions, rules, permissions and jobs as candidates, each with the ticket that introduced it. Tag `code: repo@branch:path#symbol` |
+| Code, front ends (`code` not `off`) | Routes and screens, what each role sees, the API calls a screen makes, client-side validation and messages | Where in the app (names); with `verify` also UI rules and role differences as candidates with their ticket. Tag `code: repo@branch:path` |
+| Jira history | `reading-jira-tickets`, JQL for the tickets `tickets` allows (above), newest first, up to 200 (split the list between two subagents when longer), each read in full: description, AC, every comment, the linked issues it relies on | How behaviour was specified and changed, decisions made in comments, recurring bug areas (as "Where in the app" or rules), terms people use, and the list of tickets that count. Tag `ticket: KEY`, `ticket: KEY comment YYYY-MM-DD` for a comment |
 | QA knowledge | The project skill, `testing-knowledge/` with its `known-issues/`, the saved `test-cases.md` files | What was seen on an environment. Tag `observed: KEY date env` when the file says where and when, else `ticket: KEY` |
 
 Split a large source into two subagents (two back-end repos, or Jira by
@@ -74,8 +115,11 @@ year) rather than letting one cut its reading short.
 For each approved concept, `domain.py new`, then write its definition and
 the findings from all sources into the sections. While merging:
 
-- The same fact from two sources → one line, both tags. Spec plus code, or
-  anything plus `observed`, is confirmed.
+- Only what "Which sources count" allows becomes a fact. A code candidate
+  joins a line as its second tag, never as its only one; a candidate with
+  nothing else behind it is left out (listed in the summary).
+- The same fact from two sources → one line, both tags. Spec or a counted
+  ticket plus code (`verify`), or anything plus `observed`, is confirmed.
 - Two sources disagree (the spec says 10, the code says 5; the spec allows it,
   the code returns 409) → `open-questions.md`, as note-format.md shows. These
   are the most useful output of the whole build: they are spec gaps, likely
@@ -95,6 +139,9 @@ the findings from all sources into the sections. While merging:
   - the concept map from `domain.py graph DIR --mermaid` in a mermaid block,
   - every open question, one line each with its Q number,
   - what couldn't be read (a page without access, a repo not cloned),
+  - what was left out under "Which sources count": tickets outside the
+    chosen set, code-only candidates (one line each, so a later refresh can
+    pick them up),
   - the lines in the project skill or `testing-knowledge/` that are about
     how the product works and could move here (SKILL.md, "Keeping it
     current"); move none yet.

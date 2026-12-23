@@ -151,6 +151,24 @@ session-start reminder go by that first word; `lint` warns when an open
 question has none. When the user doesn't know, move it on (`Ask: po (user:
 don't know, 2026-12-15)`).
 
+A question that can't be settled until a ticket moves (a fix or a change
+still in progress) gets a line under `Ask:`, ticket keys first, then what must
+happen in brackets:
+
+```markdown
+- Waits for: ABC-505 (passes QA)
+- Waits for: ABC-505, ABC-441 (both pass QA)
+```
+
+It stays open but is parked: `domain.py questions` leaves it out of the
+user's, PO's and team's lists (one line says how many are parked),
+`domain.py questions DIR --waiting` lists them with their keys, `related`
+shows the keys next to the question, and `lint` fails on a token that isn't a
+key such as `ABC-123`. The session-start reminder of the question's own kind
+has Claude read those tickets' status and say when it can be revisited
+(SKILL.md, "Questions that wait for a ticket"). The line goes when the
+question is revisited, not when the ticket moves.
+
 Only the user closes a question (SKILL.md, "Always ask"). Then:
 `- Status: resolved`, a line `- Answer: ... {user: 2026-12-05}`, and the
 concept note updated by the answer:
@@ -165,5 +183,7 @@ concept note updated by the answer:
   filed (`{bug: known-issues/<slug>.md}`; the file's status says why);
   offer `reporting-bugs` when there's no bug yet.
 - **"Nie wiem"**: the question stays open, with who to ask.
+- **"Czekamy na ABC-505"**: the question stays open with a `- Waits for:`
+  line (above).
 
 Numbers are never reused.

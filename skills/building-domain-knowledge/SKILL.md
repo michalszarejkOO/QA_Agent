@@ -268,7 +268,8 @@ or `team` (note-format.md). The ones for the user are asked in batches:
 - **When**: the session-start reminder (`scripts/questions_hook.py`, at most
   once a day, per the `askDomainQuestions` preference: `ask` offers, `auto`
   starts asking, `never` stays silent), or on request ("zadaj mi pytania
-  domenowe", "ask me the domain questions").
+  domenowe", "ask me the domain questions"). A question with a `- Waits
+  for:` line is parked and not asked (below).
 - **How**: `domain.py questions DIR` for each product in scope (the one the
   session is about, else every product with questions). Ask as in "Always ask":
   at most four at a time, each standing on its own, with the options **Tak ma
@@ -281,16 +282,41 @@ or `team` (note-format.md). The ones for the user are asked in batches:
   contains the folder (`Domain: answers to Q-002, Q-003`). Then say how many are left
   and ask whether to continue; stop at the first no. After the last batch,
   offer to publish ("Applying a finding", step 7).
-- **For the PO or the team**: `domain.py questions DIR --for po` gives the list
-  to take to refinement (`preparing-refinement-questions` can use it); their
-  answers come back through the user and are written the same way.
+- **For the PO or the team**: `domain.py questions DIR --for po` (or `--for
+  team`) gives the list to take to refinement (`preparing-refinement-questions`
+  can use it); their answers come back through the user and are written the
+  same way. The same hook reminds of them per the `remindPoTeamQuestions`
+  preference (`weekly`, the default, `daily` or `never`): how many wait for
+  the PO and for the team per product, since when (the oldest `question` line
+  in `log.md`), and an offer to prepare the list. On a yes, show both lists
+  grouped by product, each question standing on its own, in English if it
+  goes to the team as is.
+- **Questions that wait for a ticket**: when the answer is "wait for
+  ABC-505" (a fix or a change not tested yet), keep the question open and
+  add `- Waits for: ABC-505 (passes QA)` under its `Ask:` (note-format.md),
+  with a `question` log line. It drops out of the lists above.
+  `domain.py questions DIR --waiting` lists the parked ones. The hook checks
+  them with the reminder of the question's own kind (a user question with
+  the daily one, a PO or team question with theirs): it never calls Jira
+  itself, it hands Claude the keys and the product config's
+  `domainKnowledge.passedStatuses`. Claude reads each ticket's status
+  read-only through the product's Atlassian connector; a ticket counts as
+  passed when its status, or one it has passed through, is one of those
+  (none set: ask the user which statuses mean passed QA). For a question
+  whose tickets have all passed, say which question can be revisited and
+  offer to do it now: check what the ticket changed, then ask it as above;
+  remove the `Waits for:` line with the answer. The rest get one short line
+  at most.
 
 ## Building it the first time (bootstrap)
 
 On request ("zbuduj wiedzę domenową dla ABC"), from the setup wizard, or from
 the migration that offers it. It reads a lot, so it runs in subagents and only
 findings reach the main conversation. Follow
-[references/bootstrap.md](./references/bootstrap.md): skeleton, a concept list
+[references/bootstrap.md](./references/bootstrap.md): which sources count
+(the product config's `domainKnowledge`: only tickets that passed QA by
+default, each read in full with its comments; code confirms, never decides),
+skeleton, a concept list
 the user approves, one read-only subagent per source (spec, code, Jira history,
 what QA already knows), merge, lint, the summary with the open questions, a
 commit after the user's yes, and then the offer to publish ("Applying a
@@ -301,7 +327,9 @@ finding", step 7).
 - `lint` warns about notes not updated for 180 days (`--stale-days N`). On
   "odśwież wiedzę domenową", check the stale notes against the current code and
   spec, update their sources and `updated:`, and send what changed through
-  "Applying a finding".
+  "Applying a finding". The same `domainKnowledge` rules apply (bootstrap.md,
+  "Which sources count"); a refresh also picks up tickets left out before
+  that have passed since.
 - The project skill is only a router. When its SKILL.md or `references/`
   still hold product facts, sort them: how the product works (a status flow,
   a business limit) → here, through "Applying a finding"; how to test it (an

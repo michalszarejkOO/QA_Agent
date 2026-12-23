@@ -29,7 +29,11 @@ Usage (DIR is the domain folder):
         how many concepts, facts per status (agreed, intended-only, actual-only, ...), open questions
     domain.py questions DIR [--for user|po|team|all] [--count]
         the open questions waiting for that person (default: user), each in full, so they can be
-        asked without opening the file; --count prints only how many
+        asked without opening the file; --count prints only how many. A question with a
+        "- Waits for:" line is parked until its ticket moves and is left out (one line says how many)
+    domain.py questions DIR --waiting [--for user|po|team|all] [--count]
+        the open questions that wait for a ticket ("- Waits for: ABC-123 (passes QA)"), with the
+        ticket keys first, so their status can be checked
 
 Only the Python standard library is used.
 """
@@ -54,6 +58,10 @@ RELATION_LINE = re.compile(r"^-\s+(?P<verb>[^\[\]]+?)\s+\[\[(?P<target>[a-z0-9][
 OPEN_QUESTION_HEADING = re.compile(r"^###\s+(?P<id>Q-\d+)\b(?P<title>.*)$")
 OPEN_QUESTION_STATUS = re.compile(r"^-\s+Status:\s*(?P<status>\w+)", re.IGNORECASE)
 OPEN_QUESTION_ASK = re.compile(r"^-\s+Ask:\s*(?P<ask>.*)$", re.IGNORECASE)
+# "- Waits for: ABC-123, ABC-124 (what must happen, e.g. passes QA)": keys first, the reason in brackets.
+OPEN_QUESTION_WAITS = re.compile(r"^-\s+Waits for:\s*(?P<keys>[^(]*?)\s*(?:\((?P<why>.*)\))?\s*$", re.IGNORECASE)
+TICKET_KEY = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
+LOG_QUESTION_LINE = re.compile(r"^-\s+(?P<date>\d{4}-\d{2}-\d{2})\s+question:\s*(?P<id>Q-\d+)\b")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 HOW_TO_USE_FACTS = """How to use these facts (building-domain-knowledge, note-format.md):
   [agreed] [intended-only]   may be an expected result; name the note as the source
@@ -196,6 +204,16 @@ class OpenQuestion:
     concepts: set
     ask: str = ""
     lines: list = field(default_factory=list)
+    waits_for: list = field(default_factory=list)
+    waits_why: str = ""
+    # tokens of the "- Waits for:" line that are not ticket keys (lint reports them)
+    waits_bad: list = field(default_factory=list)
+    has_waits_line: bool = False
+
+    @property
+    def waiting(self):
+        """True when the question is parked until a ticket moves ("- Waits for:" with a key)."""
+        return bool(self.waits_for)
 
     @property
     def askee(self):
@@ -290,6 +308,18 @@ def read_open_questions(path):
         ask = OPEN_QUESTION_ASK.match(line)
         if ask:
             current.ask = ask.group("ask").strip()
+        waits = OPEN_QUESTION_WAITS.match(line)
+        if waits:
+            current.has_waits_line = True
+            current.waits_why = (waits.group("why") or "").strip()
+            for token in re.split(r"[,\s]+|\band\b", waits.group("keys")):
+                token = token.strip()
+                if not token:
+                    continue
+                if TICKET_KEY.match(token):
+                    current.waits_for.append(token)
+                else:
+                    current.waits_bad.append(token)
         status = OPEN_QUESTION_STATUS.match(line)
         if status:
             current.status = status.group("status").lower()
@@ -533,6 +563,10 @@ def cmd_lint(args):
         if question.status == "open" and not question.askee:
             warnings.append(f"open-questions.md {question.question_id}: '- Ask:' must start with "
                             f"{', '.join(ASKEES)}, so `questions` and the session-start reminder find it")
+        if question.has_waits_line and (question.waits_bad or not question.waits_for):
+            bad = ", ".join(question.waits_bad) or "no key"
+            errors.append(f"open-questions.md {question.question_id}: '- Waits for:' must start with ticket keys "
+                          f"such as ABC-123, then the reason in brackets; got {bad}")
 
     log = root / "log.md"
     if domain.concepts and not log.exists():
@@ -607,7 +641,8 @@ def cmd_related(args):
     if questions:
         print("Open questions on these concepts:")
         for question in questions:
-            print(f"  {question.question_id} {question.title}")
+            waits = f" (waits for {', '.join(question.waits_for)})" if question.waiting else ""
+            print(f"  {question.question_id} {question.title}{waits}")
 
 
 def cmd_log(args):
@@ -676,29 +711,83 @@ def cmd_stats(args):
 
 
 def open_for(domain, who):
-    """Open questions waiting for `who` (user, po, team), or all open ones for "all"."""
+    """Open questions waiting for `who` (user, po, team), or all open ones for "all".
+
+    A question parked until a ticket moves ("- Waits for:") is left out: it can't be
+    answered yet. open_waiting lists those.
+    """
     return [question for question in domain.open_questions
-            if question.status == "open" and (who == "all" or question.askee == who)]
+            if question.status == "open" and not question.waiting
+            and (who == "all" or question.askee == who)]
+
+
+def open_waiting(domain, who="all"):
+    """Open questions with a "- Waits for:" ticket, for `who` or for everyone."""
+    return [question for question in domain.open_questions
+            if question.status == "open" and question.waiting
+            and (who == "all" or question.askee == who)]
+
+
+def question_dates(root):
+    """{Q-id: date the question was logged} from log.md's `question` lines (first line wins)."""
+    log = Path(root) / "log.md"
+    dates = {}
+    if not log.exists():
+        return dates
+    for line in log.read_text(encoding="utf-8").splitlines():
+        match = LOG_QUESTION_LINE.match(line)
+        if match:
+            dates.setdefault(match.group("id"), match.group("date"))
+    return dates
+
+
+def oldest_date(domain, questions):
+    """The earliest log.md date among `questions`, or "" when none of them was logged."""
+    dates = question_dates(domain.root)
+    found = [dates[question.question_id] for question in questions if question.question_id in dates]
+    return min(found) if found else ""
 
 
 def cmd_questions(args):
     positional = without_option(args, "--for")
     if not positional:
-        sys.exit("usage: questions DIR [--for user|po|team|all] [--count]")
-    who = option(args, "--for") or "user"
+        sys.exit("usage: questions DIR [--for user|po|team|all] [--waiting] [--count]")
+    waiting = "--waiting" in positional
+    who = option(args, "--for") or ("all" if waiting else "user")
     if who not in ASKEES + ("all",):
         sys.exit(f"--for must be one of {', '.join(ASKEES)}, all")
-    questions = open_for(load(positional[0]), who)
+    domain = load(positional[0])
+    if waiting:
+        questions = open_waiting(domain, who)
+    else:
+        questions = open_for(domain, who)
     if "--count" in positional:
         print(len(questions))
         return
+    if waiting:
+        if not questions:
+            print("no open question waits for a ticket")
+            return
+        print(f"{len(questions)} open questions wait for a ticket:\n")
+        for question in questions:
+            why = f" ({question.waits_why})" if question.waits_why else ""
+            print(f"waits for: {', '.join(question.waits_for)}{why}; ask: {question.askee or '?'}")
+            print("\n".join(question.lines))
+            print()
+        return
+    parked = len(open_waiting(domain, who))
+    parked_line = (f"{parked} more parked until a ticket moves: domain.py questions DIR --waiting" if parked else "")
     if not questions:
         print(f"no open questions for {who}")
+        if parked_line:
+            print(parked_line)
         return
     print(f"{len(questions)} open questions for {who}:\n")
     for question in questions:
         print("\n".join(question.lines))
         print()
+    if parked_line:
+        print(parked_line)
 
 
 def mermaid_id(slug):

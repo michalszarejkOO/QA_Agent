@@ -8,7 +8,8 @@ Docs: skills/configure-project/references/preferences.md.
 
 Usage:
   preferences.py get <action> [--product <name>]   prints the value: ask | auto | never, or for
-                                                    assignTicket link | connector | api | never
+                                                    assignTicket link | connector | api | never,
+                                                    remindPoTeamQuestions weekly | daily | never
   preferences.py set <action> <value> [--product <name>]
   preferences.py show                               every action, its value and where it comes from
   preferences.py permissions [--apply]              Claude Code allow rules for `claudePermissions`
@@ -43,7 +44,10 @@ VALUES = ("ask", "auto", "never")
 # assigned to the tester at the start of a test (preferences.md, "At the start
 # of a ticket test").
 ASSIGN_TICKET_VALUES = ("link", "connector", "api", "never")
-ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES}
+# remindPoTeamQuestions: how often a session start lists the domain questions
+# waiting for the PO and the team (building-domain-knowledge questions_hook.py).
+REMIND_PO_TEAM_VALUES = ("weekly", "daily", "never")
+ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES, "remindPoTeamQuestions": REMIND_PO_TEAM_VALUES}
 TRANSPORTS = ("wifi", "usb")
 # Team knowledge repo (sharing-qa-projects): defaults auto and task-end.
 SHARING_PULL = ("auto", "ask", "notify", "manual")
@@ -60,6 +64,7 @@ ACTIONS = {
     "updateProjectSkill": ("ask", "add the run's proposed lines to the product's testing knowledge (workDir/testing-knowledge/) and commit them"),
     "updateDomainKnowledge": ("ask", "add the run's domain findings to the product's domain notes (workDir/domain-knowledge/) and commit them"),
     "askDomainQuestions": ("ask", "at most once a day when a session starts, offer to go through the domain knowledge's open questions waiting for the user (ask), start asking them (auto), or stay silent until asked (never)"),
+    "remindPoTeamQuestions": ("weekly", "when a session starts, say how many domain questions wait for the PO and the team and offer the list for refinement: once a week (weekly), once a day (daily), or only when asked (never)"),
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
     "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.local, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
     "planGates": ("ask", "run the independent test-plan-reviewer gates (plan, test data, environment, results) by themselves (auto), ask before each (ask), or skip them (never)"),

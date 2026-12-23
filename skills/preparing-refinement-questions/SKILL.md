@@ -26,6 +26,10 @@ picked up for dev/QA refinement).
   concept it may affect without saying so (a status another screen or role
   reads), and open questions in `open-questions.md` on the same concepts are
   all questions worth asking. Name the note or Q number behind each.
+  Without a ticket (the session-start reminder offered the PO's and the
+  team's list), the questions come from
+  `domain.py questions <workDir>/domain-knowledge --for po` and `--for team`:
+  group them by concept, each standing on its own with its Q number.
 
 No ticket content available at all → ask for it rather than inventing questions
 about nothing.

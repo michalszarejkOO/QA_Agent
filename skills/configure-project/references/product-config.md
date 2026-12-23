@@ -55,6 +55,46 @@ entirely — a product needs at least one of the two, per `validate_environments
    "jira": { "site": "<site>", "connector": "<connector-name>" }
    ```
 
+3b. **What the domain knowledge may learn from** (only with a Jira site; one
+   block per product, the same in every environment file of the workDir and
+   shared with the team in `project.json`; skip when an environment file of
+   the same workDir already has it and copy that block). Two questions,
+   tappable, default in bold, each opened with why it's asked, in the user's
+   language:
+   1. **Tickets.** "The domain knowledge should hold only behaviour someone
+      has checked. A ticket that passed QA is the proof it was tested and
+      works; an open or untested ticket may still change or be wrong. Which
+      tickets may the agent learn from?"
+      - **passed-qa** (suggested): only tickets that passed QA.
+      - done: every closed ticket, without checking that QA passed it.
+      - all: every ticket; one not finished only becomes an open question,
+        never a fact.
+
+      On **passed-qa**: "Each Jira project names this step differently (e.g.
+      Done, Closed, Ready for release, Client acceptance). Which status means
+      a ticket passed QA here?" Read the project's statuses through the
+      product's Atlassian connector (the statuses of its ticket prefix's
+      project; `discover` names the operation) and offer them as a
+      multi-select, the last option always **Type your own** (in the user's language),
+      so a status the list misses or a name only one workflow uses can be
+      given. Several may be picked (e.g. the first status after QA and the
+      ones after it). No connector or no answer: ask for the names as text.
+   2. **Code.** "The code on a test branch can hold changes nobody has tested
+      yet, so it can't say how the product should work. It can still confirm
+      that a tested ticket was built as described, or show where it was
+      changed later. How should the agent use the code?"
+      - **verify** (suggested): the code confirms a fact a passed ticket or the
+        spec states, or raises an open question; never a fact of its own.
+      - names-only: only names (entities, statuses, endpoints, routes).
+      - off: the code isn't read for the domain knowledge.
+
+   Write:
+   ```json
+   "domainKnowledge": { "tickets": "passed-qa", "passedStatuses": ["<status>"], "code": "verify" }
+   ```
+   (`passedStatuses` only with `passed-qa`.) Tickets are always read in full,
+   with comments; that isn't a choice.
+
 4. **Does this product have a UI you'd drive with a browser or a mobile app?**
    If yes, for each surface (there may be more than one — e.g. a customer app and an
    internal backoffice):
