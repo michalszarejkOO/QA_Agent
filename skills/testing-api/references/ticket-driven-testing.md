@@ -290,11 +290,13 @@ After the report is written:
    `building-domain-knowledge`, "Collecting findings after a run": what the
    responses showed about how the product works (a status after a call, a rule
    and its error message, a role refused, a link between concepts) that the
-   domain notes don't say, confirm or contradict. Each with five lines:
+   domain notes don't say, confirm or contradict. Each with five lines, a
+   sixth for `contradicts`:
    `concept`, `change` (new fact / confirms / contradicts / new relation / new
    concept), `section`, `line` (the fact ending with `{observed: <TICKET>
-   <date> <env>}`) and `intended` (what the AC or spec says, with its source,
-   or "nothing says"). "None" when nothing new came up. They're handled last, with
+   <date> <env>}`), `intended` (what the AC or spec says, with its source,
+   or "nothing says") and, only for `contradicts`, `why` (what the note says
+   now and which source is behind it). "None" when nothing new came up. They're handled last, with
    the testing-knowledge lines, per `updateDomainKnowledge`.
 
 ## Step 6: Always publish the package

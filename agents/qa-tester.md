@@ -294,7 +294,7 @@ Return a structured report, in this order:
    (a status transition and its trigger, a business rule and its message, which
    role is refused, which endpoint serves a screen, a link between concepts)
    that the domain notes don't say yet, confirm, or contradict. One entry
-   each, with these five lines:
+   each, with these lines (the sixth only for `contradicts`):
    `concept` (existing slug, or "new: slug, Title, kind"),
    `change` (new fact / confirms / contradicts / new relation / new concept),
    `section` (Lifecycle / Rules / Relations / Where in the app),
@@ -302,7 +302,9 @@ Return a structured report, in this order:
    `{observed: <TICKET> <date> <env>}`, or `{code: repo@branch:path}` for what
    you read in the PR),
    `intended` (what the AC or spec says about it, with its source, or
-   "nothing says"). Testing logistics go to item 11, not here.
+   "nothing says"), and for `contradicts` also `why` (one sentence: what the
+   note says now and which source is behind it). Testing logistics go to
+   item 11, not here.
    The main conversation handles them last, per `updateDomainKnowledge`.
    "None" if nothing new came up; say "no domain notes yet" when the product
    has no `domain-knowledge/`, and list the findings anyway.

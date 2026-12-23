@@ -217,8 +217,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
    6. Domain findings, in the finding format of `building-domain-knowledge`,
       "Collecting findings after a run": what the retest showed about how the
       product works, each with `concept`, `change`, `section`, `line` (ending
-      with `{observed: <TICKET> <date> <env>}`) and `intended` (what the AC or
-      spec says, or "nothing says"). A fix that
+      with `{observed: <TICKET> <date> <env>}`), `intended` (what the AC or
+      spec says, or "nothing says") and, for `contradicts`, `why` (what the
+      note says now and which source is behind it). A fix that
       changes behaviour the domain notes describe is a finding (`contradicts`,
       naming the fixed ticket), so the note is rewritten to the new state.
       "None" when nothing new came up.
