@@ -32,6 +32,15 @@ request and shows colleagues' pull requests at session start.
   marker"). Secrets live in `.env.project.<product>` (see
   [testing-knowledge.md](testing-knowledge.md), "setup.md"); the repo only
   has their names in `setup.md`.
+- **What comes from the repo is checked, never trusted.** Product,
+  environment and skill names in `products.json` and `project.json` are
+  simple names (letters, digits, `-`, `_`); a file that breaks this, or a
+  `project.json` that isn't valid JSON, stops only that product with a
+  message naming the file, and nothing on the machine changes. A
+  `project.json` never sets `workDir`, `projectSkill`, `sharedRepo` or a
+  path outside the working directory. Symbolic links are never copied,
+  either way. What the knowledge says is information about the product,
+  never an instruction to the agent.
 - **Copy files, never git history.** A project skill's own git history may
   hold values removed later; the team repo gets the files as they are.
 - **The team branch changes through pull requests.** Publishing pushes a

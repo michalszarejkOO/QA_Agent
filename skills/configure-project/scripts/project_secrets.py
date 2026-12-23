@@ -240,6 +240,11 @@ def require_onepassword(settings):
         raise ProjectSecretsError(f"secrets.source is {shown}, not 1password: nothing to sync")
     if not settings.vault or not settings.item:
         raise ProjectSecretsError("secrets.onePassword needs 'vault' and 'item'")
+    # The block can come from the team repo (products.json, project.json): its names go to op as arguments.
+    for what, value in (("vault", settings.vault), ("item", settings.item)):
+        if not isinstance(value, str) or value.startswith("-") or any(ord(char) < 32 for char in value):
+            raise ProjectSecretsError(f"secrets.onePassword.{what} {value!r} isn't a 1Password name (it may not "
+                                      "start with '-' or hold control characters); fix the product config")
 
 
 def personal_in(settings, names):
@@ -911,12 +916,7 @@ def with_secrets_block(data, block):
 
 def write_config(path, data):
     """Rewrites the real file behind a config link, keeping its permissions."""
-    real = path.resolve()
-    mode = real.stat().st_mode & 0o777
-    temporary = real.with_name(real.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.chmod(temporary, mode)
-    os.replace(temporary, real)
+    env_secrets.write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def command_configure(workdir, source, vault, item, dry_run):

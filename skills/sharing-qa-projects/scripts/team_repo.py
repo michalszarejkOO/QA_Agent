@@ -423,6 +423,10 @@ def command_add_product(workdir, clone, folder, skills_text, name, folders_text)
     skills = default_skills(workdir)
     if skills_text:
         skills = [skill.strip() for skill in skills_text.split(",") if skill.strip()]
+    for skill in skills:
+        problem = pl.simple_name_problem(skill, "--skills name")
+        if problem:
+            raise TeamRepoError(problem)
     existing = pl.product_entry(link.clone, folder)
     entry = entry_from_configs(workdir, folder, name, skills)
     if link.folders:
@@ -466,12 +470,16 @@ def command_unlink(workdir):
 def team_project(link):
     """The repo's project.json for the folder, parsed; stops when it's missing."""
     path = link.product_root() / pl.PROJECT_JSON
-    if not path.is_file() or not pl.is_tracked(link.clone, path):
+    if not (path.is_file() or path.is_symlink()) or not pl.is_tracked(link.clone, path):
         raise TeamRepoError(f"{path} isn't on the team branch: the product's config isn't shared yet (the "
                             "pull request that adds it may not be merged). Ask the colleague who added the "
                             "product; if you work on it yourself, configure it with configure-project, then "
                             "team_repo.py link")
-    return json.loads(path.read_text(encoding="utf-8"))
+    problem = pl.unsafe_path(path, link.clone)
+    if problem:
+        raise TeamRepoError(f"{path} can't be used: {problem}; QA_Agent never reads through a link in the team "
+                            "repo. Ask the colleague who added it to replace it with the file")
+    return pl.parse_project_json(path.read_bytes(), path)
 
 
 def command_join(clone, folder, workdir):
@@ -489,10 +497,15 @@ def command_join(clone, folder, workdir):
             if "secrets" not in environment:
                 environment["secrets"] = entry["secrets"]
     workdir_path.mkdir(parents=True, exist_ok=True)
-    skills = pl.entry_skills(entry)
+    problems = []
+    skills = pl.entry_skills(entry, problems)
+    for line in problems:
+        print(line)
     applied = pl.apply_project_json(workdir_path, project, link, skills)
     for result in applied:
         print(f"config created: {result.path} -> {result.path.resolve()}")
+        for line in result.notes:
+            print(line)
         for dotted in result.asks:
             print(f"ask: {result.path.name} {dotted} (personal, REPLACE_ME until the user gives it)")
         for dotted, url in result.clones.items():

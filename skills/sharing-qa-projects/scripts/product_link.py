@@ -25,8 +25,10 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,6 +76,88 @@ LOGIN_BLOCKS = {"login", "basicAuth"}
 
 class LinkError(Exception):
     """A problem to report in one line."""
+
+
+# ---------------------------------------------------------------- names and paths from the team repo
+#
+# products.json, project.json and the file names in the clone come from the
+# team repo, so anyone who can get a change merged there writes them. A name
+# that becomes part of a file name (product, environment, skill) must be a
+# simple name, and every path built from the team repo must stay inside its
+# folder with no symbolic link on the way.
+
+SIMPLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
+# A code repo URL a colleague shares in project.json (codeRepos): https, ssh or scp form only.
+CODE_REPO_URL = re.compile(r"(?:https://|ssh://|git@)[A-Za-z0-9._@:/~+%=-]+")
+
+
+def simple_name_problem(text, what):
+    """Why `text` can't be part of a file name (None when it can): letters, digits, '-' and '_' only."""
+    if not isinstance(text, str) or SIMPLE_NAME.fullmatch(text) is None:
+        return f"{what} {text!r} isn't a simple name (letters, digits, '-' and '_' only, no '/' or '..')"
+    return None
+
+
+def is_inside(path, folder):
+    """True when `path`, every symbolic link on the way followed, is `folder` or inside it."""
+    real = os.path.realpath(str(path))
+    base = os.path.realpath(str(folder))
+    return real == base or real.startswith(base.rstrip(os.sep) + os.sep)
+
+
+def unsafe_path(path, root):
+    """Why `path` isn't a plain path inside `root` (None when it is): a '..' part, or a symbolic link on the way.
+
+    `root` itself may be a link (the user's own setup); every part below it
+    must be a real folder or file, so nothing is read or written through a
+    link someone put into a shared folder.
+    """
+    path = Path(path)
+    root = Path(root)
+    try:
+        relative = path.relative_to(root)
+    except ValueError:
+        return f"{path} is outside {root}"
+    current = root
+    for part in relative.parts:
+        if part in ("", ".", ".."):
+            return f"{path} goes outside {root}"
+        current = current / part
+        if current.is_symlink():
+            return f"{current} is a symbolic link"
+    if not is_inside(path, root):
+        return f"{path} is outside {root}"
+    return None
+
+
+def write_atomic(path, text):
+    """Writes text to a file in one step: to the real file behind a link, through a temporary file of its own.
+
+    A link (a settings.json kept in a dotfiles repo) stays a link and its
+    target gets the new content. The temporary file has a unique name in the
+    target's folder, so two writers never share one; the file keeps its
+    permissions (a new one gets the usual ones).
+    """
+    real = Path(os.path.realpath(str(path)))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    if real.exists():
+        mode = stat.S_IMODE(real.stat().st_mode)
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    descriptor, temporary = tempfile.mkstemp(dir=str(real.parent), prefix=f".{real.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(temporary, mode)
+        os.replace(temporary, str(real))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 # ---------------------------------------------------------------- small helpers
@@ -203,11 +287,7 @@ def workdirs():
 
 def write_config(path, data):
     """Writes a product config to its real file (environments/ holds a link to it)."""
-    real = Path(path).resolve()
-    real.parent.mkdir(parents=True, exist_ok=True)
-    temporary = real.with_name(real.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(temporary, real)
+    write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def product_name(workdir):
@@ -304,8 +384,11 @@ def read_products(clone):
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as error:
         raise LinkError(f"{path} is not valid JSON: {error}") from error
-    if not isinstance(data.get("products"), list):
+    if not isinstance(data, dict) or not isinstance(data.get("products"), list):
         raise LinkError(f"{path} has no 'products' list")
+    if path.is_symlink():
+        raise LinkError(f"{path} is a symbolic link in the team repo; QA_Agent never reads through one")
+    data["products"] = [entry for entry in data["products"] if isinstance(entry, dict)]
     return data
 
 
@@ -317,18 +400,35 @@ def product_entry(clone, folder):
     return None
 
 
-def entry_skills(entry):
-    """The project skill names a products.json entry shares."""
-    if not entry:
+def entry_skills(entry, problems=None):
+    """The project skill names a products.json entry shares; a name that isn't simple is left out.
+
+    `problems`, a list, gets one line per name left out ('..' or '/' would
+    reach outside the skills folder).
+    """
+    if not entry or not isinstance(entry.get("skills") or [], list):
         return []
-    return [str(name) for name in entry.get("skills") or []]
+    names = []
+    for name in entry.get("skills") or []:
+        problem = simple_name_problem(name, "skill name in products.json")
+        if problem:
+            if problems is not None:
+                problems.append(f"{problem}: left out, nothing copied for it")
+            continue
+        names.append(name)
+    return names
 
 
 def entry_folders(entry):
     """The repo's own names for the shared folders of a products.json entry ({} when it uses the standard ones)."""
     if not entry or not isinstance(entry.get("folders"), dict):
         return {}
-    return {str(key): str(value) for key, value in entry["folders"].items()}
+    folders = {str(key): str(value) for key, value in entry["folders"].items()}
+    for local_name, repo_name in folders.items():
+        problem = repo_path_problem(repo_name, f"folders.{local_name} in products.json")
+        if problem:
+            raise LinkError(problem)
+    return folders
 
 
 # ---------------------------------------------------------------- the team repo's layout and .gitignore
@@ -507,12 +607,13 @@ def updated_gitignore(current, products):
     return "\n".join(lines) + "\n"
 
 
-def tracked_files(clone, folder):
+def tracked_files(clone, folder, links=None):
     """{relative path: absolute path} of the files git tracks under one folder of the clone (skipped ones left out).
 
     The team's side of a shared file is what the team branch has, so a file that
     lies in the clone without being tracked (an ignored leftover, a copy by hand)
-    never counts as the team's.
+    never counts as the team's. A symbolic link (or a file behind one) is never
+    the team's file: it is left out, and `links`, a list, gets its relative path.
     """
     found = {}
     clone = Path(clone)
@@ -531,7 +632,13 @@ def tracked_files(clone, folder):
             continue
         relative = name[len(prefix):]
         path = clone / name
-        if is_skipped(relative) or not path.is_file():
+        if is_skipped(relative):
+            continue
+        if unsafe_path(path, clone):
+            if links is not None:
+                links.append(relative)
+            continue
+        if not path.is_file():
             continue
         found[relative] = path
     return found
@@ -557,12 +664,24 @@ class Root:
 
 
 def local_skill_folder(workdir, skill):
-    """The project skill's folder on this machine: projectSkill when it names this skill, else workDir/skills/<skill>."""
+    """The project skill's folder on this machine: projectSkill when it names this skill, else workDir/skills/<skill>.
+
+    The skill name comes from products.json: one that isn't a simple name, or
+    whose folder would end up outside workDir/skills, stops with LinkError.
+    """
+    problem = simple_name_problem(skill, "skill name")
+    if problem:
+        raise LinkError(problem)
     for _path, data in product_configs(workdir):
         configured = data.get("projectSkill")
         if isinstance(configured, str) and expand(configured).name == skill:
             return expand(configured)
-    return expand(workdir) / SKILLS_FOLDER / skill
+    skills_root = expand(workdir) / SKILLS_FOLDER
+    folder = skills_root / skill
+    if not is_inside(folder, skills_root):
+        raise LinkError(f"the skill folder {folder} leads outside {skills_root} (a symbolic link); "
+                        "nothing is copied for it")
+    return folder
 
 
 def shared_roots(workdir, link, skills):
@@ -576,6 +695,13 @@ def shared_roots(workdir, link, skills):
     for skill in skills:
         roots.append(Root(key=f"{skills_name}/{skill}", local=local_skill_folder(workdir, skill),
                           repo=product_root / skills_name / skill))
+    for root in roots:
+        problem = unsafe_path(root.repo, link.clone)
+        if problem:
+            raise LinkError(f"the team repo's folder {root.key} can't be used: {problem}; QA_Agent never "
+                            "reads or writes through a link in the team repo (ask the colleague to replace it)")
+        if ".." in Path(root.key).parts:
+            raise LinkError(f"{root.key} goes outside the product's folder")
     return roots
 
 
@@ -595,16 +721,24 @@ def is_secrets_file(name):
     return name == ".env" or name.startswith(".env.") or name.endswith(".local")
 
 
-def files_under(folder):
-    """{relative path: absolute path} of the shared files in one folder (skipped ones left out)."""
+def files_under(folder, links=None):
+    """{relative path: absolute path} of the shared files in one folder (skipped ones left out).
+
+    A symbolic link inside the folder is never shared (it would send the file it
+    points at): it is left out, and `links`, a list, gets its relative path.
+    """
     found = {}
     if not folder.is_dir():
         return found
     for path in sorted(folder.rglob("*")):
-        if not path.is_file():
-            continue
         relative = path.relative_to(folder).as_posix()
         if is_skipped(relative):
+            continue
+        if path.is_symlink():
+            if links is not None:
+                links.append(relative)
+            continue
+        if not path.is_file() or unsafe_path(path, folder):
             continue
         found[relative] = path
     return found
@@ -729,6 +863,10 @@ def build_project_json(workdir, team_version=None, leave_out=None):
     environments = {}
     for path, data in configs:
         name = environment_name(path, data)
+        problem = simple_name_problem(name, f"environment of {Path(path).name}")
+        if problem:
+            raise LinkError(f"{problem}; colleagues' machines would refuse it, so it isn't shared. Rename the "
+                            "environment (its 'environment' field and the file name)")
         if name in leave_out and leave_out[name] == fingerprints.get(name):
             continue
         shared, personal, code_repos = shared_part(workdir, data)
@@ -741,7 +879,12 @@ def build_project_json(workdir, team_version=None, leave_out=None):
         if merged_repos:
             shared["codeRepos"] = merged_repos
         environments[name] = shared
-    return {"version": 1, "product": product_name(workdir), "environments": environments}
+    product = product_name(workdir)
+    problem = simple_name_problem(product, "product name")
+    if problem:
+        raise LinkError(f"{problem}; colleagues' machines would refuse it, so it isn't shared. Use a short "
+                        "name such as acme-mobile in the product configs' 'product' field")
+    return {"version": 1, "product": product, "environments": environments}
 
 
 def fill_workdir(value, workdir_text):
@@ -786,6 +929,98 @@ class AppliedConfig:
     created: bool
     asks: List[str]
     clones: Dict[str, str]
+    notes: List[str] = field(default_factory=list)
+
+
+def parse_project_json(data, where):
+    """project.json from the team repo, parsed and checked; LinkError naming the file (and line) when it can't be used.
+
+    Nothing on this machine changes when it stops: the product is skipped with
+    the message, the other products go on.
+    """
+    try:
+        project = json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
+    except UnicodeDecodeError as error:
+        raise LinkError(f"{where} in the team repo isn't UTF-8 text ({error}); ask the colleague who changed it "
+                        "to fix it. Nothing here was changed") from error
+    except ValueError as error:
+        line = getattr(error, "lineno", None)
+        at = f":{line}" if line else ""
+        raise LinkError(f"{where}{at} in the team repo isn't valid JSON ({getattr(error, 'msg', error)}); ask the "
+                        "colleague who changed it to fix it. Nothing here was changed") from error
+    problem = project_json_problem(project)
+    if problem:
+        raise LinkError(f"{where} in the team repo can't be used: {problem}; ask the colleague who changed it to "
+                        "fix it. Nothing here was changed")
+    return project
+
+
+def project_json_problem(project):
+    """Why a parsed project.json can't be applied (None when it can): its shape, the product and environment names."""
+    if not isinstance(project, dict):
+        return "it isn't a JSON object"
+    product = project.get("product")
+    if product is not None:
+        problem = simple_name_problem(product, "product")
+        if problem:
+            return problem
+    environments = project.get("environments")
+    if environments is None:
+        return None
+    if not isinstance(environments, dict):
+        return "'environments' isn't an object"
+    for name, shared in environments.items():
+        problem = simple_name_problem(name, "environment")
+        if problem:
+            return problem
+        if not isinstance(shared, dict):
+            return f"environment {name} isn't an object"
+        personal = shared.get("personalFields")
+        if personal is not None and (not isinstance(personal, list)
+                                     or not all(isinstance(item, str) for item in personal)):
+            return f"environment {name}: personalFields isn't a list of names"
+        repos = shared.get("codeRepos")
+        if repos is not None and not isinstance(repos, dict):
+            return f"environment {name}: codeRepos isn't an object"
+    return None
+
+
+# Keys a colleague's project.json never sets on this machine: where the
+# product lives, which skill it loads and which product and environment a
+# config is (taken from the file's own name and this machine).
+NEVER_FROM_TEAM = MACHINE_KEYS | {"product", "environment"}
+
+
+def team_paths_left_out(value, workdir_text, at, found):
+    """`value` without paths that would point outside the workDir; their dotted paths go into `found`.
+
+    A colleague's project.json only holds {workDir}/... paths (build_project_json
+    drops every other one as personal), so an absolute path, a ~ path or a
+    {workDir} path with '..' in it is never written into a config here.
+    """
+    if isinstance(value, dict):
+        kept = {}
+        for key, inner in value.items():
+            here = f"{at}.{key}" if at else key
+            result = team_paths_left_out(inner, workdir_text, here, found)
+            if result is not None:
+                kept[key] = result
+        return kept
+    if isinstance(value, list):
+        items = []
+        for inner in value:
+            result = team_paths_left_out(inner, workdir_text, f"{at}[]", found)
+            if result is not None:
+                items.append(result)
+        return items
+    if isinstance(value, str):
+        if value.startswith(("/", "~")):
+            found.add(at)
+            return None
+        if value.startswith(WORKDIR_TOKEN) and ".." in value[len(WORKDIR_TOKEN):].replace("\\", "/").split("/"):
+            found.add(at)
+            return None
+    return value
 
 
 def default_project_skill(workdir, skills):
@@ -809,16 +1044,47 @@ def apply_project_json(workdir, project, link, skills):
     An environment with no config here gets a new one in <workDir>/config/
     (linked into environments/), its personal fields REPLACE_ME, listed as
     asks. An environment only this machine has is left as it is.
+
+    project.json comes from the team repo: it is checked first (shape, simple
+    product and environment names, every new file inside <workDir>/config),
+    and on any problem nothing is written (LinkError). Keys that belong to this
+    machine (workDir, projectSkill, sharedRepo, product, environment) are never
+    taken from it, a path pointing outside the workDir is treated as personal,
+    and a code repo URL that isn't https, ssh or git@ is left out with a note.
     """
+    problem = project_json_problem(project)
+    if problem:
+        raise LinkError(f"the team's {PROJECT_JSON} can't be used: {problem}; nothing here was changed")
     product = str(project.get("product") or expand(workdir).name)
     existing = {}
     for path, data in product_configs(workdir):
         existing[environment_name(path, data)] = (path, data)
+    config_dir = expand(workdir) / "config"
+    planned = {}
+    for name in (project.get("environments") or {}):
+        if name in existing:
+            continue
+        problem = simple_name_problem(product, "product name")
+        if problem:
+            raise LinkError(f"the team's {PROJECT_JSON} can't be used: {problem}; nothing here was changed")
+        real = config_dir / f"{product}-{name}.json"
+        if not is_inside(real, config_dir) or real.is_symlink():
+            raise LinkError(f"the config for environment {name} would be written to {real}, outside "
+                            f"{config_dir} (a symbolic link on the way); nothing here was changed")
+        planned[name] = real
     workdir_text = home_form(workdir)
     results = []
     for name, shared in (project.get("environments") or {}).items():
         old_path, old = existing.get(name, (None, {}))
-        body = {key: value for key, value in shared.items() if key not in ("personalFields", "codeRepos")}
+        notes = []
+        left_out = set()
+        body = {key: value for key, value in shared.items()
+                if key not in ("personalFields", "codeRepos") and key not in NEVER_FROM_TEAM}
+        ignored = sorted(key for key in shared if key in NEVER_FROM_TEAM)
+        if ignored:
+            notes.append(f"left out of the team's {PROJECT_JSON} for {name}: {', '.join(ignored)} (set on this "
+                         "machine only)")
+        body = team_paths_left_out(body, workdir_text, "", left_out)
         new = {"product": product, "environment": name, "workDir": workdir_text}
         skill = old.get("projectSkill") or default_project_skill(workdir, skills)
         if skill:
@@ -828,7 +1094,10 @@ def apply_project_json(workdir, project, link, skills):
         old_personal = set()
         strip_value({k: v for k, v in old.items() if k not in ("product", "environment")},
                     workdir, old_personal, {}, "")
-        for dotted in sorted(set(shared.get("personalFields") or []) | old_personal):
+        for dotted in sorted(left_out):
+            notes.append(f"{name}: {dotted} in the team's {PROJECT_JSON} points outside the workDir; not taken "
+                         "(a path outside the workDir is personal)")
+        for dotted in sorted(set(shared.get("personalFields") or []) | old_personal | left_out):
             value = get_dotted(old, dotted)
             if value is not None:
                 set_dotted(new, dotted, value)
@@ -839,21 +1108,32 @@ def apply_project_json(workdir, project, link, skills):
             elif old_path is None:
                 set_dotted(new, dotted, REPLACE_ME)
                 asks.append(dotted)
+        clones = {}
+        for dotted, url in (shared.get("codeRepos") or {}).items():
+            if isinstance(url, str) and not url.startswith("-") and CODE_REPO_URL.fullmatch(url):
+                clones[str(dotted)] = url
+            else:
+                notes.append(f"{name}: codeRepos {dotted} isn't an https, ssh or git@ URL; left out")
         if link is not None:
             new["sharedRepo"] = link.as_block()
         created = old_path is None
         if created:
-            real = expand(workdir) / "config" / f"{product}-{name}.json"
+            real = planned[name]
             write_config(real, new)
             ENV_DIR.mkdir(parents=True, exist_ok=True)
             link_path = ENV_DIR / real.name
-            if not link_path.exists():
+            if link_path.is_symlink() and os.path.realpath(str(link_path)) != os.path.realpath(str(real)):
+                notes.append(f"{link_path} already links to {os.readlink(str(link_path))}; left as it is, link it "
+                             f"to {real} by hand when that one is stale")
+            elif link_path.exists() and not link_path.is_symlink():
+                notes.append(f"{link_path} is already a file; left as it is (the new config is {real})")
+            elif not link_path.is_symlink():
                 link_path.symlink_to(real)
             old_path = link_path
         else:
             write_config(old_path, new)
         results.append(AppliedConfig(environment=name, path=old_path, created=created, asks=asks,
-                                     clones=dict(shared.get("codeRepos") or {})))
+                                     clones=clones, notes=notes))
     return results
 
 
@@ -999,10 +1279,7 @@ def save_record(record, link):
                  "localOnly: environments a colleague removed from the team repo that stay here "
                  "(decided false: the user wasn't asked yet), left out of project.json while unchanged.",
     }
-    path = record_path(record.workdir)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    write_atomic(record_path(record.workdir), json.dumps(data, indent=2) + "\n")
 
 
 def clone_head(clone):
