@@ -72,11 +72,14 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    `api` scope) and offer to save it with
    `configure-project/scripts/env_secrets.py set NAME --user` (hidden
    prompt). Without one, publishing prints the link to open the pull request.
-3. **Clone once:** `team_repo.py clone --url URL --dir DIR`, suggesting
-   `~/Projects/<repo name>` (a guess: next to the working directories). An
-   existing clone of the same repo is reused. The clone stays on the team
-   branch (ask which branch when the repo has several; the default branch
-   is suggested).
+3. **Clone once:** `team_repo.py clone --url URL --dir DIR [--branch
+   NAME]`, suggesting `~/Projects/<repo name>` (a guess: next to the
+   working directories). The clone stays on the team branch: when step 1
+   listed several branches, ask which one is the team's (the default branch
+   from step 1 suggested first) and pass it as `--branch`; without it the
+   remote's default branch is used. An existing clone of the same repo is
+   reused; one on another branch is refused (products linked to it sync
+   that branch), so another branch needs its own `--dir`.
 4. **Empty repo** (no branches): follow "Creating a team repo".
 5. **Products** (`team_repo.py products --clone DIR`), for each:
    - not on this machine: ask "Do you work on PRODUCT?" and on a yes follow

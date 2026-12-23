@@ -10,9 +10,11 @@ Usage:
   team_repo.py branches URL
       the repo's branches and default branch (git ls-remote), its host and how
       pull requests will be opened from this machine
-  team_repo.py clone --url URL [--dir DIR]
+  team_repo.py clone --url URL [--dir DIR] [--branch NAME]
       clones the repo once (default ~/Projects/<repo name>); an existing clone
-      of the same repo is reused. Prints the products in its products.json
+      of the same repo is reused. --branch is the team branch the clone stays
+      on (default: the remote's default branch; ignored for an empty repo,
+      where `create` names it). Prints the products in its products.json
   team_repo.py products --clone DIR [--json]
       the products in products.json and, for each, whether this machine has it
       linked, configured but not linked (same Jira prefix or name), or not at all
@@ -108,19 +110,38 @@ def command_branches(url):
     return EXIT_OK
 
 
-def command_clone(url, folder):
+def check_branch_exists(url, branch):
+    """Stops when the remote has branches but not this one; an empty repo has none yet, so any name passes."""
+    try:
+        _default, branches = git_hosts.remote_branches(url)
+    except git_hosts.HostError as error:
+        raise TeamRepoError(str(error), EXIT_GIT) from error
+    if branches and branch not in branches:
+        raise TeamRepoError(f"{url} has no branch {branch}; its branches: {', '.join(branches)}")
+    return bool(branches)
+
+
+def command_clone(url, folder, branch):
     url = git_hosts.normalise_url(url)
     target = pl.expand(folder) if folder else Path.home() / "Projects" / repo_name(url)
     if (target / ".git").exists():
         existing = origin_url(target)
         if not git_hosts.same_remote(existing, url):
             raise TeamRepoError(f"{target} is a clone of {existing}, not {url}; choose another folder")
+        current = current_branch(target)
+        if branch and branch != current:
+            # Linked products sync the branch the clone is on, so it is never switched under them.
+            raise TeamRepoError(f"{target} is already a clone of this repo on {current}, not {branch}; "
+                                f"clone {branch} into another folder (--dir)")
         print(f"reused: {target} (already a clone of this repo)")
     elif target.exists() and any(target.iterdir()):
         raise TeamRepoError(f"{target} exists and isn't empty; choose another folder")
     else:
+        command = ["git", "clone", "--quiet"]
+        if branch and check_branch_exists(url, branch):
+            command += ["--branch", branch]
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(["git", "clone", "--quiet", url, str(target)], capture_output=True, text=True,
+        result = subprocess.run(command + [url, str(target)], capture_output=True, text=True,
                                 timeout=600)
         if result.returncode != 0:
             kind = git_hosts.host_kind(url)
@@ -465,6 +486,7 @@ def parse_arguments(argv):
     clone = commands.add_parser("clone")
     clone.add_argument("--url", required=True)
     clone.add_argument("--dir")
+    clone.add_argument("--branch", help="the team branch to stay on (default: the remote's default branch)")
     products = commands.add_parser("products")
     products.add_argument("--clone", required=True)
     products.add_argument("--json", action="store_true")
@@ -502,7 +524,7 @@ def run(arguments):
     if command == "branches":
         return command_branches(arguments.url)
     if command == "clone":
-        return command_clone(arguments.url, arguments.dir)
+        return command_clone(arguments.url, arguments.dir, arguments.branch)
     if command == "products":
         return command_products(arguments.clone, arguments.json)
     if command == "create":
