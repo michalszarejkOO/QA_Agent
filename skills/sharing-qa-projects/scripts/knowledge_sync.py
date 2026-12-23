@@ -48,7 +48,8 @@ Usage:
       changes on top of that request's branch and pushes it (no new pull
       request; the branch is fetched first and never force-pushed: when it
       has commits this machine didn't send, or the push isn't a fast-forward,
-      it stops with exit 3 and offers --new-request), ask stops with exit 3
+      it stops with exit 3 and offers --new-request; its file list says what
+      changed since this machine's last push to that branch), ask stops with exit 3
       and an "ask:" line, new always opens a new one. --to-request and
       --new-request override the setting once. The dry run says which way
       it goes. Never pushes the team branch. Run it only after the user's yes.
@@ -175,6 +176,11 @@ OUTGOING_NEW = "new here"
 OUTGOING_CHANGED = "changed here"
 OUTGOING_DELETED = "removed here"
 WAITING = "waiting in your pull request"
+# What a commit added to this machine's open pull request does to a file, against
+# what this machine last pushed to that request's branch (not the team branch).
+SINCE_PUSH_NEW = "new since your last push"
+SINCE_PUSH_CHANGED = "changed since your last push"
+SINCE_PUSH_REMOVED = "removed since your last push"
 CONFLICT = "changed on both sides"
 
 INCOMING = (INCOMING_NEW, INCOMING_CHANGED, INCOMING_DELETED)
@@ -1690,13 +1696,34 @@ def describe_target(product, branch, choice, own):
     print(f"pull request: {git_hosts.describe_access(kind, product.link.url)}")
 
 
+def labels_since_last_push(product, branch, outgoing):
+    """{key: label} of the files a commit adds to the open request, against that request's branch as last pushed.
+
+    The request's branch already holds what this machine sent before, so a file
+    is "new since your last push" only when that branch doesn't have it yet.
+    """
+    clone = product.link.clone
+    labels = {}
+    for entry in outgoing:
+        name = entry.repo_path.relative_to(clone).as_posix()
+        on_branch = pl.git(clone, "cat-file", "-e", f"origin/{branch}:{name}").returncode == 0
+        if entry.local.data is None:
+            labels[entry.key] = SINCE_PUSH_REMOVED
+        elif on_branch:
+            labels[entry.key] = SINCE_PUSH_CHANGED
+        else:
+            labels[entry.key] = SINCE_PUSH_NEW
+    return labels
+
+
 def describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update=None,
-                     choice=NEW_REQUEST, own=None, reverted=()):
-    """What a publish would do, for the user's yes."""
+                     choice=NEW_REQUEST, own=None, reverted=(), labels=None):
+    """What a publish would do, for the user's yes. labels: {key: label} replacing a file's state (labels_since_last_push)."""
+    labels = labels or {}
     print(f"publish {product.workdir} to {product.link.url}")
     describe_target(product, branch, choice, own)
     for entry in outgoing:
-        print(f"  {entry.key}: {entry.state}")
+        print(f"  {entry.key}: {labels.get(entry.key, entry.state)}")
     for entry in reverted:
         print(f"  {entry.key}: back to the team's version (changed back here after it was sent)")
     if products_update is not None:
@@ -1745,11 +1772,13 @@ def copy_out(product, entry):
     return target
 
 
-def commit_message(product, outgoing, products_update, batch, gitignore_update=None, reverted=()):
+def commit_message(product, outgoing, products_update, batch, gitignore_update=None, reverted=(), labels=None):
     """Title and body of the commit and the pull request; the batch's tasks, when there are any, come first.
 
     reverted: files of the open request this commit puts back to the team's version.
+    labels: {key: label} replacing a file's state (a commit added to the open request).
     """
+    labels = labels or {}
     name = pl.product_name(product.workdir)
     folders = sorted({entry.key.split("/")[0] for entry in list(outgoing) + list(reverted)})
     if products_update is not None:
@@ -1757,7 +1786,7 @@ def commit_message(product, outgoing, products_update, batch, gitignore_update=N
     if gitignore_update is not None:
         folders.append(pl.GITIGNORE)
     title = f"{name}: knowledge update ({', '.join(folders)})"
-    lines = [f"- {entry.key}: {entry.state}" for entry in outgoing]
+    lines = [f"- {entry.key}: {labels.get(entry.key, entry.state)}" for entry in outgoing]
     lines += [f"- {entry.key}: back to the team's version" for entry in reverted]
     if products_update is not None:
         lines.append(f"- {pl.PRODUCTS_JSON}: {name} entry")
@@ -1929,8 +1958,11 @@ def command_publish(workdir, dry_run, title_override, max_kb, override=None):
         if (product.link.clone / name).is_symlink():
             problems.append(f"{name}: a symbolic link in the team repo; QA_Agent never writes through one (ask "
                             "the colleague who added it to replace it with the file)")
+    labels = {}
+    if choice == ADD_TO_REQUEST:
+        labels = labels_since_last_push(product, own.branch, outgoing)
     describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update,
-                     choice, own, reverted)
+                     choice, own, reverted, labels)
     if problems:
         return EXIT_GATE
     if choice == ASK_ABOUT_REQUEST:
@@ -1941,7 +1973,7 @@ def command_publish(workdir, dry_run, title_override, max_kb, override=None):
     if dry_run:
         print("dry run: nothing copied, committed or pushed")
         return EXIT_OK
-    title, body = commit_message(product, outgoing, products_update, batch, gitignore_update, reverted)
+    title, body = commit_message(product, outgoing, products_update, batch, gitignore_update, reverted, labels)
     if title_override:
         title = title_override
     clone = product.link.clone
