@@ -53,7 +53,7 @@ options:
 
 | Option | Writes |
 | --- | --- |
-| **ask** (suggested to start with) | nothing: every action asks the first time, and "Yes, always" / "No, never ask" save the answer for that one action |
+| **ask** (suggested to start with) | all seven → `ask` (the same as the default, but written, so the file exists and migration `015-preferences` doesn't ask again); every action asks, and "Yes, always" / "No, never ask" save the answer for that one action |
 | **auto**: "The agent does everything itself and only asks at the end whether to add what it learned to the testing knowledge and the domain knowledge" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask` |
 | **never**: the agent does the work (test, comment draft, bug drafts, collection) and keeps everything in the chat and on disk; it publishes, posts and files nothing and doesn't ask | all seven → `never` |
 | **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in questions of up to four; `updateProjectSkill` and `updateDomainKnowledge` suggest `ask` |

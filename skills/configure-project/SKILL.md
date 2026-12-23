@@ -96,8 +96,9 @@ repo's `skills/` or `agents/`.
      the same skill after the products are configured (end of step 3); its
      step 5 asks the same sharing settings.
    Step 7 then marks migrations `024-project-repository`,
-   `031-pull-knowledge-before-task` and `032-knowledge-batch` applied
-   (their "Fresh install" is skip: this step asks the same).
+   `031-pull-knowledge-before-task` and `032-knowledge-batch` applied,
+   on any run that asked this step (their "Fresh install" is skip: this
+   step asks the same).
 
 3. **Configure one product at a time.** Ask "which product/repo do you want to
    configure first?" then follow
@@ -134,11 +135,24 @@ repo's `skills/` or `agents/`.
    one, or after `/clear`; or the next one when there was none that day), and if there's something new, Claude asks
    whether to see what's new and update; nothing is pulled without a yes.
 
-5b. **Choose what runs by itself.** Skip if
-   `environments/qa-agent-preferences.json` already exists (show it with
-   `scripts/preferences.py show`). Otherwise ask one question with tappable
-   options: "Co agent ma robić po teście bez pytania?" (in the user's
-   language), the four options in
+5b. **Choose what runs by itself.** Start with `scripts/preferences.py
+   show`. Which questions come depends on what the file already holds:
+
+   | Question | Asked |
+   | --- | --- |
+   | What runs by itself (the four options) and the permission groups | only when `environments/qa-agent-preferences.json` doesn't exist |
+   | `askDomainQuestions` | when it isn't in `actions` |
+   | `remindPoTeamQuestions` | when it isn't in `actions` |
+   | `planGates` | when it isn't in `actions` |
+   | `assignTicket` | when it isn't in `actions` |
+   | `mobile.connection` | when a product has a mobile surface and it isn't set |
+   | `updateLocalApp` | when a product's `api.client` is `postman` or `bruno` and it isn't in `actions` |
+
+   A question that isn't asked is shown with its current value from
+   `show`. Every answer is saved right away, before step 7 marks the
+   migration that asks the same thing.
+   The main question, tappable: "Co agent ma robić po teście bez
+   pytania?" (in the user's language), the four options in
    [references/preferences.md](./references/preferences.md), "Choosing in the
    setup wizard", each with its one-sentence description:
    - **ask** (suggested to start with): asks before every action that leaves
@@ -167,36 +181,27 @@ repo's `skills/` or `agents/`.
    `scripts/preferences.py permissions --apply` if they picked any group, and
    say they can change any of it later by saying "zmień ustawienia QA_Agent" /
    "change my QA_Agent preferences".
-   Then ask about the open domain questions, here and not at the end, so the
-   answer is saved before step 7 marks migration `022-domain-knowledge`
-   applied: the domain notes keep what only a person can settle (spec and app
+   Then ask about the open domain questions: the domain notes keep what only a person can settle (spec and app
    disagree, nothing says how it should work) in `open-questions.md`, and a
    reminder when Claude starts can bring the ones for the user. "Czy
    przypominać o pytaniach, które czekają na Twoją odpowiedź?": **ask**
    (suggested: at most once a day, offer to go through them) / `auto` (start
    asking them at the first reply) / `never` (only when you say "zadaj mi
    pytania domenowe"). Save with `scripts/preferences.py set
-   askDomainQuestions <value>`. Ask this even when the preferences file
-   already exists but has no `askDomainQuestions` in `actions`.
+   askDomainQuestions <value>`.
    Right after it, ask about the questions for the PO and the team
    (`remindPoTeamQuestions`, same reference, "Choosing in the setup wizard"),
    with one line on why: they otherwise wait until someone asks for them; a
    regular list keeps them on the refinement agenda. "Jak często przypominać o
    pytaniach do PO i zespołu?": **weekly** (suggested, the same as when
    nothing is set) / `daily` / `never` (only when you ask). Save with
-   `scripts/preferences.py set remindPoTeamQuestions <value>`, here too
-   before step 7 marks migration `030-remind-po-team-questions` applied. Ask
-   this even when the preferences file already exists but has no
-   `remindPoTeamQuestions` in `actions`.
+   `scripts/preferences.py set remindPoTeamQuestions <value>`.
    Then ask about the gates (`planGates`, same reference, "Choosing in the
    setup wizard"): **ask** (suggested, the same as when nothing is set; asks
    before each gate), **auto** (an independent read-only agent checks the
    plan, the test data and the environment before a test, and the results
    before the report, without asking) or **never**. Save it
-   with `scripts/preferences.py set planGates <auto|ask|never>`, here too
-   before step 7 marks migration `025-plan-gates` applied. Ask this even
-   when the preferences file already exists but has no `planGates` in
-   `actions`.
+   with `scripts/preferences.py set planGates <auto|ask|never>`.
    Then ask how a ticket gets assigned to the tester at the start of a test
    (`assignTicket`, same reference, "Choosing in the setup wizard"), "Jak
    przypisywać ticket do Ciebie na początku testu?": **link** (suggested, the
@@ -207,24 +212,20 @@ repo's `skills/` or `agents/`.
    after your yes through the Jira REST API with your own API token, so the
    history shows only you) or `never` (no check). Save it with
    `scripts/preferences.py set assignTicket <link|connector|api|never>`; on
-   `api`, set up the token as that section says. Here too before step 7 marks
-   migration `027-assign-ticket` applied. Ask this even when the preferences
-   file already exists but has no `assignTicket` in `actions`.
+   `api`, set up the token as that section says.
    If any product has a mobile surface (a `surfaces.*.platform`), also ask how
    physical devices are reached (`mobile.connection`, see
    [references/preferences.md](./references/preferences.md), "Mobile devices"):
    Wi-Fi first with the cable as fallback (suggested), cable first with Wi-Fi as
    fallback, Wi-Fi only, or cable only. Save it with
-   `scripts/preferences.py connection <order>`. Ask this even when the
-   preferences file already exists but has no `mobile.connection`.
+   `scripts/preferences.py connection <order>`.
    If any product's `api.client` is `postman` or `bruno`, also ask how its
    collection reaches the app after a publish (`updateLocalApp`, see
    [references/preferences.md](./references/preferences.md), "Choosing in the
    setup wizard"): **manual** (suggested; you import it, with Replace in
    Postman) or **auto** (the agent replaces it in Postman or Bruno, same names,
    no import). Save it with `scripts/preferences.py set updateLocalApp
-   <never|auto>`. Ask this even when the preferences file already exists but
-   has no `updateLocalApp` in `actions`.
+   <never|auto>`.
 
 6. **Offer folder access from anywhere.** Ask whether Claude may read and write
    the working directories and repo path(s) just configured without asking, from
@@ -244,8 +245,27 @@ repo's `skills/` or `agents/`.
    Run each printed migration now as a wizard, the way `updating-qa-agent` does
    (its step 3): read the file, run "Is it needed", then "Steps" (explain, ask with
    the suggested default), then "Verify", and mark it applied with
-   `migrations.py mark <id>`. When products already existed, leave migrations to
-   the `updating-qa-agent` skill instead.
+   `migrations.py mark <id>`. When products already existed, leave the
+   other migrations to the `updating-qa-agent` skill.
+   On every run, first install or not, then mark the migrations this run
+   already asked, so `updating-qa-agent` never asks them again. For each
+   row whose step asked its question in this run and whose migration
+   `migrations.py status` shows as `PENDING`: run the migration's "Is it
+   needed"; when it is no longer needed, `migrations.py mark <id>`; when it
+   still is (it has more to do than this question), leave it for
+   `updating-qa-agent` and say so.
+
+   | Asked in | Migration |
+   | --- | --- |
+   | step 2b (any answer, also "no") | `024-project-repository`, when `environments/project-repo.json` (its older test version) doesn't exist: marked even though no product has `sharedRepo` after a "no", because once answered it isn't asked again |
+   | step 2b, "The sharing settings" | `031-pull-knowledge-before-task`, `032-knowledge-batch` |
+   | step 5b, the main question | `015-preferences` |
+   | step 5b, `askDomainQuestions` | `022-domain-knowledge` |
+   | step 5b, `remindPoTeamQuestions` | `030-remind-po-team-questions` |
+   | step 5b, `planGates` | `025-plan-gates` |
+   | step 5b, `assignTicket` | `027-assign-ticket` |
+   | step 5b, `mobile.connection` | `017-mobile-connection-order` |
+   | step 5b, `updateLocalApp` | `020-update-local-app` |
 
 8. **Post-setup check.** Run the `checking-qa-agent` skill and include its report:
    it shows what's still missing on this machine (tools, playwright-video, Jira
