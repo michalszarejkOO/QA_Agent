@@ -190,7 +190,7 @@ Wi-Fi". Simulators and emulators don't use it.
 `sharing` matters only for products linked to a team knowledge repo
 (`sharedRepo` in their config, `sharing-qa-projects` skill). Read or set it
 with `preferences.py sharing [--pull MODE] [--publish-when WHEN]
-[--pull-before-task MODE]`.
+[--pull-before-task MODE] [--batch-remind-every N]`.
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
@@ -198,12 +198,15 @@ with `preferences.py sharing [--pull MODE] [--publish-when WHEN]
 | | `ask` | Claude asks before pulling |
 | | `notify` | Claude only says there is something new |
 | | `manual` | Nothing at session start; you pull by asking |
-| `sharing.publishWhen` | `task-end` (default) | At the end of a task that changed the knowledge (a ticket run, test cases, domain findings), Claude offers to publish it as a pull request ("Offering to publish the knowledge" below) |
+| `sharing.publishWhen` | `task-end` (default) | At the end of a task that changed the knowledge (a ticket run, test cases, domain findings), Claude offers to publish it as a pull request: send now, add to the batch and send later, or don't send ("Offering to publish the knowledge" below) |
+| | `batch` | No question after a task: it is added to the knowledge batch and Claude says so in one line; the batch goes out as one pull request on your yes, when the count reminder or the next-day reminder asks, or when you say "wyślij paczkę wiedzy" |
 | | `next-day` | At the first session of a day, Claude offers what wasn't published before |
 | | `manual` | Only when you ask |
 | `sharing.pullBeforeTask` | `always` (default) | Before a task reads a ticket (a ticket test, a retest, test cases, refinement questions, the domain notes), Claude pulls what the team changed for that product since your last pull and says it in one line; silent when nothing is new (`sharing-qa-projects`, "Before a task") |
 | | `ask` | Claude asks before pulling |
 | | `never` | Only the session-start pull (`sharing.pull`) |
+| `sharing.batchRemindEvery` | `3` (default) | After 3 tasks added to the knowledge batch since the last reminder, Claude asks "Send the knowledge batch (3 tasks) as a pull request now?"; a "later" starts the count again. Any whole number up to 100 works the same |
+| | `0` | Never by count; only the reminder at the first session of the next day, which comes with any value when the batch holds a task from an earlier day |
 
 Publishing always asks first, whatever the setting; open pull requests from
 colleagues are offered for review at session start unless `pull` is `manual`.
@@ -302,15 +305,31 @@ added on request. It comes after the files are written and committed, so the
 check sees this task's changes.
 
 1. Only for a product whose config has a `sharedRepo` and whose
-   `sharing.publishWhen` (`preferences.py sharing`) is `task-end`, the
-   default. `next-day` and `manual`: say nothing here.
+   `sharing.publishWhen` (`preferences.py sharing`) is `task-end` (the
+   default) or `batch`. `next-day` and `manual`: say nothing here.
 2. Run
    `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/knowledge_sync.py status --workdir <workDir>`.
    Nothing under "goes out with publish": say nothing.
-3. Otherwise offer to publish those files as a pull request
-   (`sharing-qa-projects`, "Publishing"). Nothing goes out without a yes;
-   a no is recorded there (`knowledge_sync.py offered`), so the next-day
-   reminder doesn't repeat it today.
+3. **`task-end`:** ask (tappable options, in the user's language), naming
+   the files:
+   - **Send now as a pull request**: `sharing-qa-projects`, "Publishing"
+     (dry run, the check, then the push). With a batch waiting, its tasks
+     go in the same pull request.
+   - **Add to the batch, send later**: nothing leaves the machine;
+     `knowledge_sync.py batch add --workdir <workDir> --task ABC-123`
+     (the ticket key, or a short label for a task without one) and say its
+     line, e.g. "Knowledge batch for acme: 2 tasks (ABC-101, ABC-123), sent
+     on your yes". For testing several tickets and sharing once.
+   - **Don't send**: `knowledge_sync.py offered --workdir <workDir>`, so the
+     next-day reminder doesn't repeat it today.
+4. **`batch`:** no question. Run the same `batch add` and say its line.
+5. **The count reminder** (both 3 and 4): when `batch add` ends with exit 3
+   and an `ask:` line, ask "Send the knowledge batch (N tasks) as a pull
+   request now?" (**Send** / Later). Send: "Publishing"; later:
+   `knowledge_sync.py batch later --workdir <workDir>`, and the question
+   comes again after the next `sharing.batchRemindEvery` tasks (or at the
+   first session of the next day). Details: `sharing-qa-projects`, "The
+   knowledge batch".
 
 ## Claude Code permissions
 

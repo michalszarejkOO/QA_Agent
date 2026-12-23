@@ -51,12 +51,25 @@ Usage:
       out of project.json and not asked about again until its config changes.
   knowledge_sync.py hook                               SessionStart hook (every linked product)
   knowledge_sync.py offered --workdir DIR              records that publishing was offered today
+  knowledge_sync.py batch add --workdir DIR --task ABC-101 [--note TEXT]
+      adds a finished task to the product's knowledge batch: the files this
+      machine changed since the batch last looked, under that task. Nothing
+      is copied, committed or pushed. Exit 3 with an "ask:" line when the
+      batch reached sharing.batchRemindEvery tasks since the last reminder.
+  knowledge_sync.py batch show  --workdir DIR [--json]  the batch's tasks and its reminder counter
+  knowledge_sync.py batch later --workdir DIR           the user deferred the reminder: counter back to 0
+  knowledge_sync.py batch clear --workdir DIR           forgets the batch (the files stay, unpublished)
+      A successful publish sends everything that differs anyway, lists the
+      batch's tasks in the pull request and clears the batch.
 
 Settings (preferences file, `sharing`): pull auto | ask | notify | manual,
-publishWhen task-end | next-day | manual, pullBeforeTask always | ask | never.
+publishWhen task-end | next-day | batch | manual, pullBeforeTask always | ask |
+never, batchRemindEvery N (default 3, 0: only the next-day reminder).
+The batch lives in ~/.claude/environments/knowledge-sync/batches/, never in
+the workDir or the team repo.
 Exit codes: 0 done, 1 usage or
 config problem, 2 git or host failed, 3 a decision is needed (conflict, or
-pull first), 4 the secret, name or size check stopped a publish.
+pull first, or a batch reminder), 4 the secret, name or size check stopped a publish.
 Stdlib only, works on macOS system Python 3.9.
 """
 import argparse
@@ -93,7 +106,10 @@ EXIT_DECISION = 3
 EXIT_GATE = 4
 
 PULL_MODES = ("auto", "ask", "notify", "manual")
-PUBLISH_WHEN = ("task-end", "next-day", "manual")
+PUBLISH_WHEN = ("task-end", "next-day", "batch", "manual")
+BATCH_DIR = pl.SYNC_DIR / "batches"
+BATCH_REMIND_EVERY = 3
+BATCH_REMIND_MAX = 100
 PULL_BEFORE_TASK = ("always", "ask", "never")
 DOMAIN_FOLDER = "domain-knowledge"
 TESTING_FOLDER = "testing-knowledge"
@@ -180,6 +196,21 @@ def pull_before_task_setting():
     if sharing.get("pullBeforeTask") in PULL_BEFORE_TASK:
         return sharing["pullBeforeTask"]
     return "always"
+
+
+def batch_remind_every_setting():
+    """sharing.batchRemindEvery from the preferences file: tasks between batch reminders, default 3, 0 never."""
+    try:
+        data = json.loads(PREFERENCES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return BATCH_REMIND_EVERY
+    sharing = data.get("sharing") if isinstance(data.get("sharing"), dict) else {}
+    value = sharing.get("batchRemindEvery")
+    if isinstance(value, bool) or not isinstance(value, int):
+        return BATCH_REMIND_EVERY
+    if value < 0 or value > BATCH_REMIND_MAX:
+        return BATCH_REMIND_EVERY
+    return value
 
 
 # ---------------------------------------------------------------- loading a product
@@ -409,11 +440,15 @@ def command_status(workdir, no_fetch, as_json):
     if as_json:
         print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
                           "removedByColleague": product.record.undecided_environments(),
+                          "batch": load_batch(workdir).task_names(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
     else:
         print_states(states, product)
         print_removed_environments(product)
+        batch = load_batch(workdir)
+        if batch.tasks:
+            print(f"{batch.summary(pl.product_name(product.workdir))}, sent on your yes (batch show)")
     return EXIT_OK
 
 
@@ -879,7 +914,7 @@ def products_json_with_entry(product):
     return data
 
 
-def describe_publish(product, outgoing, products_update, problems, branch):
+def describe_publish(product, outgoing, products_update, problems, branch, batch):
     """What a publish would do, for the user's yes."""
     kind = git_hosts.host_kind(product.link.url, product.link.host)
     print(f"publish {product.workdir} to {product.link.url}")
@@ -892,6 +927,10 @@ def describe_publish(product, outgoing, products_update, problems, branch):
     for folder in (root.local for root in pl.shared_roots(product.workdir, product.link, product.skills)):
         for name in pl.secrets_files_under(folder):
             print(f"  kept local: {folder.name}/{name} (secrets file)")
+    if batch.tasks:
+        print(f"{batch.summary(pl.product_name(product.workdir))}; listed in the pull request, cleared after it:")
+        for line in batch_lines(batch):
+            print(f"  {line}")
     if problems:
         print("stopped by the check (fix the files, then publish again):")
         for line in problems:
@@ -914,8 +953,8 @@ def copy_out(product, entry):
     return target
 
 
-def commit_message(product, outgoing, products_update):
-    """Title and body of the commit and the pull request."""
+def commit_message(product, outgoing, products_update, batch):
+    """Title and body of the commit and the pull request; the batch's tasks, when there are any, come first."""
     name = pl.product_name(product.workdir)
     folders = sorted({entry.key.split("/")[0] for entry in outgoing})
     if products_update is not None:
@@ -924,7 +963,11 @@ def commit_message(product, outgoing, products_update):
     lines = [f"- {entry.key}: {entry.state}" for entry in outgoing]
     if products_update is not None:
         lines.append(f"- {pl.PRODUCTS_JSON}: {name} entry")
-    body = "Knowledge shared from QA_Agent (knowledge_sync.py publish).\n\n" + "\n".join(lines)
+    body = "Knowledge shared from QA_Agent (knowledge_sync.py publish).\n\n"
+    if batch.tasks:
+        body += "Tasks in this update and the files each changed:\n" + "\n".join(batch_lines(batch)) + "\n\n"
+        body += "Files:\n"
+    body += "\n".join(lines)
     return title, body
 
 
@@ -967,16 +1010,19 @@ def command_publish(workdir, dry_run, title_override, max_kb):
             print(f"nothing new to publish; {len(waiting)} file(s) wait in your open pull request")
         else:
             print("nothing to publish: the team repo has everything this machine has")
+        if not dry_run and clear_batch(workdir):
+            print("knowledge batch cleared: its changes are already in the team repo or a pull request")
         return EXIT_OK
     branch = branch_name(product)
+    batch = load_batch(workdir)
     problems = gate(outgoing, max_kb * 1024)
-    describe_publish(product, outgoing, products_update, problems, branch)
+    describe_publish(product, outgoing, products_update, problems, branch, batch)
     if problems:
         return EXIT_GATE
     if dry_run:
         print("dry run: nothing copied, committed or pushed")
         return EXIT_OK
-    title, body = commit_message(product, outgoing, products_update)
+    title, body = commit_message(product, outgoing, products_update, batch)
     if title_override:
         title = title_override
     pl.git_ok(product.link.clone, "switch", "--quiet", "-c", branch)
@@ -1001,6 +1047,8 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(), "files": files})
     product.record.offered_on = date.today().isoformat()
     pl.save_record(product.record, product.link)
+    if clear_batch(workdir):
+        print(f"knowledge batch sent and cleared ({len(batch.tasks)} task(s))")
     print(f"pushed: {branch}")
     if how == "opened":
         print(f"pull request: {link}")
@@ -1101,9 +1149,10 @@ def save_hook_state(state):
 
 
 def hook_one(product, pull_mode, publish_when, user, context):
-    """Session-start work for one product: pull or report, colleagues' requests, the next-day offer."""
+    """Session-start work for one product: batch reminder, pull or report, colleagues' requests, next-day offer."""
     name = pl.product_name(product.workdir)
     script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'}"
+    reminded = batch_reminder(product, name, script, context)
     if pull_mode != "manual":
         require_clean_clone(product.link)
         fetch(product.link, timeout=15)
@@ -1147,7 +1196,7 @@ def hook_one(product, pull_mode, publish_when, user, context):
             listed = "; ".join(f"{request.number} {request.title} by {request.author or '?'}" for request in requests)
             context.append(f"{name}: colleagues' knowledge pull requests are open: {listed}. Offer to review "
                            "them and merge after the user's yes (sharing-qa-projects, \"Colleagues' pull requests\").")
-    if publish_when == "next-day" and product.record.offered_on != date.today().isoformat():
+    if not reminded and publish_when == "next-day" and product.record.offered_on != date.today().isoformat():
         outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
         if outgoing:
             context.append(f"{name}: {len(outgoing)} knowledge file(s) of this machine aren't shared yet "
@@ -1157,12 +1206,32 @@ def hook_one(product, pull_mode, publish_when, user, context):
             pl.save_record(product.record, product.link)
 
 
+def batch_reminder(product, name, script, context):
+    """The next-day reminder of a waiting batch: once a day, when a task in it is from an earlier day.
+
+    Returns True when it reminded (the next-day offer then has nothing to add).
+    """
+    batch = load_batch(product.workdir)
+    today = date.today().isoformat()
+    if not batch.tasks or batch.reminded_on == today or not batch.has_older_than_today():
+        return False
+    context.append(f"{batch.summary(name)} wait to be published as one pull request. Ask \"Send the knowledge "
+                   f"batch ({len(batch.tasks)} tasks) as a pull request now?\" (send / later). Send: "
+                   f"sharing-qa-projects, \"Publishing\" ({script} publish --workdir {product.workdir} --dry-run "
+                   f"first); later: {script} batch later --workdir {product.workdir}.")
+    batch.reminded_on = today
+    save_batch(batch)
+    product.record.offered_on = today
+    pl.save_record(product.record, product.link)
+    return True
+
+
 def command_hook():
     linked = pl.linked_products()
     if not linked:
         return EXIT_OK
     pull_mode, publish_when = sharing_settings()
-    if pull_mode == "manual" and publish_when != "next-day":
+    if pull_mode == "manual" and publish_when != "next-day" and not any_batch_waiting():
         return EXIT_OK
     state = load_hook_state()
     if time.time() - state.get("lastRun", 0) < HOOK_EVERY_SECONDS:
@@ -1195,6 +1264,221 @@ def command_offered(workdir):
     product.record.offered_on = date.today().isoformat()
     pl.save_record(product.record, product.link)
     print(f"offered today: {product.workdir}")
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------- the knowledge batch
+
+@dataclass
+class Batch:
+    """Finished tasks whose knowledge waits for one pull request, for one product.
+
+    tasks: [{"task": "ABC-101", "at": "2026-12-23 10:15", "note": "...", "files": [keys]}],
+    oldest first. seen: {key: sha or "deleted"} of the outgoing files the batch
+    already attributed to a task, so the next task gets only what it changed.
+    since_reminder: tasks added since the last count reminder. reminded_on: the
+    day of the last next-day reminder.
+    """
+    path: Path
+    workdir: str
+    tasks: List[dict]
+    seen: Dict[str, str]
+    since_reminder: int = 0
+    reminded_on: Optional[str] = None
+
+    def task_names(self):
+        """The task labels, oldest first."""
+        return [task.get("task", "?") for task in self.tasks]
+
+    def summary(self, name):
+        """'Knowledge batch for acme: 3 tasks (ABC-101, ABC-102, ABC-104)'."""
+        count = len(self.tasks)
+        noun = "task"
+        if count != 1:
+            noun = "tasks"
+        return f"Knowledge batch for {name}: {count} {noun} ({', '.join(self.task_names())})"
+
+    def has_older_than_today(self):
+        """True when a task in the batch was added before today."""
+        today = date.today().isoformat()
+        return any(str(task.get("at", ""))[:10] < today for task in self.tasks)
+
+
+def batch_path(workdir):
+    """The batch file of one workDir: next to its sync record, never in the workDir or the team repo."""
+    return BATCH_DIR / pl.record_path(workdir).name
+
+
+def load_batch(workdir):
+    """The product's batch; an empty one when there is none or the file is unreadable."""
+    path = batch_path(workdir)
+    empty = Batch(path=path, workdir=str(pl.expand(workdir)), tasks=[], seen={})
+    if not path.is_file():
+        return empty
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty
+    tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+    seen = data.get("seen") if isinstance(data.get("seen"), dict) else {}
+    since = data.get("sinceReminder")
+    if isinstance(since, bool) or not isinstance(since, int) or since < 0:
+        since = 0
+    return Batch(path=path, workdir=empty.workdir, tasks=tasks, seen=seen, since_reminder=since,
+                 reminded_on=data.get("remindedOn"))
+
+
+def save_batch(batch):
+    """Writes the batch (task labels, dates, file names and hashes, never file content)."""
+    BATCH_DIR.mkdir(parents=True, exist_ok=True)
+    data = {
+        "workDir": batch.workdir,
+        "tasks": batch.tasks,
+        "seen": batch.seen,
+        "sinceReminder": batch.since_reminder,
+        "remindedOn": batch.reminded_on,
+        "notes": "Knowledge batch (knowledge_sync.py batch): finished tasks whose knowledge waits to be "
+                 "published as one pull request after the user's yes. Local only; a publish clears it.",
+    }
+    temporary = batch.path.with_name(batch.path.name + ".tmp")
+    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(temporary, batch.path)
+
+
+def clear_batch(workdir):
+    """Removes the product's batch file; True when there was one."""
+    path = batch_path(workdir)
+    if path.is_file():
+        path.unlink()
+        return True
+    return False
+
+
+def any_batch_waiting():
+    """True when some product on this machine has tasks in its batch (the hook must then run)."""
+    if not BATCH_DIR.is_dir():
+        return False
+    for path in BATCH_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("tasks"):
+            return True
+    return False
+
+
+def files_changed_since_seen(batch, outgoing):
+    """Keys of the outgoing files whose content differs from what the batch last saw; updates batch.seen."""
+    changed = []
+    for entry in outgoing:
+        sha = entry.local.sha() or DELETED
+        if batch.seen.get(entry.key) != sha:
+            changed.append(entry.key)
+            batch.seen[entry.key] = sha
+    return changed
+
+
+def add_task(batch, task, note, files):
+    """Adds a task to the batch, or merges it into the entry of the same task (a second run of a ticket)."""
+    at = datetime.now().strftime("%Y-%m-%d %H:%M")
+    for existing in batch.tasks:
+        if existing.get("task") == task:
+            existing["at"] = at
+            for key in files:
+                if key not in existing.setdefault("files", []):
+                    existing["files"].append(key)
+            if note:
+                existing["note"] = note
+            return
+    entry = {"task": task, "at": at, "files": files}
+    if note:
+        entry["note"] = note
+    batch.tasks.append(entry)
+
+
+def batch_reminder_due(batch, remind_every):
+    """True when the batch reached the count reminder (remind_every 0: never by count)."""
+    if remind_every <= 0 or not batch.tasks:
+        return False
+    return batch.since_reminder >= remind_every
+
+
+def batch_lines(batch):
+    """One line per task: label, date, files and note, for show and the pull request body."""
+    lines = []
+    for task in batch.tasks:
+        files = ", ".join(task.get("files") or []) or "no file of its own (its changes were already in the batch)"
+        note = ""
+        if task.get("note"):
+            note = f" ({task['note']})"
+        lines.append(f"- {task.get('task', '?')}, {task.get('at', '?')}{note}: {files}")
+    return lines
+
+
+def command_batch_add(workdir, task, note):
+    product = load_product(workdir)
+    name = pl.product_name(product.workdir)
+    outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
+    batch = load_batch(workdir)
+    if not outgoing and not batch.tasks:
+        print(f"nothing to batch: {name} has no knowledge waiting to be published")
+        return EXIT_OK
+    files = files_changed_since_seen(batch, outgoing)
+    add_task(batch, task, note, files)
+    batch.since_reminder += 1
+    save_batch(batch)
+    product.record.offered_on = date.today().isoformat()
+    pl.save_record(product.record, product.link)
+    print(f"{batch.summary(name)}, sent on your yes")
+    remind_every = batch_remind_every_setting()
+    if batch_reminder_due(batch, remind_every):
+        print(f"ask: Send the knowledge batch ({len(batch.tasks)} tasks) as a pull request now? "
+              f"yes: publish (sharing-qa-projects, \"Publishing\"); later: "
+              f"knowledge_sync.py batch later --workdir {product.workdir}")
+        return EXIT_DECISION
+    return EXIT_OK
+
+
+def command_batch_show(workdir, as_json):
+    batch = load_batch(workdir)
+    remind_every = batch_remind_every_setting()
+    if as_json:
+        print(json.dumps({"workDir": batch.workdir, "tasks": batch.tasks, "sinceReminder": batch.since_reminder,
+                          "remindEvery": remind_every, "remindedOn": batch.reminded_on}, indent=1,
+                         ensure_ascii=False))
+        return EXIT_OK
+    if not batch.tasks:
+        print(f"the knowledge batch of {batch.workdir} is empty")
+        return EXIT_OK
+    print(batch.summary(pl.product_name(batch.workdir)))
+    for line in batch_lines(batch):
+        print(f"  {line}")
+    if remind_every > 0:
+        print(f"reminder after {remind_every} tasks: {batch.since_reminder} since the last one")
+    else:
+        print("reminder by count: off (batchRemindEvery 0); reminded at the first session of the next day")
+    return EXIT_OK
+
+
+def command_batch_later(workdir):
+    batch = load_batch(workdir)
+    batch.since_reminder = 0
+    if batch.tasks:
+        save_batch(batch)
+    remind_every = batch_remind_every_setting()
+    if remind_every > 0:
+        print(f"later: asked again after {remind_every} more tasks, or at the first session of the next day")
+    else:
+        print("later: asked again at the first session of the next day")
+    return EXIT_OK
+
+
+def command_batch_clear(workdir):
+    if clear_batch(workdir):
+        print(f"batch cleared: {pl.expand(workdir)} (the knowledge files stay; they go out with the next publish)")
+    else:
+        print(f"no batch for {pl.expand(workdir)}")
     return EXIT_OK
 
 
@@ -1238,7 +1522,30 @@ def parse_arguments(argv):
     commands.add_parser("hook")
     offered = commands.add_parser("offered")
     offered.add_argument("--workdir", required=True)
+    batch = commands.add_parser("batch")
+    batch_commands = batch.add_subparsers(dest="batch_command", required=True)
+    batch_add = batch_commands.add_parser("add")
+    batch_add.add_argument("--workdir", required=True)
+    batch_add.add_argument("--task", required=True)
+    batch_add.add_argument("--note")
+    batch_show = batch_commands.add_parser("show")
+    batch_show.add_argument("--workdir", required=True)
+    batch_show.add_argument("--json", action="store_true")
+    for simple in ("later", "clear"):
+        batch_simple = batch_commands.add_parser(simple)
+        batch_simple.add_argument("--workdir", required=True)
     return parser.parse_args(argv)
+
+
+def run_batch(arguments):
+    """The batch subcommands."""
+    if arguments.batch_command == "add":
+        return command_batch_add(arguments.workdir, arguments.task, arguments.note)
+    if arguments.batch_command == "show":
+        return command_batch_show(arguments.workdir, arguments.json)
+    if arguments.batch_command == "later":
+        return command_batch_later(arguments.workdir)
+    return command_batch_clear(arguments.workdir)
 
 
 def run(arguments):
@@ -1259,6 +1566,8 @@ def run(arguments):
                                    arguments.dry_run)
     if arguments.command == "offered":
         return command_offered(arguments.workdir)
+    if arguments.command == "batch":
+        return run_batch(arguments)
     if arguments.command == "before-task":
         return command_before_task(arguments.workdir, arguments.mode)
     return command_hook()

@@ -116,10 +116,13 @@ a product that has both a UI and an API collection).
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
   `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`),
-  `sharing.publishWhen` (`task-end`, the default, `next-day`, `manual`) and
-  `sharing.pullBeforeTask` (`always`, the default, `ask`, `never`) set
-  how colleagues' knowledge arrives, when Claude offers to publish yours and
-  whether a task pulls the team's news before it reads a ticket
+  `sharing.publishWhen` (`task-end`, the default, `next-day`, `batch`,
+  `manual`), `sharing.pullBeforeTask` (`always`, the default, `ask`, `never`)
+  and `sharing.batchRemindEvery` (default `3`, `0`: only the next-day
+  reminder) set how colleagues' knowledge arrives, when Claude offers to
+  publish yours, whether a task pulls the team's news before it reads a
+  ticket, and after how many tasks in the knowledge batch Claude asks to
+  send it
   (see "Team knowledge repo"; `preferences.py sharing` sets them).
   Written by `configure-project`, and by
   `skills/configure-project/scripts/preferences.py set` whenever the user

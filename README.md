@@ -466,7 +466,8 @@ deleting its `workDir`, and the config, output and knowledge all go with it.
 A team can share each product's `domain-knowledge/`, `testing-knowledge/`,
 project skills and secret-free config (`project.json`) through one git repo
 on any host. Your working directory stays separate; changes go out as pull
-requests after your yes and colleagues' arrive when Claude starts and again
+requests after your yes (one task at a time, or several tasks collected in
+a knowledge batch and sent as one pull request) and colleagues' arrive when Claude starts and again
 right before a task reads a ticket (`sharing.pullBeforeTask`, `always` by
 default), so a test reads the newest knowledge. A file changed on both
 sides is never overwritten, except the two every tester appends to:
@@ -474,9 +475,10 @@ sides is never overwritten, except the two every tester appends to:
 question by question (a number both sides used gets renumbered on the
 incoming side). Answers carry the tester's name (`{user: anna 2026-12-05}`),
 and a question can be for one tester (`Ask: user (anna)`). Setup asks "Does
-your team have a repo with project knowledge?" and three settings: how
-colleagues' changes arrive, when to offer publishing yours, and whether to
-pull before a task.
+your team have a repo with project knowledge?" and the sharing settings: how
+colleagues' changes arrive, when to offer publishing yours (including
+`batch`), whether to pull before a task, and after how many batched tasks
+to ask about sending the batch.
 
 How the knowledge works end to end (the two folders and how they grow,
 known issues, secrets and the 1Password item, joining, publishing, pulling,

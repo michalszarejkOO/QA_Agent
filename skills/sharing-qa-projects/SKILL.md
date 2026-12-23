@@ -1,7 +1,7 @@
 ---
 name: sharing-qa-projects
-description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and the secret-free project.json. The workDir is never the repo; a separate clone only sends and fetches, files are copied. Connects a product to a repo, joins a colleague's product from products.json, creates a team repo, publishes changes as a pull request after the user's yes (secret, name and size check first), pulls colleagues' changes at session start and before a task, offers their open pull requests for review, merges log.md and open-questions.md by itself and stops on any other file changed on both sides until the user decides. Evidence, notes, personal values, .env.local and local configs (only project.json goes) never leave the machine.
-when_to_use: "Trigger on: 'podłącz repo zespołu', 'connect the team knowledge repo', 'załóż repo wiedzy zespołu', 'create the team knowledge repo', 'dołącz do projektu z repo zespołu', 'udostępnij wiedzę', 'wyślij wiedzę do zespołu', 'publish the knowledge', 'pobierz wiedzę', 'pull the knowledge', 'przejrzyj PR-y z wiedzą', 'review colleagues knowledge pull requests', the team-repo step of configure-project, migration 024, a session-start note about the team knowledge repo, the end of a ticket run that changed the knowledge. Do NOT trigger for the QA_Agent repo itself (updating-qa-agent), product code repos, the product's 1Password secrets (configure-project, project_secrets.py) or publishing an API collection (testing-api)."
+description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and the secret-free project.json. A separate clone only sends and fetches; files are copied, the workDir is never the repo. Connects a product to a repo, joins a colleague's product from products.json, creates a team repo, publishes changes as a pull request after the user's yes (secret, name and size check first), one task or a batch, pulls colleagues' changes at session start and before a task, offers their open pull requests for review, merges log.md and open-questions.md by itself and stops on any other file changed on both sides until the user decides. Evidence, notes, personal values, .env.local and local configs never leave the machine.
+when_to_use: "Trigger on: 'podłącz repo zespołu', 'connect the team knowledge repo', 'załóż repo wiedzy zespołu', 'create the team knowledge repo', 'dołącz do projektu z repo zespołu', 'udostępnij wiedzę', 'publish the knowledge', 'wyślij paczkę wiedzy', 'send the knowledge batch', 'pobierz wiedzę', 'pull the knowledge', 'przejrzyj PR-y z wiedzą', 'review colleagues knowledge pull requests', the team-repo step of configure-project, a session-start note about the team knowledge repo, the end of a ticket run that changed the knowledge. Do NOT trigger for the QA_Agent repo itself (updating-qa-agent), product code repos, the product's 1Password secrets (configure-project, project_secrets.py) or publishing an API collection (testing-api)."
 ---
 
 # Sharing knowledge with the team
@@ -41,14 +41,16 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 | Script | Does |
 | --- | --- |
 | `team_repo.py` | `branches URL`, `clone`, `products`, `create`, `push-branch`, `join`, `link`, `add-product`, `unlink`, `project-json` (see its docstring) |
-| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `before-task`, `hook` |
+| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `batch add/show/later/clear`, `before-task`, `hook` |
 | `knowledge_merge.py` | The merges pull does by itself: `log.md` and `open-questions.md` (used by `knowledge_sync.py`) |
 | `register_sync_hook.py` | Registers `knowledge_sync.py hook` as a SessionStart hook (`setup.sh` runs it) |
 
 Settings: the product config's `sharedRepo` block (one per product), the
-preferences file's `sharing.pull`, `sharing.publishWhen` and
-`sharing.pullBeforeTask` (`configure-project/scripts/preferences.py
-sharing`), the sync record in `~/.claude/environments/knowledge-sync/`.
+preferences file's `sharing.pull`, `sharing.publishWhen`,
+`sharing.pullBeforeTask` and `sharing.batchRemindEvery`
+(`configure-project/scripts/preferences.py sharing`), the sync record in
+`~/.claude/environments/knowledge-sync/` and the knowledge batch in its
+`batches/` folder (local only, never in the workDir or the team repo).
 
 ## Connecting to a team repo
 
@@ -89,7 +91,7 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    --workdir W --clone DIR --folder FOLDER` (folder suggested: the product
    name in lower case; skills: the product's project skill), then
    "Publishing".
-7. **The three settings**, the ones not set yet (`preferences.py sharing`
+7. **The sharing settings**, the ones not set yet (`preferences.py sharing`
    prints the current values; a value the file doesn't hold is only the
    default). One question each, tappable, in the user's language, each
    with one line on why it matters first; the recommended option first,
@@ -100,15 +102,27 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
      Claude only says there is something new; manual: only when you ask.
    - When Claude offers to publish yours. Why: what you learned helps the
      team only once it's shared; publishing always asks. **task-end**
-     (recommended): after a task that changed the knowledge; next-day: at
-     the first session of the next day; manual: only when you ask.
+     (recommended): after a task that changed the knowledge, with three
+     answers: send now as a pull request, add to the batch and send later,
+     or don't send; batch: no question after a task, it goes into the
+     knowledge batch, and the batch goes out as one pull request on your
+     yes (for testing several tickets and sharing once); next-day: at the
+     first session of the next day; manual: only when you ask.
+   - After how many batched tasks Claude asks to send the batch. Asked
+     when the answer above is task-end or batch, explained with the "add
+     to the batch" answer. Why: a batch that waits for days keeps the team
+     on old knowledge. **3** (recommended): after 3 tasks in the batch
+     Claude asks "Send the knowledge batch (3 tasks) as a pull request
+     now?"; a "later" starts the count again; another number works the
+     same; 0: never by count, only at the first session of the next day
+     (that reminder comes with any number).
    - Whether a task first pulls the team's news. Why: a session can stay
      open for hours, and a colleague may change the knowledge a test reads
      in the meantime. **always** (recommended): before a task reads a
      ticket, Claude pulls what the team changed and says it in one line;
      ask: Claude asks first; never: only the pull when Claude starts.
    Save with `preferences.py sharing --pull MODE --publish-when WHEN
-   --pull-before-task MODE` and show its output.
+   --pull-before-task MODE --batch-remind-every N` and show its output.
 
 ## Joining a product
 
@@ -155,23 +169,63 @@ output:
 
 When `sharing.publishWhen` says so (task-end: a task changed the
 knowledge, offered as configure-project `references/preferences.md`,
-"Offering to publish the knowledge", says; next-day: the session-start note) or when the user asks:
+"Offering to publish the knowledge", says; next-day: the session-start note),
+when the knowledge batch is due ("The knowledge batch" below) or when the
+user asks ("udostępnij wiedzę", "wyślij paczkę wiedzy", "send the knowledge
+batch"):
 
 1. `knowledge_sync.py publish --workdir W --dry-run`. Show the list: each
    file and whether it's new, changed or removed, the products.json entry
-   when it is part of it, files kept local, and how the pull request will be
+   when it is part of it, files kept local, the batch's tasks and the files
+   each changed (when there is a batch), and how the pull request will be
    opened.
    - Exit 3 "pull first": the team changed files this machine doesn't have
      yet; pull (and settle conflicts) first.
    - Exit 4: the check found a secrets file, a file over the size limit or
      a possible secret (`file:line`, never the value). Show it; the user
      fixes the file (a value goes to `.env.local`, `setup.md` names it).
-2. Ask "Publish these N files as a pull request to BRANCH?". On a yes run it
-   without `--dry-run`. Show the pull request link, or the link to open it
-   by hand when there is no token, or (a repo without pull requests) that
-   the branch waits for a merge.
+2. Ask "Publish these N files as a pull request to BRANCH?" (with a batch:
+   "... from ABC-101, ABC-102, ABC-104 ..."). On a yes run it without
+   `--dry-run`. Show the pull request link, or the link to open it by hand
+   when there is no token, or (a repo without pull requests) that the branch
+   waits for a merge. The pull request lists the batch's tasks and the files
+   each changed, and the batch is cleared (`knowledge batch sent and
+   cleared`).
 3. On no, nothing changes. When the user said no to a task-end offer, run
    `knowledge_sync.py offered --workdir W` so next-day doesn't ask again today.
+   A batch stays as it was.
+
+### The knowledge batch
+
+A tester may test several tickets and share the knowledge once. The batch
+is a local list of finished tasks whose knowledge waits for one pull
+request: ticket key (or a short task label), date, and the files that task
+changed. The files themselves are already written and committed in the
+workDir; publish sends everything that differs anyway, the batch only
+names the tasks. Nothing leaves the machine until the user's yes.
+
+- **A task joins the batch** on the "Add to the batch, send later" answer
+  to the task-end offer, or after every task that changed the knowledge
+  when `publishWhen` is `batch` (no question then):
+  `knowledge_sync.py batch add --workdir W --task ABC-101 [--note "..."]`
+  (a task without a ticket: a short label such as `domain-questions`).
+  Say its first line as it is, e.g. "Knowledge batch for acme: 3 tasks
+  (ABC-101, ABC-102, ABC-104), sent on your yes".
+- **The count reminder.** When `batch add` ends with exit 3 and an `ask:`
+  line, the batch reached `sharing.batchRemindEvery` tasks (default 3)
+  since the last reminder. Ask "Send the knowledge batch (N tasks) as a
+  pull request now?" (**Send** / Later). Send: "Publishing" above. Later:
+  `knowledge_sync.py batch later --workdir W`, which starts the count
+  again, so the question comes after the next N tasks. 0 turns the count
+  reminder off.
+- **The next-day reminder.** At the first session of a day, when the batch
+  holds a task from an earlier day, the session-start note asks the same
+  question (any `batchRemindEvery`, any `publishWhen`); later is `batch
+  later` again.
+- `batch show --workdir W` lists it; `batch clear --workdir W` forgets it
+  when the user doesn't want to send it (the files stay and go out with any
+  later publish). `status` names a waiting batch in its last line, and
+  `checking-qa-agent` reports it.
 
 ## Pulling
 
@@ -292,5 +346,7 @@ minutes, per `sharing.pull`:
 
 It also names conflicts (go through "Conflicts"), environments a colleague
 removed ("Pulling"), colleagues' open pull
-requests ("Colleagues' pull requests") and, with `publishWhen` next-day,
-knowledge of this machine not yet published ("Publishing").
+requests ("Colleagues' pull requests"), a knowledge batch with a task from
+an earlier day, once a day ("The knowledge batch") and, with `publishWhen`
+next-day, knowledge of this machine not yet published ("Publishing"). A
+waiting batch makes the hook run even with `pull` manual.

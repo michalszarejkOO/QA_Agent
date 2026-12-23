@@ -266,7 +266,7 @@ decisions, not the agent's findings.
 7. When this write ends the task (no other step of a ticket run comes
    after it), offer to publish: configure-project `references/preferences.md`,
    "Offering to publish the knowledge" (only with a team repo and
-   `sharing.publishWhen` `task-end`). The same closes a batch of answered
+   `sharing.publishWhen` `task-end` or `batch`). The same closes a batch of answered
    questions, a first build and a refresh. Inside a ticket run, the run's own
    last step makes the offer once, for everything it wrote.
 

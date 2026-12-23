@@ -38,7 +38,8 @@ notes, run output and secrets never leave a tester's machine.
    code repos are).
 4. Work as usual. After a ticket, answer the questions about what the run
    learned; then Claude offers to publish the change to the team as a pull
-   request (you say yes or no).
+   request: send now, add to the batch and send later (several tickets in
+   one pull request), or don't send.
 5. When Claude starts, colleagues' changes arrive by themselves, and their
    open knowledge pull requests are offered for review.
 
@@ -276,6 +277,18 @@ With your token (`gh` or `GITHUB_TOKEN`, `BITBUCKET_EMAIL` +
 opens it; without one it gives you the link to open it. The team branch
 itself is never pushed to directly.
 
+**The knowledge batch.** You may test several tickets and share what they
+taught once. Answer "Add to the batch, send later" after a task (or set
+`publishWhen` to `batch`, and Claude adds every task without asking). The
+batch is a local list on your machine: each task (ticket key), its date
+and the files it changed; nothing leaves the machine. After 3 tasks in the
+batch (`sharing.batchRemindEvery`) Claude asks "Send the knowledge batch
+(3 tasks) as a pull request now?"; say later and it asks again after the
+next 3. At the first session of the next day it reminds you once more.
+On your yes the whole batch goes out as one pull request that lists every
+task and what it changed, and the batch is emptied. Say "wyślij paczkę
+wiedzy" to send it any time.
+
 **Getting colleagues' changes.** Pulling updates the clone and copies what
 the team changed into your working directory; a change to `project.json`
 is written into your configs, and your personal values stay. When a
@@ -316,14 +329,15 @@ the team changed something since your last pull, it pulls it the same way
 what came in; when nothing changed it says nothing. That way the test
 cases and expected results come from the newest knowledge.
 
-**Three settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
+**Four settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
 publishing always asks first):
 
 | Setting | Options |
 | --- | --- |
 | How colleagues' knowledge arrives (`sharing.pull`) | **auto**: pulled when Claude starts, you get one line; ask: Claude asks first; notify: Claude only says so; manual: only when you ask |
-| When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a task that changed the knowledge (a ticket run, test cases, domain notes); next-day: at the first session of the next day; manual: only when you ask |
+| When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a task that changed the knowledge (a ticket run, test cases, domain notes), with send now / add to the batch / don't send; batch: every such task goes into the knowledge batch without a question, sent as one pull request on your yes; next-day: at the first session of the next day; manual: only when you ask |
 | Whether a task first pulls the team's news (`sharing.pullBeforeTask`) | **always**: pulled before the task reads the ticket, you get one line; ask: Claude asks first; never: only the pull when Claude starts |
+| After how many batched tasks Claude asks to send the batch (`sharing.batchRemindEvery`) | **3**: asked after 3 tasks, a later starts the count again; any other number the same; 0: only the reminder at the first session of the next day |
 
 **Still planned:** sharing one ticket's handoff and test cases on request
 ("udostępnij ABC-123") so a colleague can take it over; until then a
@@ -339,7 +353,8 @@ the same ticket aren't warned about each other.
 - A missing secret: the agent names it, says where to get it (`setup.md`)
   and offers to add the name to `.env.local` and open the file; you type
   the value, and it goes on to 1Password. Or say "uzupełnij sekrety".
-- Say "udostępnij wiedzę" to publish now, "pobierz wiedzę" to pull now,
+- Say "udostępnij wiedzę" to publish now, "wyślij paczkę wiedzy" to send
+  the knowledge batch, "pobierz wiedzę" to pull now,
   "przejrzyj PR-y z wiedzą" to review colleagues' pull requests.
 - Never put a password, token or a real customer's data into either folder.
 
@@ -353,8 +368,8 @@ the same ticket aren't warned about each other.
 | Testing knowledge: layout, size, hard rules, writing after a run, skeleton | `configure-project` references/testing-knowledge.md |
 | Preferences after a test run | `configure-project` references/preferences.md |
 | Team repo contract: layout, `products.json`, what is shared | `configure-project` references/team-repo.md |
-| Joining, publishing, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
-| The three sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
+| Joining, publishing, the knowledge batch, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
+| The four sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
 | Secrets, the 1Password item, `project_secrets.py` | `configure-project` references/testing-knowledge.md, "Sharing project secrets" |
 | Filling in missing secret values | `configure-project` references/testing-knowledge.md, "Filling in missing secrets" |
 | Moving an older project skill into the two folders | `updating-qa-agent` migrations/022-domain-knowledge.md |

@@ -17,13 +17,15 @@ Usage:
   preferences.py connection [wifi,usb|usb,wifi|wifi|usb]
                                                     how physical mobile devices are reached: prints the
                                                     order, or sets it (first choice, then the fallback)
-  preferences.py sharing [--pull auto|ask|notify|manual] [--publish-when task-end|next-day|manual]
-                         [--pull-before-task always|ask|never]
+  preferences.py sharing [--pull auto|ask|notify|manual] [--publish-when task-end|next-day|batch|manual]
+                         [--pull-before-task always|ask|never] [--batch-remind-every N]
                                                     team knowledge repo: how colleagues' knowledge
-                                                    arrives, when publishing yours is offered and
+                                                    arrives, when publishing yours is offered,
                                                     whether a task pulls the team's news before it
-                                                    reads a ticket; prints all three, or sets the
-                                                    ones given
+                                                    reads a ticket, and after how many batched
+                                                    tasks Claude asks to send the knowledge batch
+                                                    (0: only the next-day reminder); prints all
+                                                    four, or sets the ones given
 
 `set` without --product changes the default for every product; with --product
 it changes only that product. `permissions` without --apply only prints the
@@ -52,11 +54,14 @@ ASSIGN_TICKET_VALUES = ("link", "connector", "api", "never")
 REMIND_PO_TEAM_VALUES = ("weekly", "daily", "never")
 ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES, "remindPoTeamQuestions": REMIND_PO_TEAM_VALUES}
 TRANSPORTS = ("wifi", "usb")
-# Team knowledge repo (sharing-qa-projects): defaults auto, task-end and always.
+# Team knowledge repo (sharing-qa-projects): defaults auto, task-end, always and 3.
 SHARING_PULL = ("auto", "ask", "notify", "manual")
-SHARING_PUBLISH_WHEN = ("task-end", "next-day", "manual")
+SHARING_PUBLISH_WHEN = ("task-end", "next-day", "batch", "manual")
 SHARING_PULL_BEFORE_TASK = ("always", "ask", "never")
-SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end", "pullBeforeTask": "always"}
+# batchRemindEvery: after how many tasks added to the knowledge batch Claude asks
+# to send it (0: never by count, only at the first session of the next day).
+SHARING_BATCH_REMIND_MAX = 100
+SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end", "pullBeforeTask": "always", "batchRemindEvery": 3}
 SHARING_ALLOWED = {"pull": SHARING_PULL, "publishWhen": SHARING_PUBLISH_WHEN,
                    "pullBeforeTask": SHARING_PULL_BEFORE_TASK}
 
@@ -173,28 +178,53 @@ def wanted_rules(prefs):
     return out
 
 
+def valid_batch_remind_every(value):
+    """True for a whole number from 0 to SHARING_BATCH_REMIND_MAX (not a bool)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return False
+    return 0 <= value <= SHARING_BATCH_REMIND_MAX
+
+
 def sharing_values(prefs):
-    """{pull, publishWhen, pullBeforeTask} in effect: the saved values, else the defaults."""
+    """{pull, publishWhen, pullBeforeTask, batchRemindEvery} in effect: the saved values, else the defaults."""
     saved = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
     values = dict(SHARING_DEFAULTS)
     for key, allowed in SHARING_ALLOWED.items():
         if saved.get(key) in allowed:
             values[key] = saved[key]
+    if valid_batch_remind_every(saved.get("batchRemindEvery")):
+        values["batchRemindEvery"] = saved["batchRemindEvery"]
     return values
 
 
+def batch_remind_every_argument():
+    """--batch-remind-every as an int, None when not given; stops on a value that isn't 0 to the maximum."""
+    text = arg_after("--batch-remind-every")
+    if text is None:
+        return None
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if not valid_batch_remind_every(value):
+        sys.exit(f"--batch-remind-every must be a whole number from 0 to {SHARING_BATCH_REMIND_MAX} "
+                 "(0: only the next-day reminder)")
+    return value
+
+
 def cmd_sharing(prefs):
-    """Prints or sets the three team knowledge settings."""
+    """Prints or sets the four team knowledge settings."""
     wanted = {"pull": arg_after("--pull"), "publishWhen": arg_after("--publish-when"),
               "pullBeforeTask": arg_after("--pull-before-task")}
     flags = {"pull": "--pull", "publishWhen": "--publish-when", "pullBeforeTask": "--pull-before-task"}
     for key, value in wanted.items():
         if value is not None and value not in SHARING_ALLOWED[key]:
             sys.exit(f"{flags[key]} must be one of {', '.join(SHARING_ALLOWED[key])}")
+    wanted["batchRemindEvery"] = batch_remind_every_argument()
     before = sharing_values(prefs)
     if all(value is None for value in wanted.values()):
         for key in SHARING_DEFAULTS:
-            print(f"sharing.{key:15} {before[key]}")
+            print(f"sharing.{key:16} {before[key]}")
         return 0
     sharing = prefs.setdefault("sharing", {})
     for key, value in wanted.items():
@@ -289,6 +319,7 @@ def main():
         print(f"  sharing.pull               {sharing['pull']}")
         print(f"  sharing.publishWhen        {sharing['publishWhen']}")
         print(f"  sharing.pullBeforeTask     {sharing['pullBeforeTask']}")
+        print(f"  sharing.batchRemindEvery   {sharing['batchRemindEvery']}")
         return 0
     if cmd == "permissions":
         return cmd_permissions(prefs)

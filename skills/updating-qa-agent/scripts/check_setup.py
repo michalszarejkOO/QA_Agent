@@ -526,14 +526,20 @@ SHARING = REPO / "skills" / "sharing-qa-projects" / "scripts"
 
 
 def sharing_settings_line():
-    """The three sharing settings from the preferences file, defaults auto, task-end and always."""
+    """The four sharing settings from the preferences file, defaults auto, task-end, always and 3."""
     prefs = load(ENV_DIR / "qa-agent-preferences.json") or {}
     sharing = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
     pull = sharing.get("pull") or "auto"
     publish_when = sharing.get("publishWhen") or "task-end"
     before_task = sharing.get("pullBeforeTask") or "always"
+    remind_every = sharing.get("batchRemindEvery")
+    if isinstance(remind_every, bool) or not isinstance(remind_every, int):
+        remind_every = 3
+    remind = f"after {remind_every} tasks"
+    if remind_every == 0:
+        remind = "next day only"
     return (f"colleagues' knowledge arrives: {pull}; publishing offered: {publish_when}; "
-            f"pulled before a task: {before_task}")
+            f"pulled before a task: {before_task}; knowledge batch reminder: {remind}")
 
 
 def linked_workdirs(products):
@@ -591,7 +597,7 @@ def shared_repo_check(r, products):
         return
     r.add("INFO", f"team knowledge: {sharing_settings_line()}",
           "python3 -I " + str(REPO / "skills/configure-project/scripts/preferences.py")
-          + " sharing --pull MODE --publish-when WHEN --pull-before-task MODE")
+          + " sharing --pull MODE --publish-when WHEN --pull-before-task MODE --batch-remind-every N")
     clones = set()
     for work_dir, block in sorted(linked.items()):
         clone = Path(os.path.expanduser(str(block.get("clone", ""))))
@@ -618,6 +624,12 @@ def shared_repo_check(r, products):
             r.add("INFO", f"team knowledge: {label}: a colleague removed environment(s) {', '.join(removed)} "
                   "from the team repo, still here",
                   "in Claude: \"pobierz wiedzę\" (asks whether to delete them here or keep them only here)")
+        batch = status.get("batch") or []
+        if batch:
+            r.add("INFO", f"team knowledge: {label}: the knowledge batch waits to be published: {len(batch)} "
+                  f"task(s) ({', '.join(batch)})",
+                  "in Claude: \"wyślij paczkę wiedzy\" / \"send the knowledge batch\" (one pull request, "
+                  "after your yes)")
         if not record:
             r.add("INFO", f"team knowledge: {label}: never synced on this machine",
                   f"python3 -I {SHARING / 'knowledge_sync.py'} status --workdir {work_dir}, then pull or publish")

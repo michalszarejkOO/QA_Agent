@@ -469,7 +469,7 @@ def check_handoff_file(data):
 
 
 VALID_PULL_MODES = {"auto", "ask", "notify", "manual"}
-VALID_PUBLISH_WHEN = {"task-end", "next-day", "manual"}
+VALID_PUBLISH_WHEN = {"task-end", "next-day", "batch", "manual"}
 VALID_PULL_BEFORE_TASK = {"always", "ask", "never"}
 
 
@@ -541,6 +541,10 @@ def check_preferences_file(data):
         if sharing.get("pullBeforeTask", "always") not in VALID_PULL_BEFORE_TASK:
             errors.append(f"'sharing.pullBeforeTask' must be one of {sorted(VALID_PULL_BEFORE_TASK)}, "
                           f"got {sharing['pullBeforeTask']!r}")
+        remind_every = sharing.get("batchRemindEvery", 3)
+        if isinstance(remind_every, bool) or not isinstance(remind_every, int) or not 0 <= remind_every <= 100:
+            errors.append("'sharing.batchRemindEvery' must be a whole number from 0 to 100 "
+                          f"(0: only the next-day reminder), got {remind_every!r}")
     return errors
 
 
