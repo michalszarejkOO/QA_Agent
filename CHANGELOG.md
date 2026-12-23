@@ -55,7 +55,8 @@ feature, written before the pull request, not one per commit.
   shows each finding once and gives line numbers in JSON. The session-start
   check finishes in time even when the server is slow, and Claude tells you
   when a colleague's merge renumbers one of your domain questions and fixes
-  the number in your unshared notes.
+  the number in your unshared notes (and leaves your notes alone when your
+  own pull made the renumbering).
 - Several tested tickets can go to the team as one knowledge pull request.
   After a task that changed the knowledge, Claude asks: send now, add to the
   batch and send later, or don't send. The batch stays on your machine (each
@@ -151,9 +152,11 @@ feature, written before the pull request, not one per commit.
   plain text (by file and line, never the value).
   Two test accounts with the same role each get their own login variables
   (`ACME_STAGING_REVIEWER_2_EMAIL`) instead of one overwriting the other,
-  the login scan never shows a password, and names that only look personal
-  (such as `SONAR_TOKEN`) wait for your choice before they reach the project
-  file or 1Password.
+  the login scan never shows a password and lists every variable it will
+  write or add empty before you say yes, a name given for a config field
+  that doesn't exist stops instead of being ignored, and names that only
+  look personal (such as `SONAR_TOKEN`) wait for your choice before they
+  reach the project file or 1Password.
 - Missing secrets are filled in with you. When a login or key has no value
   (the setup check, an update, a test stopped at sign-in, or "uzupełnij
   sekrety"), Claude first asks once with the list: each name, what it's
@@ -315,8 +318,8 @@ feature, written before the pull request, not one per commit.
   endpoints' cases and asks before running the rest of the collection.
   qa-tester now finds the shared rules for a second platform's run (web
   and mobile), which installs were missing. `--help` on the scripts that
-  register the domain-questions and handoff hooks, the status line and
-  Playwright no longer changes your settings.
+  register the domain-questions, handoff, team knowledge and update-check
+  hooks, the status line and Playwright no longer changes your settings.
 
 ## 1.1.0
 
