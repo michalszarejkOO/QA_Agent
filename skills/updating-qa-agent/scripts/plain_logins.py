@@ -89,10 +89,13 @@ Usage:
       of a login (migration 037); comment lines are left out; exit 1 when found
   plain_logins.py show-script --workdir DIR FILE
       the file with line numbers, every e-mail, known login and project secret
-      masked, and every value that looks like a password (a literal given to
-      a password, token or key name, user:password, a quoted or bare value
-      with letters and digits or a symbol) shown as <value>, to propose a
-      change by hand
+      masked, and most values that look like a password shown as <value> (a
+      literal given to a name with pass, pw, pwd, secret, token, key, auth,
+      bearer or credentials in it, the token after Bearer/Basic, the -p
+      password of sshpass and mysql, user:password, a quoted or bare value
+      with letters and digits or a symbol), to propose a change by hand. A
+      password in an unusual form can still show: read the output before
+      quoting it
   plain_logins.py replace-line --workdir DIR --file FILE --line N --id ID --text TEXT --confirmed
       after the user's yes for that file: replaces line N, which must hold
       login ID, with TEXT (keeping its indentation); stops when TEXT holds a
@@ -550,6 +553,15 @@ def environment_in(workdir, lines):
     return None
 
 
+def own_identity_name(base, login, values):
+    """base_EMAIL (or _USERNAME, _LOGIN) when it already holds exactly this login, else None."""
+    for suffix in IDENTITY_SUFFIXES:
+        name = f"{base}{suffix}"
+        if (values.get(name) or "").strip() == login.value:
+            return name
+    return None
+
+
 def propose(workdir, login, lines_by_place, taken, values):
     """Fills login.pairs, or moves the login to DECIDE with what to ask.
 
@@ -563,6 +575,13 @@ def propose(workdir, login, lines_by_place, taken, values):
             passwords.append(place.password)
     for password in passwords:
         base = password[:-len("_PASSWORD")]
+        holder = own_identity_name(base, login, values)
+        if holder:
+            # The variable next to this password already holds exactly this login: use it, no second account.
+            taken.add(holder)
+            login.pairs[password] = Pair(email=holder, password_from=password,
+                                         reason=f"{holder} already holds this login, next to {password}")
+            continue
         chosen = free_base(base, taken)
         has_value = bool((values.get(password) or "").strip())
         if chosen == base:
@@ -1114,14 +1133,21 @@ def login_masks(workdir):
     return masks
 
 
-# A value given to a name that holds a secret word: PASS='x', "password": "x", --token x, api_key = x.
+# A value given to a name that holds a secret word: PASS='x', "password": "x", --token x, api_key = x,
+# DB_PW=x, auth: x, credentials = x. Any literal is masked, whatever its characters.
 SECRET_ASSIGNMENT = re.compile(
-    r"(?P<name>[A-Za-z0-9_.-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|otp|pin)[A-Za-z0-9_-]*)"
+    r"(?P<name>[A-Za-z0-9_.-]*(?:pass(?:word|wd)?|pwd|pw|secret|token|api[_-]?key|(?<![A-Za-z])key|auth|bearer|"
+    r"credentials?|otp|pin)[A-Za-z0-9_-]*)"
     r"(?P<between>[\"']?\s*(?:=|:)\s*|\s+)"
     r"(?P<value>\"[^\"]*\"|'[^']*'|`[^`]*`|[^\s,;)\]}]+)",
     re.IGNORECASE)
 # user:password in a URL or after -u / --user.
 USER_INFO = re.compile(r"(?P<before>(?://|(?:^|\s)(?:-u|--user)[\s=]+['\"]?)[^\s:/@'\"]+:)(?P<value>[^\s@'\"]+)")
+# The token after Bearer / Basic / Token (an Authorization header), whatever its characters.
+AUTH_SCHEME = re.compile(r"(?P<before>\b(?:Bearer|Basic|Token)\s+)(?P<value>[A-Za-z0-9._~+/=:-]{4,})")
+# The password after -p of sshpass and the mysql tools (-p'x', -p x, -pX).
+DASH_P_PASSWORD = re.compile(r"(?P<before>\b(?:sshpass|mysql|mysqldump|mysqladmin|mariadb)\b[^\n]*?\s-p\s*)"
+                             r"(?P<value>\"[^\"]*\"|'[^']*'|[^\s'\"]+)")
 QUOTED = re.compile(r"(?P<quote>[\"'`])(?P<value>[^\"'`\s]{6,})(?P=quote)")
 BARE_TOKEN = re.compile(r"(?<![^\s=:(,\[])[^\s\"'`=:(),\[\]{}]{6,}(?![^\s,;)\]}])")
 # Joined words (Content-Type, snake_case, os.path.join) and file names are code, not a secret.
@@ -1161,6 +1187,8 @@ def secret_value_masked(value):
         return value
     if inner.lower() in ("none", "null", "true", "false", "undefined"):
         return value
+    if not quote and (inner.startswith("-") or inner in ("Bearer", "Basic", "Token")):
+        return value   # a flag (sshpass -p) or an auth scheme: the value after it is masked on its own
     return f"{quote}<value>{quote}"
 
 
@@ -1178,6 +1206,9 @@ def code_line_masked(line, masks):
     text = EMAIL.sub(lambda match: f"<login-{login_id(match.group(0))}>", line)
     for value, label in sorted(masks.items(), key=lambda item: -len(item[0])):
         text = text.replace(value, label)
+    text = AUTH_SCHEME.sub(lambda match: match.group("before") + secret_value_masked(match.group("value")), text)
+    text = DASH_P_PASSWORD.sub(lambda match: match.group("before") + secret_value_masked(match.group("value")),
+                               text)
     text = SECRET_ASSIGNMENT.sub(
         lambda match: match.group("name") + match.group("between") + secret_value_masked(match.group("value")),
         text)
