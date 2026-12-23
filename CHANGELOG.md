@@ -275,7 +275,11 @@ feature, written before the pull request, not one per commit.
   when a request or saved response has a number or true/false as a header
   value, and a new install's setup asks each preference only once. Adding
   a product later also marks the update questions it just asked, so the
-  next update doesn't ask them again.
+  next update doesn't ask them again. The setup check names missing API
+  tokens your settings need (the Jira token for assigning tickets, the team
+  repo's token) and mentions 1Password only for products kept there; team
+  knowledge pull requests work on GitHub Enterprise and no longer mix up
+  products whose folder names start alike.
 - The agent learns how each product works. Domain knowledge (concepts, their
   states, rules, roles, integrations and how they connect, every fact with its
   source) lives in `domain-knowledge/` in the product's working directory. It
