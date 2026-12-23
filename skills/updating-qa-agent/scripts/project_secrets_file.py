@@ -409,6 +409,8 @@ def command_apply(arguments):
         print(f"  {line}")
     if dry_run:
         print("dry run: nothing written")
+    else:
+        env_secrets.print_fill_in(info.path)
     return EXIT_OK
 
 

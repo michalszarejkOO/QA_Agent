@@ -61,7 +61,8 @@ login and secret masked.
      environment, so a line naming the REH password gives a REH name). A
      second account that shares a password with one that already has
      `X_EMAIL` gets its own pair, `X_2_EMAIL` and `X_2_PASSWORD` (a copy of
-     the shared password), and its lines then name the new password;
+     the shared password); a line where it is the only account then names
+     the new password, a line naming several accounts keeps the shared one;
    - **needs a decision**: e-mails with no proposal (whose account, which
      environment);
    - **personal**: addresses on your git e-mail's domain (yours or a
@@ -88,7 +89,8 @@ login and secret masked.
      rolą sam** (open the file at that line; afterwards `--keep ID` only if
      the user decided it may stay) / Zostaw na razie. No project variable.
    - Each missing login variable: **Dodaj X** (proposed, suggested) / Inna
-     nazwa. The value is added empty: the user fills it in (step 5).
+     nazwa. The value is added empty: the user fills it in right after
+     step 4.
 4. **Do it (runs by itself after the answers).** Per working directory one
    call, with `--dry-run` first when the user asked to see it:
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/plain_logins.py apply --workdir <workDir> --confirmed --accept ID ... --name ID=NAME ... --keep ID ... --add-fields`
@@ -98,15 +100,17 @@ login and secret masked.
    replaces the values in the text with the names in backticks (and the
    password name on a second account's lines), adds the config fields, an
    empty line in the secrets file for each name with no value yet, a
-   `setup.md` row by role for each new name and a `log.md` line. Then
-   commit the knowledge as configure-project
-   `references/testing-knowledge.md` says for a write.
-5. **Fill in and share (asks).** When a new name has no value yet, offer
-   configure-project `references/testing-knowledge.md`, "Filling in missing
-   secrets" (open the file for the user to type it, or later). When the
-   product's `secrets.source` is `1password`, `publishProjectSecrets`
-   decides whether the item is updated now (the new login names go to it
-   with the rest of the file).
+   `setup.md` row for each new name (whose account, its environment, where
+   to get it) and a `log.md` line. Then commit the knowledge as
+   configure-project `references/testing-knowledge.md` says for a write.
+   **When its output ends with `EMPTY (fill in before anything else)`,
+   stop here:** run the `edit` command from that line, say which lines to
+   fill and where each value comes from, wait until the user says it's
+   done, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5). Step 5 only after that.
+5. **Share (asks, only once no name is empty or the user said "later").**
+   When the product's `secrets.source` is `1password`,
+   `publishProjectSecrets` decides whether the item is updated now (the
+   new login names go to it with the rest of the file).
 6. **Show the result.** Run `plain_logins.py scan` again and show per
    working directory: what was replaced, the names added, what the user
    kept, and `python3 environments.example/validate_environments.py`'s

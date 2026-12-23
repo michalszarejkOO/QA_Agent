@@ -24,8 +24,9 @@ files only. The scan sorts what it finds into groups:
                     (X_PASSWORD -> X_EMAIL, so the environment is that
                     variable's); when X_EMAIL already belongs to another
                     account the e-mail gets X_2_EMAIL and its own
-                    X_2_PASSWORD, a copy of X_PASSWORD, and those lines name
-                    the new password. Without a password on its lines, the
+                    X_2_PASSWORD, a copy of X_PASSWORD, and a line where it
+                    is the only account names the new password (a line with
+                    several accounts keeps X_PASSWORD). Without a password on its lines, the
                     role its e-mail names and the environment
   needs a decision  e-mails with no proposal: whose account and which
                     environment are asked
@@ -599,8 +600,81 @@ def command_scan(product):
 
 # ---------------------------------------------------------------- apply
 
-def setup_row(name, environment, what):
-    return f"| `{name}` | project | {environment} | {what} | Ask the team (1Password item, or the account owner) | - |"
+LOGIN_KINDS = {"_EMAIL": "Login e-mail", "_USERNAME": "Login username", "_LOGIN": "Login",
+               "_PASSWORD": "Password"}
+NUMBERED = re.compile(r"^(?P<role>.*?)_?(?P<number>[2-9]|[1-9][0-9]+)$")
+
+
+def ordinal(number):
+    """2 -> 2nd, 3 -> 3rd, 11 -> 11th."""
+    if 10 <= number % 100 <= 20:
+        return f"{number}th"
+    return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
+
+
+def name_parts(workdir, name):
+    """(environment, account words, kind) read from a PRODUCT_ENVIRONMENT_ACCOUNT_WHAT name.
+
+    The environment is the name's own part (ACME_REH_REVIEWER_EMAIL -> reh), a
+    config environment when it matches one, never another environment's. kind
+    is the WHAT part as words ("Login e-mail", "Password").
+    """
+    kind = "Login"
+    rest = name
+    for suffix, words in LOGIN_KINDS.items():
+        if rest.endswith(suffix):
+            kind = words
+            rest = rest[:-len(suffix)]
+            break
+    product = cp.variable_part(workdir.product)
+    if product and rest.startswith(product + "_"):
+        rest = rest[len(product) + 1:]
+    environment = None
+    for candidate in sorted(workdir.environments, key=len, reverse=True):
+        part = cp.variable_part(candidate)
+        if part and (rest == part or rest.startswith(part + "_")):
+            environment = candidate
+            rest = rest[len(part) + 1:]
+            break
+    if environment is None and "_" in rest:
+        first, rest = rest.split("_", 1)
+        environment = first.lower()
+    return environment, rest, kind
+
+
+def account_words(account):
+    """'REVIEWER_2' -> '2nd REVIEWER test account', 'REVIEWER' -> 'REVIEWER test account'."""
+    match = NUMBERED.match(account)
+    if match and match.group("role"):
+        return f"{ordinal(int(match.group('number')))} {match.group('role')} test account"
+    if account:
+        return f"{account} test account"
+    return "test account"
+
+
+def where_to_get(workdir):
+    """The product's secrets source as setup.md's "Where to get it": the 1Password item, else the team."""
+    for _path, data in workdir.configs:
+        secrets = data.get("secrets")
+        if not isinstance(secrets, dict) or secrets.get("source") != "1password":
+            continue
+        item = (secrets.get("onePassword") or {}).get("item")
+        vault = (secrets.get("onePassword") or {}).get("vault")
+        if item:
+            return f'1Password, item "{item}"' + (f" (vault {vault})" if vault else "")
+    return "Ask the team"
+
+
+def setup_row(workdir, name):
+    """A short setup.md row for a new login or password name: whose account, which environment, where from.
+
+    Never lists the files a value was moved from: the row says what the name is.
+    """
+    environment, account, kind = name_parts(workdir, name)
+    if environment is None:
+        environment = environment_of(workdir, name)
+    what = f"{kind} of the {account_words(account)} on {environment}"
+    return f"| `{name}` | project | {environment} | {what} | {where_to_get(workdir)} | - |"
 
 
 def parse_overrides(items, flag):
@@ -672,8 +746,27 @@ def plan_values(logins, values):
     return to_save, ""
 
 
+IDENTITY_NAME = re.compile(r"\b[A-Z][A-Z0-9_]*(?:_EMAIL|_USERNAME|_LOGIN)\b")
+
+
+def accounts_on(line, moves):
+    """How many accounts a line names: e-mails, moved logins and login variable names, each once."""
+    found = {match.group(0).lower() for match in EMAIL.finditer(line)}
+    found |= {match.group(0) for match in IDENTITY_NAME.finditer(line)}
+    for value, _login, _pairs in moves:
+        if value_pattern(value).search(line):
+            found.add(value.lower())
+    return len(found)
+
+
 def rewrite_line(line, moves):
-    """One line with each moved value as its variable and, for a new password, the password renamed."""
+    """One line with each moved value as its variable and, for a new password, the password renamed.
+
+    The password variable is renamed only on a line where that account is the
+    only login: a line naming several accounts (a setup.md row "login of a@...
+    and b@...") keeps its password name, so the first account's row stays its own.
+    """
+    single_account = accounts_on(line, moves) <= 1
     for value, login, pairs in moves:
         pattern = value_pattern(value)
         if not pattern.search(line):
@@ -688,7 +781,7 @@ def rewrite_line(line, moves):
             rename = (pair.password_from, pair.password_new) if pair.password_from and pair.password_new else None
         line = re.sub(r"`" + re.escape(value) + r"`", f"`{name}`", line)
         line = pattern.sub(f"`{name}`", line)
-        if rename and rename[0] in line:
+        if rename and single_account and rename[0] in line:
             line = re.sub(r"\b" + re.escape(rename[0]) + r"\b", rename[1], line)
     return line
 
@@ -736,16 +829,11 @@ def command_apply(arguments):
     for login, pairs in moving:
         if login.known:
             continue
-        files = ", ".join(sorted({relative(workdir, place.path) for place in login.places}))
         for pair in pairs.values():
             print(f"  {login.id}: login as {pair.email}" + (f", password as {pair.password_new}" if pair.password_new else ""))
-            environment = environment_of(workdir, pair.email)
-            rows.append((pair.email, setup_row(pair.email, environment,
-                                               f"Login e-mail of the test account this name says, moved out of {files}")))
+            rows.append((pair.email, setup_row(workdir, pair.email)))
             if pair.password_new:
-                source = f"a copy of `{pair.password_from}`" if pair.password_from else "not recorded yet"
-                rows.append((pair.password_new, setup_row(pair.password_new, environment,
-                                                          f"Password of the account `{pair.email}` ({source})")))
+                rows.append((pair.password_new, setup_row(workdir, pair.password_new)))
                 if pair.password_new not in to_save and not (values.get(pair.password_new) or "").strip():
                     empty_names.append(pair.password_new)
     if not arguments.dry_run:
@@ -776,12 +864,9 @@ def command_apply(arguments):
     if arguments.add_fields:
         for missing in found.fields:
             name = overrides.get(missing.label, missing.proposed)
-            field_path = missing.label.split(":", 1)[1]
             print(f"  config: {missing.label}.{missing.key} = {name}")
             added_fields.append(name)
-            rows.append((name, setup_row(name, missing.environment,
-                                         f"Login of the test account whose password is in `{field_path}.passwordEnv`, "
-                                         f"used in config `{field_path}.{missing.key}`")))
+            rows.append((name, setup_row(workdir, name)))
             if not arguments.dry_run:
                 data = json.loads(missing.config.read_text(encoding="utf-8"))
                 block = data
@@ -810,6 +895,8 @@ def command_apply(arguments):
         print(f"  {login.id} left ({login.group}): no --accept, --name or --keep given")
     print(f"done: {len(moving)} login(s) replaced in {len(changed_files)} file(s), {len(to_save)} value(s) saved, "
           f"{len(added_fields)} config field(s) added" + (" (dry run)" if arguments.dry_run else ""))
+    if not arguments.dry_run:
+        env_secrets.print_fill_in(workdir.path)
     return EXIT_OK
 
 

@@ -117,9 +117,10 @@ login or a password. The scripts compare and move values themselves.
    deferred): the script says which names wait; tell the user they get
    their rows when the testing knowledge is built (the configs keep them
    listed by name), and don't stop. Placeholders (`REPLACE_ME`) get
-   a name with no value: list them as still to fill in, with the command
-   `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set <NAME> --workdir <workDir>`
-   for the user's own terminal (it asks without showing the value). If the
+   a name and an empty line in the project file. **When the output ends
+   with `EMPTY (fill in before anything else)`, stop here:** run the
+   `edit` command from that line, say which lines to fill and where each
+   value comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5) before step 5. If the
    working directory is a git repo, commit only the `testing-knowledge/`
    files (`Testing knowledge: secret names from the product config`), never
    `config/` or `.env.local`; never push.

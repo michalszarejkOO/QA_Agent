@@ -56,10 +56,10 @@ web page.
   the same way. If `get` exits 1, the value isn't on this machine:
   report a blocker naming the variable and the product's
   `testing-knowledge/setup.md` (where to get it), and never ask for the value
-  in the chat. The main conversation then offers configure-project
-  references/testing-knowledge.md, "Filling in missing secrets" (add the
-  name, open the secrets file for the value, update 1Password, or later) and
-  resumes the run once the value is there. A config that still has a plain `password`, `email` or
+  in the chat. The main conversation then follows configure-project
+  references/testing-knowledge.md, "Filling in missing secrets" (write the
+  name, open the secrets file at its line, wait for the value, check, then
+  1Password) and resumes the run once the value is there. A config that still has a plain `password`, `email` or
   `username` (an install before migration 023) works as before; mention it
   in the report so the user runs "update QA_Agent".
 - **Never restart, switch, or reconfigure the pinned target.** The delegated app

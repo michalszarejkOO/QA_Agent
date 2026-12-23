@@ -86,7 +86,10 @@ moves values itself and prints names only.
    in every product config of that working directory, in
    `testing-knowledge/setup.md` (a second row for a name that already had one
    is dropped) and in every other text file of the working directory that
-   mentions it, and adds a `log.md` line.
+   mentions it, and adds a `log.md` line. **When the output ends with
+   `EMPTY (fill in before anything else)`, stop here:** run the `edit`
+   command from that line, say which lines to fill and where each value
+   comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5) before step 5.
 5. **setup.md text (asks).** For each renamed row, read its "What for": when
    it doesn't say whose account it is (role and e-mail or username) and where
    it's used (the config field, e.g. `surfaces.backoffice.login.passwordEnv`),

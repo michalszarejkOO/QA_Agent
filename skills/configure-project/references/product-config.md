@@ -150,9 +150,10 @@ entirely — a product needs at least one of the two, per `validate_environments
      `.env.project.*` when the workDir is inside a git repo, as SKILL.md's
      rule says):
      1. **Add the names and open the file** (suggested): add the names with
-        empty values and open `<workDir>/.env.project.<product>` for the user to type
-        them, then offer the 1Password update, as testing-knowledge.md,
-        "Filling in missing secrets", steps 4 to 6 say. **Later** is fine
+        empty values and open `<workDir>/.env.project.<product>` at the first
+        empty line, wait until the user typed them, check, and only then
+        offer the 1Password update, as testing-knowledge.md, "Filling in
+        missing secrets", steps 3 to 6 say. **Later** is fine
         too: the names stay missing and the next check offers it again.
      2. **It's in the team's 1Password item**: step 7b points the product at
         the item and step 9 pulls it.
@@ -463,9 +464,10 @@ entirely — a product needs at least one of the two, per `validate_environments
      Then, whatever the source, list what is still missing with
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`,
      each name with its level and "Where to get it" from `setup.md` (with
-     `manual`, that is whom to ask), and offer to fill them in as
-     testing-knowledge.md, "Filling in missing secrets", says (add the
-     names, open the file, then update 1Password; "later" is an option).
+     `manual`, that is whom to ask), and fill them in as
+     testing-knowledge.md, "Filling in missing secrets", says (write the
+     names, open the file at the first empty line, wait, check, only then
+     1Password; "later" is the user's option).
 
 10. **Gather the product's files from elsewhere (asks before every move).** Files
    from before this setup often sit outside `workDir`: collection exports on the

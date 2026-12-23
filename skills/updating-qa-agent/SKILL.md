@@ -23,6 +23,7 @@ skipped.
 | MUST | Show the user what you're about to move, delete or re-register before doing it, and ask for anything only they can decide (a project's working directory, whether to delete old files). Suggest a default whenever there is one. |
 | MUST | Say where every suggested default comes from, inside the question itself: the file (its path), the command, the tool call or the user's earlier answer, or that it's your own guess. Show URLs and paths in full, never shortened with `…`. A suggestion with no source looks like knowledge the agent shouldn't have. |
 | MUST | Ask before naming or renaming any secret variable. Show each proposed name with its reason (the account's role or e-mail, or the `setup.md` row it reuses) and ask: use it (suggested) / change it; pass `--confirmed` to `config_passwords.py apply` or `rename` only after that yes. Naming rule: configure-project `references/testing-knowledge.md`, setup.md. |
+| MUST | When a value must be typed by hand (a secret, a login, any `NAME=` the user fills), write the name into the right file yourself (`env_secrets.py add-names`, empty), open the file at that line (`env_secrets.py edit ... --name NAME`), say which lines to fill and where each value comes from, wait, check it's set (names only), and only then go on: no next question, no 1Password push while a value is still empty, never only the file's path. A script's `EMPTY (fill in before anything else): ...` line starts this at once. Flow: configure-project [references/testing-knowledge.md](../configure-project/references/testing-knowledge.md), "Filling in missing secrets". |
 | NEVER | Delete user data (evidence, notes, configs) without an explicit yes for that specific folder. Moving is preferred over deleting. |
 | NEVER | Commit or stage anything under a product's `config/` or `~/.claude/environments/` — they hold credentials. |
 
@@ -79,9 +80,10 @@ skipped.
 6. **Summarize:** each migration applied or skipped (already matched), every file
    moved, created or deleted (full paths), anything left for the user (e.g.
    `REPLACE_ME` values, secret names still missing on this machine, for
-   which you offer configure-project references/testing-knowledge.md,
-   "Filling in missing secrets": add the names, open the file, update
-   1Password, or later), and whether Claude Code needs a restart (an MCP server
+   which you follow configure-project references/testing-knowledge.md,
+   "Filling in missing secrets": write the names, open the file at the
+   first empty line, wait, check, only then 1Password; "later" is the
+   user's option), and whether Claude Code needs a restart (an MCP server
    was re-registered).
 
 ## Gathering project files again

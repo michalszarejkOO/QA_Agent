@@ -34,9 +34,13 @@ Usage:
       source of truth: a value changed only in 1Password since the last sync
       is taken, one changed on this machine too is never overwritten without
       a decision
-  project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--dry-run]
+  project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--dry-run] [--allow-empty]
       writes this machine's project file into the item (creates it if missing);
-      a name changed in 1Password since this machine last synced needs a decision
+      a name changed in 1Password since this machine last synced needs a decision.
+      An empty NAME= line in the project file stops it (exit 3, also with
+      --dry-run): the user fills it in first (env_secrets.py edit). Only when
+      the user says to push without those values, --allow-empty sends the rest
+      (an empty name is never pushed either way)
   project_secrets.py configure --workdir DIR --source 1password|manual|none [--vault V --item I] [--dry-run]
       writes the "secrets" block into every product config of that working directory
 
@@ -595,6 +599,10 @@ def command_status(settings, scratch):
     print()
     print(f"behind 1Password: {', '.join(behind) if behind else 'no'}")
     print(f"not in 1Password yet: {', '.join(ahead) if ahead else 'nothing'}")
+    empty = env_secrets.empty_names(local_file(settings))
+    if empty:
+        print(f"\npush stops until they are filled in (or --allow-empty): empty names in {local_file(settings)}:")
+        print_empty_local(empty, settings)
     local_personal = personal_in(settings, local_values)
     if local_personal:
         print(f"\npush stops: personal names in {local_file(settings)}:")
@@ -707,9 +715,20 @@ def verify_upload(settings, sent_text, version_before, scratch):
     return remote
 
 
-def command_push(settings, decided, dry_run, scratch):
+def print_empty_local(names, settings):
+    """The empty names of the project file and the line that opens it at the first one."""
+    print(env_secrets.fill_in_line(names, settings.workdir))
+
+
+def command_push(settings, decided, dry_run, scratch, allow_empty=False):
     require_onepassword(settings)
     path = local_file(settings)
+    empty = env_secrets.empty_names(path)
+    if empty and not allow_empty:
+        print(f"push stopped, nothing sent: {path} has names without a value. Fill them in first, then push "
+              f"(or push without them: --allow-empty, after the user said so):")
+        print_empty_local(empty, settings)
+        return EXIT_DECISION
     local_values = env_secrets.filled(env_secrets.parse(path))
     personal = personal_in(settings, local_values)
     if personal:
@@ -854,7 +873,7 @@ def main(arguments):
             return command_status(settings, scratch)
         if command == "pull":
             return command_pull(settings, decided, scratch)
-        return command_push(settings, decided, "--dry-run" in arguments, scratch)
+        return command_push(settings, decided, "--dry-run" in arguments, scratch, "--allow-empty" in arguments)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
 

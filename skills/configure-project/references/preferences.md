@@ -103,9 +103,12 @@ on (the sites in `atlassian-connectors.json`): `scripts/jira_assign.py names
 --site <site>` prints the two names, `JIRA_<SITE>_EMAIL` and
 `JIRA_<SITE>_API_TOKEN` (`acme.atlassian.net` gives `JIRA_ACME_EMAIL` and
 `JIRA_ACME_API_TOKEN`); the user creates the token at
-https://id.atlassian.com/manage-profile/security/api-tokens and saves both with
-`scripts/env_secrets.py set NAME --user` (asked without showing it, kept in
-`~/.claude/environments/.env.local`, never in a repo); then
+https://id.atlassian.com/manage-profile/security/api-tokens; the agent writes
+both names with `scripts/env_secrets.py add-names NAME... --user` and opens
+`~/.claude/environments/.env.local` (never in a repo) at the first with the
+`edit` command it prints, the user types both values and says when done
+([testing-knowledge.md](./testing-knowledge.md), "Filling in missing
+secrets"); then
 `scripts/jira_assign.py whoami --site <site>` shows whose token it is. Skipped
 now: the first assignment says what is missing and uses **link** meanwhile.
 

@@ -54,8 +54,22 @@ Usage:
                                             with another value is left alone unless --replace
   env_secrets.py personal --workdir DIR     names in the project file that look personal (setup.md
                                             level user, or a known personal token name); exit 1 if any
-  env_secrets.py edit --workdir DIR | --user    opens the file in the default text editor (macOS
-                                            `open -t`, Linux `xdg-open`), creating it when missing
+  env_secrets.py edit --workdir DIR | --user [--name NAME]...
+                                            opens the file, creating it when missing, at the line
+                                            of the first NAME given, else of the first empty NAME=,
+                                            and lists the empty names with their lines. Editor,
+                                            chosen automatically: VS Code (`code -g FILE:LINE`, the
+                                            `code` on PATH or the one inside the app on macOS), else
+                                            the default text editor (macOS `open -t`, Linux
+                                            `xdg-open`, which can't jump to a line)
+
+A command that leaves empty NAME= lines for the user (add-names here,
+plain_logins.py, config_passwords.py, project_secrets_file.py) ends with one
+line, `EMPTY (fill in before anything else): NAME, ... -> ... edit ... --name
+NAME`. The agent then opens the file with that command, says which lines to
+fill and where each value comes from, waits, checks, and only then goes on
+(configure-project references/testing-knowledge.md, "Filling in missing
+secrets").
 
 A name with an empty value (NAME=) counts as missing everywhere: get, where
 and missing treat it as absent, and project_secrets.py never pushes it.
@@ -594,16 +608,107 @@ def add_names(names, path):
     return added, already
 
 
-def open_in_editor(path):
-    """Opens the file in the default text editor without waiting for it; returns the command used, or None."""
+def empty_names(path):
+    """The names with an empty value (NAME=) in one env file, in file order; [] for an absent file."""
+    if path is None or not path.is_file():
+        return []
+    values = parse(path)
+    found = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        parsed = parse_line(raw)
+        if parsed is not None and not values.get(parsed[0]) and parsed[0] not in found:
+            found.append(parsed[0])
+    return found
+
+
+def line_of(path, name):
+    """The 1-based line number of NAME's last line in the file (the one that counts), or None."""
+    if not path.is_file():
+        return None
+    found = None
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        parsed = parse_line(raw)
+        if parsed is not None and parsed[0] == name:
+            found = number
+    return found
+
+
+SCRIPT = Path(__file__).resolve()
+FILL_IN_MARK = "EMPTY (fill in before anything else):"
+
+
+def fill_in_line(names, workdir=None, user=False):
+    """The one line every script ends with when it leaves empty NAME= lines for the user, or None.
+
+    It names them and gives the command that opens the file at the first one
+    (configure-project references/testing-knowledge.md, "Filling in missing
+    secrets"): the agent opens it, waits until the user filled them, checks,
+    and only then goes on.
+    """
+    if not names:
+        return None
+    where = "--user" if user else f"--workdir {workdir}"
+    return (f"{FILL_IN_MARK} {', '.join(names)} -> python3 -I {SCRIPT} edit {where} --name {names[0]}")
+
+
+def print_fill_in(workdir=None, user=False):
+    """Prints fill_in_line for every empty name of the project file (or the user file); returns the names."""
+    path = user_file() if user else project_file(workdir)
+    names = empty_names(path)
+    line = fill_in_line(names, workdir, user)
+    if line:
+        print(line)
+    return names
+
+
+# VS Code's command-line tool inside the app, for when `code` isn't on PATH.
+VSCODE_APP_CLIS = (
+    Path("/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"),
+    Path.home() / "Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+)
+
+
+def vscode_command():
+    """The VS Code command-line tool: `code` on PATH, else the one inside the app on macOS; None without VS Code."""
+    on_path = shutil.which("code")
+    if on_path:
+        return on_path
     if sys.platform == "darwin":
-        command = ["open", "-t", str(path)]
-    elif shutil.which("xdg-open"):
-        command = ["xdg-open", str(path)]
-    else:
+        for candidate in VSCODE_APP_CLIS:
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def editor_command(path, line=None, column=None):
+    """The command that opens the file, chosen automatically, or None when there is no way here.
+
+    VS Code first (`code -g FILE:LINE:COLUMN` puts the cursor right after
+    `NAME=`), else the default text editor: macOS `open -t`, Linux `xdg-open`
+    (they can't jump to a line).
+    """
+    code = vscode_command()
+    if code:
+        target = str(path)
+        if line:
+            target += f":{line}"
+            if column:
+                target += f":{column}"
+        return [code, "-g", target]
+    if sys.platform == "darwin":
+        return ["open", "-t", str(path)]
+    if shutil.which("xdg-open"):
+        return ["xdg-open", str(path)]
+    return None
+
+
+def open_in_editor(path, line=None, column=None):
+    """Opens the file without waiting for the editor; returns the command used, or None."""
+    command = editor_command(path, line, column)
+    if command is None:
         return None
     subprocess.run(command, check=True)
-    return " ".join(command[:-1])
+    return command
 
 
 def read_secret_input(name):
@@ -758,22 +863,57 @@ def main(argv):
         for name in already:
             print(f"already in the file: {name}")
         print(f"file: {target}")
+        print_fill_in(workdir, to_user_file)
         return 0
 
     if command == "edit":
-        if "--user" in names:
+        to_user_file = "--user" in names
+        wanted = []
+        rest = [name for name in names if name != "--user"]
+        while "--name" in rest:
+            position = rest.index("--name")
+            if position + 1 >= len(rest):
+                sys.exit("--name needs a variable name")
+            wanted.append(rest[position + 1])
+            rest = rest[:position] + rest[position + 2:]
+        if rest:
+            sys.exit(f"edit: unexpected {' '.join(rest)}")
+        if to_user_file:
             target = user_file()
         elif workdir:
             target = project_file(workdir)
         else:
-            sys.exit("usage: env_secrets.py edit --workdir DIR | edit --user")
+            sys.exit("usage: env_secrets.py edit --workdir DIR [--name NAME]... | edit --user [--name NAME]...")
         if not target.exists():
             create_private(target)
-        opened_with = open_in_editor(target)
+        empty = empty_names(target)
+        absent = [name for name in wanted if line_of(target, name) is None]
+        if absent:
+            where = "--user" if to_user_file else f"--workdir {workdir}"
+            print(f"not in the file yet: {', '.join(absent)} (add them first: env_secrets.py add-names "
+                  f"{' '.join(absent)} {where})")
+        candidates = [name for name in wanted if name not in absent] or empty
+        line = None
+        column = None
+        if candidates:
+            line = line_of(target, candidates[0])
+            raw = target.read_text(encoding="utf-8").splitlines()[line - 1]
+            column = raw.index("=") + 2
+        opened_with = open_in_editor(target, line, column)
         if opened_with is None:
-            print(f"no way to open an editor here; open it yourself: {target}")
+            print(f"no way to open an editor here; open it yourself: {target}" + (f" line {line}" if line else ""))
             return 1
-        print(f"opened with {opened_with}: {target}")
+        at = ""
+        if line and "-g" in opened_with:
+            at = f" at line {line}"
+        elif line:
+            at = f" (this editor can't jump to a line: go to line {line})"
+        print(f"opened with {' '.join(opened_with[:-1])}: {target}{at}")
+        if empty:
+            listed = ", ".join(f"{name} (line {line_of(target, name)})" for name in empty)
+            print(f"empty, the user types each value after =, saves and says it's done: {listed}")
+        else:
+            print("no empty names in the file")
         return 0
 
     if command == "move-to-user":

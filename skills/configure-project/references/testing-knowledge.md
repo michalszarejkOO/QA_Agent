@@ -307,15 +307,35 @@ report, never a value):
 
 ### Filling in missing secrets
 
-Not everyone knows how to add a value to a secrets file, so the agent never
-hands over a bare `env_secrets.py set NAME` command and leaves it there.
-Whenever names are missing, it offers to prepare the file. That happens when
-`checking-qa-agent` or `setup.sh` reports "runs can't sign in" or "listed in
-setup.md but not set", when an update or the setup wizard ends with missing
-names, when a run stops because `env_secrets.py get` exited 1, or when the
-user asks ("uzupełnij sekrety", "dopisz brakujące envy", "fill in the
-secrets"). Never read, print or repeat a secrets file or a value: the
-scripts report names only.
+This section is the one place for the flow; every skill, migration and
+script points here. **The rule, always:** whenever a value must be typed by
+hand (a password, a login, a key, any `NAME=` the user fills), the agent
+1. writes the name itself into the right file, empty
+   (`env_secrets.py add-names`),
+2. opens that file at the empty line (`env_secrets.py edit ... --name NAME`),
+3. says which line(s) to fill and where each value comes from,
+4. waits until the user says it's done,
+5. checks the names are set (names only),
+and only then goes on to anything else: the next question, a 1Password push,
+the next step of a migration. Never ask the next question while a value is
+still empty, never only name the file's path, never hand over a bare
+`env_secrets.py set NAME` command. When the user says "później" / "later",
+the lines stay empty, the summary lists them, and a push stops on them.
+
+Every script that leaves empty `NAME=` lines (`env_secrets.py add-names`,
+`plain_logins.py apply`, `config_passwords.py apply` and `rename`,
+`project_secrets_file.py apply`) ends with one line:
+`EMPTY (fill in before anything else): NAME, ... -> ... edit --workdir <workDir> --name NAME`.
+That line starts step 3 below at once (the names are already written).
+`project_secrets.py push` stops (exit 3) while the project file has empty
+names; `--allow-empty` only after the user says to push without them.
+
+The flow also starts when `checking-qa-agent` or `setup.sh` reports "runs
+can't sign in" or "listed in setup.md but not set", when an update or the
+setup wizard ends with missing names, when a run stops because
+`env_secrets.py get` exited 1, or when the user asks ("uzupełnij sekrety",
+"dopisz brakujące envy", "fill in the secrets"). Never read, print or repeat
+a secrets file or a value: the scripts report names only.
 
 1. **List what's missing (runs by itself), per product.**
    `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`
@@ -331,23 +351,9 @@ scripts report names only.
 2. **1Password first (only with `secrets.source` `1password`).** Say that
    1Password may ask for approval, then run `project_secrets.py status
    --workdir <workDir>`. When the item already holds some of the names
-   ("behind 1Password"), offer `project_secrets.py pull --workdir <workDir>`
+   ("behind 1Password"), run `project_secrets.py pull --workdir <workDir>`
    first and run step 1 again: only what's still missing goes on.
-3. **Ask (tappable options, default in bold), one question per product,
-   naming the file and the names:**
-   - **Dopisz nazwy i otwórz plik** (suggested): add the names with empty
-     values to `<workDir>/.env.project.<product>` (project names) and
-     `~/.claude/environments/.env.local` (your own tokens) and open them in
-     the text editor; you type each value after `=` and save.
-   - **Później**: nothing changes now. Runs that need these names stop
-     there, and the next check reminds you.
-   - **Wkleję wartości tutaj**: the values then stay in this conversation's
-     history. Save each with `env_secrets.py set NAME --workdir <workDir>`
-     (or `--user` for a user name) reading it from stdin, never as a
-     command argument, and never repeat it.
-   Users may pick only some of the names ("tylko audytor"), so use the
-   names they give.
-4. **Add the names and open the file (runs by itself after the yes).**
+3. **Add the names and open the file (runs by itself, no question first).**
    Route each name by the file `missing` named:
    `env_secrets.py add-names NAME... --workdir <workDir>` for project names,
    `env_secrets.py add-names NAME... --user` for user names. Each appends an
@@ -355,25 +361,36 @@ scripts report names only.
    the file with mode 600; when the workDir is a git repo, gitignore
    `.env.project.*` first, as configure-project's SKILL.md says); a personal
    name sent to the project file is refused with the `--user` command. Then
-   `env_secrets.py edit --workdir <workDir>` (and `edit --user` when user
-   names were added) opens the files. Tell the user, in one
-   or two lines, which lines to fill in, where each value comes from, and to
-   save the file and say when it's done. An empty line counts as missing
-   everywhere, so a value they don't have yet can stay empty.
+   run the command from the `EMPTY` line:
+   `env_secrets.py edit --workdir <workDir> --name <FIRST_NAME>` (and
+   `edit --user --name ...` for user names). It opens VS Code at that line
+   when VS Code is installed, else the default text editor, and prints the
+   empty names with their line numbers. Tell the user in one or two lines:
+   the file (full path), which lines to fill, where each value comes from,
+   and to save and say when it's done. If they'd rather paste a value here,
+   it stays in this conversation's history: save it with `env_secrets.py set
+   NAME --workdir <workDir>` (or `--user`) reading it from stdin, never as a
+   command argument, and never repeat it.
+4. **Wait.** Ask nothing else and run no other step of the skill or
+   migration until the user says it's done or "later". A value they don't
+   have yet can stay empty (it counts as missing everywhere).
 5. **Check (runs by itself once the user says it's done).** Run `missing`
-   again and show which names now have a value and which are still empty,
-   names only. When the product has a `setup.md` and a name filled in now
-   has no row, add a row with its level (what it's for, where to get it)
-   and a `log.md` line, so colleagues know which file it goes into.
-6. **Update 1Password (only with `secrets.source` `1password` and at least
-   one value filled in).** Follow `publishProjectSecrets`
+   (or `where NAME... --workdir <workDir>`) and show which names now have a
+   value and which are still empty, names only. Still empty: say so and
+   offer to open the file again before going on. When the product has a
+   `setup.md` and a name filled in now has no row, add a row with its level
+   (what it's for, where to get it) and a `log.md` line.
+6. **Update 1Password (only with `secrets.source` `1password`, every name
+   filled or the user said "later" for the rest, and at least one value
+   filled in).** Follow `publishProjectSecrets`
    ([preferences.md](./preferences.md)), the same as under "Hard rules":
    always start with `project_secrets.py push --workdir <workDir> --dry-run`
-   (names only; only project names go, user names never). `ask` shows the
-   names it would write and asks; `auto`
-   pushes, except that creating the item or a name that needs a decision
-   is asked in every mode; `never` only says the item lacks them. With
-   `manual`, say who else needs the new values.
+   (names only; only project names go, user names never; empty names stop
+   it, `--allow-empty` only after the user's "later"). `ask` shows the
+   names it would write and asks; `auto` pushes, except that creating the
+   item or a name that needs a decision is asked in every mode; `never`
+   only says the item lacks them. With `manual`, say who else needs the
+   new values.
 7. **Show the result:** per product, the names filled in, the names still
    empty, and whether 1Password was updated (the item's new version).
 

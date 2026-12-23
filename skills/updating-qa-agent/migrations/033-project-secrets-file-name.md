@@ -116,6 +116,11 @@ print names only.
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/project_secrets_file.py apply --workdir <workDir> --rename --move-personal --gitignore`
    It renames with `os.replace` and sets mode 600, verifies a merge reads
    back the same before deleting the old file, and prints names only.
+   **When the output ends with `EMPTY (fill in before anything else)`**
+   (empty lines carried over from the old file), run the `edit` command
+   from that line, say which lines to fill and where each value comes
+   from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 3 to 5) before step 7; "later" leaves
+   them empty.
 7. **Mentions (asks).** When the scan listed product files that still name
    `.env.local` as the product's file (`testing-knowledge/setup.md`'s
    "Values go into" line, a script's "Add it to .../.env.local" message, the

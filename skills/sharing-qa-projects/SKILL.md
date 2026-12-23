@@ -69,9 +69,11 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    missing, explain which (GitHub: `gh auth login`, or `GITHUB_TOKEN`;
    Bitbucket Cloud: `BITBUCKET_EMAIL` and `BITBUCKET_API_TOKEN`, an Atlassian
    API token with pull request read and write; GitLab: `GITLAB_TOKEN` with
-   `api` scope) and offer to save it with
-   `configure-project/scripts/env_secrets.py set NAME --user` (hidden
-   prompt). Without one, publishing prints the link to open the pull request.
+   `api` scope). On a yes, write the names with
+   `configure-project/scripts/env_secrets.py add-names NAME... --user`,
+   open the file at the first with the `edit` command it prints, and wait
+   until the user typed them (configure-project
+   `references/testing-knowledge.md`, "Filling in missing secrets"). Without one, publishing prints the link to open the pull request.
 3. **Clone once:** `team_repo.py clone --url URL --dir DIR [--branch
    NAME]`, suggesting `~/Projects/<repo name>` (a guess: next to the
    working directories). The clone stays on the team branch: when step 1

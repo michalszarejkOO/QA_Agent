@@ -60,14 +60,16 @@ Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
    2. Ask whether to set them up now (**Now** / Later). Later: say the first
       assignment will say what is missing and use the link meanwhile; stop
       here.
-   3. Now: give the token page on its own line,
+   3. Now: write both names into your own file and open it at the first
+      (`python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py add-names
+      JIRA_<SITE>_EMAIL JIRA_<SITE>_API_TOKEN --user`, then the `edit`
+      command its `EMPTY` line prints), give the token page on its own line,
       https://id.atlassian.com/manage-profile/security/api-tokens
-      and ask the user to create a token there and save both values
-      themselves, each asked without showing it (the token never goes through
-      the chat): `! python3 -I
-      ~/.claude/skills/configure-project/scripts/env_secrets.py set
-      JIRA_<SITE>_EMAIL --user`, then the same for `JIRA_<SITE>_API_TOKEN`.
-      They go to `~/.claude/environments/.env.local`, never to a repo.
+      and say: your Atlassian e-mail after the first `=`, the new token
+      after the second, save, say when done (the token never goes through
+      the chat). Wait for it (configure-project
+      `references/testing-knowledge.md`, "Filling in missing secrets").
+      `~/.claude/environments/.env.local` is never in a repo.
    4. Check with `python3 -I
       ~/.claude/skills/configure-project/scripts/jira_assign.py whoami --site
       <site>` and show its line (whose token it is). An error: show its

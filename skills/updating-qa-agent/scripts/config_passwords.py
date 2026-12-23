@@ -54,9 +54,11 @@ login it is, never the part of the app it is used in:
   3. only when none of these says whose account it is, the surface name
      (ACME_STAGING_BACKOFFICE_PASSWORD), marked "ask the user".
 Basic Auth isn't a person's account: ACME_STAGING_BASIC_AUTH_USERNAME.
-Placeholders (REPLACE_ME, empty) get a name too, with no value: the user
-fills it in later. Exit codes: 0 done, 1 usage or config problem, 3 a
-variable already holds a different value (nothing changed for that product).
+Placeholders (REPLACE_ME, empty) get a name too and an empty NAME= line in
+the project file: the user fills it in. apply and rename end with the
+EMPTY line (env_secrets.py, "edit") when the file has empty names.
+Exit codes: 0 done, 1 usage or config problem, 3 a variable already holds
+a different value (nothing changed for that product).
 Stdlib only, works on macOS system Python 3.9.
 """
 import json
@@ -627,7 +629,7 @@ def command_apply(product, overrides, where, dry_run, confirmed):
     for finding in findings:
         name = overrides.get(finding.label) or finding.reuse or finding.proposed
         if finding.is_placeholder:
-            action = "no value yet: fill it in later"
+            action = "no value yet: added empty, the user fills it in"
         elif finding.workdir is None:
             conflicts.append(f"{finding.label}: the config has no workDir, so there is no project secrets file for it")
             continue
@@ -667,6 +669,15 @@ def command_apply(product, overrides, where, dry_run, confirmed):
         updated_configs[finding.config] = with_env_name(current, finding.path, name)
     for config, data in updated_configs.items():
         write_config(config, data)
+    # A placeholder's name gets an empty line, so the user only types the value.
+    empty_by_workdir: Dict[str, list] = {}
+    for finding, name, _action in plan:
+        if finding.is_placeholder and finding.workdir is not None:
+            empty_by_workdir.setdefault(str(finding.workdir), []).append(name)
+    for work_dir, names in empty_by_workdir.items():
+        added, _already = env_secrets.add_names(names, env_secrets.project_file(Path(work_dir)))
+        for name in added:
+            print(f"{name}= added empty to {env_secrets.project_file(Path(work_dir)).name}, for the user to fill in")
 
     rows_by_workdir: Dict[str, list] = {}
     for finding, name, _action in plan:
@@ -687,6 +698,8 @@ def command_apply(product, overrides, where, dry_run, confirmed):
             print(f"setup.md: added {', '.join(added)}")
         else:
             print("setup.md: every name already has a row")
+    for work_dir in sorted({str(finding.workdir) for finding, _name, _action in plan if finding.workdir is not None}):
+        env_secrets.print_fill_in(Path(work_dir))
     return EXIT_OK
 
 
@@ -959,6 +972,8 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         add_log_line(workdir, f"setup.md: renamed {pairs}, login names now say whose account they are "
                               "(migration 028)")
     print("renamed")
+    for work_dir in plan:
+        env_secrets.print_fill_in(Path(work_dir))
     return EXIT_OK
 
 
