@@ -11,6 +11,15 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Missing secrets are now filled in with you, not left as a command to
+  copy. When a login or key has no value on your machine (the setup check,
+  the end of an update, a test stopped at sign-in, or when you say
+  "uzupełnij sekrety"), Claude lists the names with what each is for and
+  where to get it, and asks whether to add them to the product's
+  `.env.local` and open the file, or leave it for later. You type the
+  values in your editor and save; Claude checks what's filled in and then
+  offers to update the team's 1Password item. An empty line counts as
+  missing and is never sent to 1Password. No update question.
 - Before a task reads a ticket (a test, a retest, test cases, refinement
   questions, the domain notes), Claude now brings the team's newest
   knowledge for that product, not only when it starts, so a test never
