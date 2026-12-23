@@ -536,13 +536,14 @@ def write_config(path, data):
 
 
 def whose_account(account, surface):
-    """'the AUDITOR test account auditor@acme.test' for a setup.md row."""
-    identity = ""
-    if account is not None and account.identity:
-        identity = f" {account.identity}"
+    """'the AUDITOR test account' for a setup.md row.
+
+    Never the e-mail or username: setup.md goes to the team repo, and the
+    login is a variable of its own (migration 034).
+    """
     if account is not None and account.role:
-        return f"the {account.role} test account{identity}"
-    return f"the test account{identity} used on {surface} (role not known yet)"
+        return f"the {account.role} test account"
+    return f"the test account used on {surface} (role not known yet)"
 
 
 def setup_row(finding, name, where):

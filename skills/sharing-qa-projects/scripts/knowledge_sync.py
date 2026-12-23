@@ -99,6 +99,12 @@ import git_hosts  # noqa: E402
 import knowledge_merge as km  # noqa: E402
 import product_link as pl  # noqa: E402
 
+sys.path.insert(0, str(SCRIPTS.parent.parent / "configure-project" / "scripts"))
+try:
+    import env_secrets  # noqa: E402
+except ImportError:          # an install without configure-project: the login check is skipped
+    env_secrets = None
+
 SCAN_SECRETS = SCRIPTS.parent.parent / "testing-api" / "scripts" / "scan_secrets.py"
 PREFERENCES = pl.ENV_DIR / "qa-agent-preferences.json"
 HOOK_STATE = pl.SYNC_DIR / "hook-state.json"
@@ -884,8 +890,48 @@ def secret_findings(scanner, key, data):
     return findings
 
 
-def gate(outgoing, max_bytes):
-    """Problems that stop a publish: a secrets file name, a file over the size limit, a possible secret."""
+SHORTEST_LOGIN_VALUE = 3
+
+
+def login_values(workdir):
+    """{value: variable} of the product's login variables (emailEnv, usernameEnv, passwordEnv) that have a value."""
+    if env_secrets is None:
+        return {}
+    try:
+        values = env_secrets.parse(env_secrets.project_file(workdir))
+    except (env_secrets.ProductNotFound, OSError):
+        return {}
+    found = {}
+    for name, _where in env_secrets.config_login_names(workdir):
+        value = (values.get(name) or "").strip()
+        if len(value) >= SHORTEST_LOGIN_VALUE and value not in found:
+            found[value] = name
+    return found
+
+
+def login_findings(data, logins):
+    """(line, variable) for each test-account login or password written in a file's text."""
+    if not logins:
+        return []
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return []
+    patterns = {value: re.compile(r"(?<![\w.@+-])" + re.escape(value) + r"(?![\w@-]|\.\w)") for value in logins}
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for value, name in logins.items():
+            if patterns[value].search(line):
+                found.append((number, name))
+    return found
+
+
+def gate(outgoing, max_bytes, logins=None):
+    """Problems that stop a publish: a secrets file name, a file over the size limit, a possible secret.
+
+    `logins` ({value: variable}, from login_values) also stops a file that
+    writes a test account's login or password instead of naming its variable.
+    """
     scanner = load_scanner()
     if scanner is None:
         return [f"{SCAN_SECRETS} not found: can't check for secrets, so nothing is published"]
@@ -903,6 +949,9 @@ def gate(outgoing, max_bytes):
         for _label, line, kind, key_name in secret_findings(scanner, entry.key, entry.local.data):
             detail = f" ({key_name})" if key_name else ""
             problems.append(f"{entry.key}:{line}: {kind}{detail} (value not shown)")
+        for line, name in login_findings(entry.local.data, logins):
+            problems.append(f"{entry.key}:{line}: the value of {name}, a test-account login, in plain text; "
+                            f"write `{name}` instead (value not shown)")
     return problems
 
 
@@ -1169,7 +1218,7 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     branch = branch_name(product)
     batch = load_batch(workdir)
     gitignore_update = ignore.wanted if ignore.needs_update() else None
-    problems = gate(outgoing, max_kb * 1024)
+    problems = gate(outgoing, max_kb * 1024, login_values(workdir))
     problems += untrackable(product, outgoing, products_update, ignore.wanted)
     describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update)
     if problems:

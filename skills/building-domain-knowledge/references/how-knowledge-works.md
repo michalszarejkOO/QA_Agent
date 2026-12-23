@@ -214,7 +214,11 @@ The last day each reminder spoke, per product, is kept in
   The agent proposes every new name with its reason and asks before using
   it.
 - `testing-knowledge/setup.md` lists every name: level (`project` or
-  `user`), environment, what it's for, where to get it. Never a value.
+  `user`), environment, what it's for, where to get it. Never a value, and
+  a test account's e-mail or username is a value too: each account has its
+  own `_EMAIL` (or `_USERNAME`) and `_PASSWORD` pair, and the knowledge
+  names the account by its role and those variables. Publishing stops on a
+  login variable's value written in a file.
 - Environment configs hold only the variable names of a test account's
   login and password (`login.emailEnv` or `login.usernameEnv`,
   `login.passwordEnv`, `basicAuth.usernameEnv`, `basicAuth.passwordEnv`),

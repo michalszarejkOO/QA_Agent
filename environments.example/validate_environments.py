@@ -13,6 +13,8 @@ block at all) and one class of live drift: a product's `jira.connector`
 naming a connector that either isn't in atlassian-connectors.json at all, or
 is mapped there to a different site than the product's own `jira.site` says.
 
+A `login` block with `passwordEnv` must also name its login (`emailEnv` or
+`usernameEnv`): every account's login is a variable next to its password.
 It also rejects login data written into a config: a `password` key anywhere,
 and an `email` or `username` in a `login` or `basicAuth` block (e.g.
 `surfaces.<surface>.login.email`, `basicAuth.username`). The config names the
@@ -234,6 +236,9 @@ def check_product_config(data, connectors):
     for path, key in plaintext_login_paths(data):
         errors.append(f"'{path}' holds login data in the config; it belongs in <workDir>/.env.project.<product>, "
                       f"with '{LOGIN_KEYS[key]}' naming it here. Run 'update QA_Agent' (migration 023)")
+    for path in login_blocks_without_login(data):
+        errors.append(f"'{path}' has 'passwordEnv' but no 'emailEnv' or 'usernameEnv': the account's login is a "
+                      f"variable too, next to its password. Run 'update QA_Agent' (migration 034)")
     for path, name in login_env_fields(data):
         if not isinstance(name, str) or not VALID_ENV_NAME.match(name):
             errors.append(f"'{path}' must be a variable name (letters, digits and _, not starting with a digit), "
@@ -299,6 +304,23 @@ def plaintext_login_paths(node, prefix="", block=""):
     elif isinstance(node, list):
         for index, value in enumerate(node):
             found += plaintext_login_paths(value, f"{prefix}[{index}]", block)
+    return found
+
+
+def login_blocks_without_login(node, prefix=""):
+    """Dotted paths of `login` blocks that name a password variable but no login variable."""
+    found = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else key
+            if key == "login" and isinstance(value, dict):
+                if "passwordEnv" in value and "emailEnv" not in value and "usernameEnv" not in value:
+                    found.append(path)
+            elif isinstance(value, (dict, list)):
+                found += login_blocks_without_login(value, path)
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += login_blocks_without_login(value, f"{prefix}[{index}]")
     return found
 
 

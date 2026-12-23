@@ -184,7 +184,16 @@ configs, that have no value, each with the file it goes into;
 Test-account logins and passwords are rows here too: a product config holds
 only the variable's name (`surfaces.<surface>.login.emailEnv` or
 `usernameEnv`, `surfaces.<surface>.login.passwordEnv`, `basicAuth.usernameEnv`,
-`basicAuth.passwordEnv`), so every such name gets a `project` row.
+`basicAuth.passwordEnv`), so every such name gets a `project` row. **Every
+account's login is a variable too, never text**: each account has its own
+pair, `<SYSTEM>_<ENVIRONMENT>_<ACCOUNT>_EMAIL` (or `_USERNAME` for a username
+login) next to `..._PASSWORD`, even when two accounts share a value, and
+also for an account that no config uses (another role listed in the testing
+knowledge). The suffix says what the value is, the same as the config field
+that names it (`emailEnv`, `usernameEnv`). The e-mail or username itself
+lives only in `.env.project.<product>` (and the team's 1Password item, when
+the product has one), because `setup.md` and every other knowledge file go
+to the team repo.
 
 **A `project` name says whose it is and on which environment**:
 `<SYSTEM>_<ENVIRONMENT>_<WHAT>`, upper case, e.g. `ACME_STAGE_DB_PASSWORD`,
@@ -222,10 +231,13 @@ isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
 4. the user: ask whose account it is. The surface name (`backoffice`,
    `app`) only when they can't say.
 
-The "What for" of a login row says whose account it is (role and e-mail or
-username) and where it's used (the config field), e.g. "Password of the
-AUDITOR test account auditor@acme.test on stage, used in config
-`surfaces.backoffice.login.passwordEnv`".
+The "What for" of a login row says whose account it is (its role and what
+it's for, never the e-mail or username) and where it's used (the config
+field), e.g. "Password of the AUDITOR test account on stage, used in config
+`surfaces.backoffice.login.passwordEnv`" and "E-mail of the AUDITOR test
+account on stage, used in config `surfaces.backoffice.login.emailEnv`".
+Anywhere else in the knowledge an account is named by its role and its
+variables (`ACME_STAGE_AUDITOR_EMAIL` / `ACME_STAGE_AUDITOR_PASSWORD`).
 
 **Every new name is asked, never picked silently.** Whenever a secret needs
 a new name (configure-project, a migration, `config_passwords.py`, a secret
@@ -408,9 +420,13 @@ One line per change, oldest first:
 ## Hard rules
 
 - No passwords, tokens, API keys, peppers, JWT secrets or other credentials
-  anywhere in `testing-knowledge/` or the project skill. Name the variable and
-  where it comes from (`setup.md`) instead. Found one while writing or moving?
-  Stop, say so, and propose the `setup.md` entry that replaces it.
+  anywhere in `testing-knowledge/`, `domain-knowledge/` or the project
+  skill, and no test-account e-mail or username either: name the variable
+  and where it comes from (`setup.md`) instead. Found one while writing or
+  moving? Stop, say so, and propose the variable and its `setup.md` row
+  that replace it. Publishing to the team repo stops on the value of a
+  login variable written in a file; `updating-qa-agent/scripts/plain_logins.py
+  scan` finds the rest (migration 034).
 - **Adding or changing a project secret** (a new variable, a rotated
   password): a new name is proposed with its reason and asked first
   (setup.md above: a login names the account, never the part of the
@@ -510,7 +526,8 @@ product, filled from what the wizard already knows (repos, Jira site, the
 config files in `<workDir>/config/`, the 1Password vault), credentials by
 name only: `setup.md` gets a `project` row for every `emailEnv`,
 `usernameEnv` and `passwordEnv` in the
-product's config files. The project skill links to every one of them, so all are created
+product's config files, each saying whose account it is by role, never the
+login itself. The project skill links to every one of them, so all are created
 even when they start almost empty. Once the config is linked (step 9) it
 runs `env_secrets.py init --workdir <workDir>` for the two secrets files, after
 making sure `.env.project.*` is gitignored when the workDir is inside a git

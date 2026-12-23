@@ -116,10 +116,17 @@ entirely — a product needs at least one of the two, per `validate_environments
    - Is there a server-level Basic Auth wall in front of the whole environment,
      separate from the app's own sign-in form? If yes, capture `basicAuth`
      (`usernameEnv` and `passwordEnv`).
-   - **Logins and passwords never go into the config.** For a fixed account
+   - **Logins and passwords never go into the config, nor into any
+     knowledge file.** For a fixed account
      write, instead of the login and the password, the names of the
-     variables that hold them in `<workDir>/.env.project.<product>`: `login.emailEnv`
-     (or `login.usernameEnv` for a username login) and `login.passwordEnv`,
+     variables that hold them in `<workDir>/.env.project.<product>`: always
+     both, `login.emailEnv` (or `login.usernameEnv` for a username login)
+     and `login.passwordEnv`, one pair per account even when values repeat,
+     whatever `secrets.source` is (with `manual` or `none` the names are
+     still added to the file, empty, for the user to fill; a later push to
+     1Password takes the file as it is). An account no config uses (another
+     role the tests need) gets its pair the same way, with its `setup.md`
+     rows. Names:
      `<PRODUCT>_<ENV>_<ACCOUNT>_<WHAT>` in upper case, where the account says
      whose login it is, never the surface it's typed into (e.g.
      `ACME_STAGING_AUDITOR_EMAIL` and `ACME_STAGING_AUDITOR_PASSWORD` for the
@@ -133,8 +140,8 @@ entirely — a product needs at least one of the two, per `validate_environments
      (`auditor@...`), and otherwise ask whose account it is; the surface name
      only when the user can't say (testing-knowledge.md, setup.md). **Always
      ask, never pick silently**: show each proposed name with its reason
-     ("role auditor from login.role", "setup.md already has it for
-     auditor@acme.test") and ask **Użyj tych nazw** (suggested) / **Chcę
+     ("role auditor from login.role", "setup.md already has a row for the
+     auditor account"; never the e-mail itself) and ask **Użyj tych nazw** (suggested) / **Chcę
      zmienić** (in the user's language). When one account works on every
      environment, one name without the environment part
      (`ACME_AUDITOR_EMAIL`) serves every file. Then ask how the values
@@ -325,8 +332,8 @@ entirely — a product needs at least one of the two, per `validate_environments
      files are created in step 9, once the config is linked (the product's
      file is named after the config's `product`). `setup.md` gets a `project` row for every
      `emailEnv`, `usernameEnv` and `passwordEnv` from step 4, whose "What
-     for" says whose account it is (role and e-mail or username) and the
-     config field that uses it. What the user
+     for" says whose account it is (its role, never the e-mail or username)
+     and the config field that uses it. What the user
      told the wizard about environments, logins or rules (beyond the config
      fields) goes into the matching topic file with `(user, DATE)`, never
      into the project skill; credentials by name only.

@@ -42,7 +42,8 @@ End every run with a point-list summary, after the report and drafts:
   of `<workDir>/testing-knowledge/` it belongs in (e.g. `api-collection.md`,
   `environments.md`, `known-issues/`, `data-readiness.md` for a data problem
   such as state that disagreed between services or an action that couldn't
-  be undone), or "None". Never a credential's value:
+  be undone), or "None". Never a credential's value (a test account's
+  e-mail or username included):
   name the variable for `setup.md`. Add them only after the user approves
   (`updateProjectSkill`), and never to this skill or Claude's memory.
 

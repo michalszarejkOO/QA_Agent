@@ -50,7 +50,10 @@ web page.
   `agent-device fill`) or to the Basic Auth step. Never repeat it in your own
   text, the run's notes, test cases, the report, the Jira comment or bug
   drafts, evidence file names, a handoff or a URL you write down; refer to it
-  by its variable name. If `get` exits 1, the value isn't on this machine:
+  by its variable name. The same for the login (e-mail, username): an
+  account the testing knowledge lists outside the config is its
+  `..._EMAIL` / `..._USERNAME` and `..._PASSWORD` rows in `setup.md`, read
+  the same way. If `get` exits 1, the value isn't on this machine:
   report a blocker naming the variable and the product's
   `testing-knowledge/setup.md` (where to get it), and never ask for the value
   in the chat. The main conversation then offers configure-project

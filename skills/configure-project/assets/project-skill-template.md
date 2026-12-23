@@ -32,7 +32,9 @@ GitLab, Figma) in `~/.claude/environments/.env.local`. Read them only with
 `~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir
 {workDir}` (project first, then user), never from another repo's env file,
 and never print one. Test-account logins and passwords too: the config names
-them (`emailEnv` or `usernameEnv`, `passwordEnv`). A new variable goes into the right file and gets a row in
+them (`emailEnv` or `usernameEnv`, `passwordEnv`), and here and in the
+knowledge an account is its role and those variable names, never its e-mail
+or username. A new variable goes into the right file and gets a row in
 `setup.md`; when the product keeps its secrets in 1Password
 (`secrets.source` in the config), the `publishProjectSecrets` preference
 decides whether the item is updated too.
