@@ -843,14 +843,53 @@ def environment_fingerprints(workdir):
     return fingerprints
 
 
-def build_project_json(workdir, team_version=None, leave_out=None):
+def secrets_block(value):
+    """A `secrets` block without its free-text notes (what is compared), or None when there is none."""
+    if not isinstance(value, dict):
+        return None
+    return {key: inner for key, inner in value.items() if key != "notes"}
+
+
+def same_secrets(first, second):
+    """True when two `secrets` blocks name the same place (notes aside)."""
+    return canonical_json(secrets_block(first)) == canonical_json(secrets_block(second))
+
+
+def describe_secrets(block):
+    """Where a `secrets` block keeps the project secrets, in words: names only, never a value.
+
+    The names may come from the team repo, so they are shown JSON-quoted (a
+    line break or control character in them can't start a new line).
+    """
+    block = secrets_block(block)
+    if block is None:
+        return "no secrets block"
+    source = block.get("source")
+    if source == "1password":
+        one_password = block.get("onePassword") if isinstance(block.get("onePassword"), dict) else {}
+        vault = json.dumps(str(one_password.get("vault") or ""), ensure_ascii=False)
+        item = json.dumps(str(one_password.get("item") or ""), ensure_ascii=False)
+        return f"1Password vault {vault}, item {item}"
+    if source == "manual":
+        return "manual (a person hands the values over)"
+    if source == "none":
+        return "none (the product has no project secrets)"
+    return f"source {json.dumps(str(source), ensure_ascii=False)}"
+
+
+def build_project_json(workdir, team_version=None, leave_out=None, secrets_agreed=None):
     """The product's secret-free config as shared in the repo.
 
     `team_version` is the repo's current project.json: its personalFields and
     codeRepos are kept (a union), so testers with different personal fields
     don't keep rewriting each other's file. `leave_out` ({environment:
     fingerprint}) names environments kept only on this machine: one is left
-    out while its fingerprint is unchanged.
+    out while its fingerprint is unchanged. `secrets_agreed` ({environment:
+    (this machine's block, the team's block)}, SyncRecord.secrets_agreed)
+    names environments whose `secrets` block a colleague changed while this
+    machine keeps its own: while the config still has that block, the team's
+    one is shown instead, so the kept block counts as in step and is never
+    sent back.
     """
     configs = product_configs(workdir)
     if not configs:
@@ -878,6 +917,12 @@ def build_project_json(workdir, team_version=None, leave_out=None):
             shared["personalFields"] = sorted(personal)
         if merged_repos:
             shared["codeRepos"] = merged_repos
+        agreed = (secrets_agreed or {}).get(name)
+        if agreed is not None and "secrets" in shared and same_secrets(shared["secrets"], agreed[0]):
+            if agreed[1] is None:
+                del shared["secrets"]
+            else:
+                shared["secrets"] = agreed[1]
         environments[name] = shared
     product = product_name(workdir)
     problem = simple_name_problem(product, "product name")
@@ -1157,6 +1202,20 @@ class SyncRecord:
     # wait for the user's answer; both are left out of project.json while
     # their config is unchanged.
     local_only: Dict[str, dict] = field(default_factory=dict)
+    # Environments whose `secrets` block a colleague changed in project.json while
+    # this machine keeps its own (where project_secrets.py push sends the values is
+    # never changed without the user): {name: {"local": block, "team": block,
+    # "decided": bool}}. Undecided ones wait for the user's answer; a decided one
+    # (kept) isn't asked again until the team's block changes once more.
+    secrets_targets: Dict[str, dict] = field(default_factory=dict)
+
+    def secrets_agreed(self):
+        """{environment: (this machine's block, the team's block)} for build_project_json."""
+        return {name: (entry.get("local"), entry.get("team")) for name, entry in self.secrets_targets.items()}
+
+    def undecided_secrets(self):
+        """Environments whose changed secrets target still waits for the user's answer."""
+        return sorted(name for name, entry in self.secrets_targets.items() if not entry.get("decided"))
 
     def leave_out(self):
         """{environment: fingerprint} for build_project_json."""
@@ -1215,7 +1274,8 @@ def load_record(workdir, link):
                       branch=data.get("branch", ""), commit=data.get("commit"), synced_at=data.get("syncedAt"),
                       files=data.get("files") or {}, published=data.get("published") or [],
                       offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"),
-                      local_only=data.get("localOnly") or {})
+                      local_only=data.get("localOnly") or {},
+                      secrets_targets=data.get("secretsTargets") or {})
 
 
 def move_record(workdir, old, new):
@@ -1272,12 +1332,15 @@ def save_record(record, link):
         "offeredOn": record.offered_on,
         "pendingEntry": record.pending_entry,
         "localOnly": record.local_only,
+        "secretsTargets": record.secrets_targets,
         "notes": "What this machine last agreed with the team knowledge repo (knowledge_sync.py). "
                  "files: the agreed sha256 of each shared file and the team commit it came from. "
                  "published: this machine's pull requests still waiting. pendingEntry: this product's "
                  "products.json entry, sent with the next publish until the team repo has it. "
                  "localOnly: environments a colleague removed from the team repo that stay here "
-                 "(decided false: the user wasn't asked yet), left out of project.json while unchanged.",
+                 "(decided false: the user wasn't asked yet), left out of project.json while unchanged. "
+                 "secretsTargets: environments whose secrets block a colleague changed while this machine "
+                 "keeps its own (decided false: the user wasn't asked yet; true: kept for that team block).",
     }
     write_atomic(record_path(record.workdir), json.dumps(data, indent=2) + "\n")
 

@@ -247,6 +247,18 @@ def require_onepassword(settings):
                                       "start with '-' or hold control characters); fix the product config")
 
 
+def target_text(settings):
+    """Where push and pull go, in words: the vault and item names (JSON-quoted), never a value."""
+    vault = json.dumps(str(settings.vault), ensure_ascii=False)
+    item = json.dumps(str(settings.item), ensure_ascii=False)
+    return f"1Password vault {vault}, item {item}"
+
+
+def print_target(settings):
+    """The first line of push and pull: where the values go or come from, before 1Password is asked anything."""
+    print(f"target: {target_text(settings)} (the secrets block of {', '.join(path.name for path in settings.config_files)})")
+
+
 def personal_in(settings, names):
     """{name: why it is personal} for the names that belong in the user's own file."""
     return env_secrets.personal_names(names, settings.workdir)
@@ -707,6 +719,7 @@ def command_status(settings, scratch):
 
 def command_pull(settings, decided, scratch, project_ok=()):
     require_onepassword(settings)
+    print_target(settings)
     path = local_file(settings)
     local_text = path.read_text(encoding="utf-8") if path.is_file() else env_secrets.HEADER
     local_values = env_secrets.filled(env_secrets.parse_text(local_text))
@@ -824,6 +837,7 @@ def print_empty_local(names, settings):
 
 def command_push(settings, decided, dry_run, scratch, allow_empty=False, project_ok=()):
     require_onepassword(settings)
+    print_target(settings)
     path = local_file(settings)
     empty = env_secrets.empty_names(path)
     if empty and not allow_empty:
@@ -852,7 +866,7 @@ def command_push(settings, decided, dry_run, scratch, allow_empty=False, project
             print(f"nothing to push: no names with a value in {path}")
             return EXIT_OK
         where = "create the item" if remote is None else f"add {REMOTE_FILE} to the item"
-        print(f"{where} {settings.item!r} in vault {settings.vault!r} with: {', '.join(sorted(local_values))}")
+        print(f"{where} in {target_text(settings)} with: {', '.join(sorted(local_values))}")
         if dry_run:
             print("dry run: nothing written")
             return EXIT_OK
@@ -878,7 +892,7 @@ def command_push(settings, decided, dry_run, scratch, allow_empty=False, project
         print("nothing to push: 1Password already has this machine's project file")
         save_base(settings, remote.version, base, local_values, remote.values)
         return EXIT_OK
-    print(f"would write: {', '.join(sorted(changes))}")
+    print(f"would write to {target_text(settings)}: {', '.join(sorted(changes))}")
     if dry_run:
         print("dry run: nothing written")
         return EXIT_OK

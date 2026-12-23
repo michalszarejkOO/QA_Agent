@@ -167,7 +167,11 @@ anything.
   same block as the product config's `secrets` (names of the vault and item
   only, never a value). Joining writes it into the new product's config
   without asking and, for `1password`, offers to pull the item, so a new
-  tester gets every variable the agent needs in one step.
+  tester gets every variable the agent needs in one step. Only a first join
+  takes it silently: a `secrets` block in `project.json` that later differs
+  from this machine's is never applied by a pull; it keeps its own and asks
+  the user (sharing-qa-projects, "Pulling"), because the block decides where
+  `project_secrets.py push` sends the values.
 
 The entry is written by `team_repo.py add-product` from the product's config
 (`--folder` and `--folders` give the layout) and goes in with the product's

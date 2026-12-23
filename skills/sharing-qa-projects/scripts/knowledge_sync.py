@@ -75,6 +75,15 @@ Usage:
       --delete removes its config here (the file and its environments/ link;
       --dry-run only lists them), --keep keeps it on this machine only, left
       out of project.json and not asked about again until its config changes.
+  knowledge_sync.py secrets-target --workdir DIR (--accept | --keep)
+      answers "a colleague changed where the project secrets live": a
+      project.json whose `secrets` block (1Password vault and item, or the
+      source) differs from this machine's is never applied by pull; this
+      machine keeps its block and pull, before-task, status and the hook ask
+      (exit 3, an "ask:" line with both places, names only). --accept writes
+      the team's block into the product configs, --keep keeps this machine's
+      and isn't asked again until the team's block changes once more. With
+      no block here yet (a first join) the team's is taken without a question.
   knowledge_sync.py hook                               SessionStart hook (every linked product, one
       time budget for all, each clone fetched once)
 Every command that compares stops with exit 3 when the team repo no longer has
@@ -406,7 +415,8 @@ def collect_sides(product):
             team_data = read_bytes(team_path) if relative in team_files else None
             sides[key] = (Side(read_bytes(local_path), local_path), Side(team_data, team_path), team_path)
     parsed, team_bytes = team_project_json(product)
-    local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed, product.record.leave_out()))
+    local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed, product.record.leave_out(),
+                                                          product.record.secrets_agreed()))
     team_path = product.link.product_root() / pl.PROJECT_JSON
     sides[pl.PROJECT_JSON] = (Side(local_bytes, None), Side(team_bytes, team_path), team_path)
     return sides
@@ -493,7 +503,8 @@ def note_removed_environments(product, save=True):
         removed = [name for name in base_environments if name not in team_names
                    and name not in product.record.local_only]
         if removed:
-            local = pl.build_project_json(product.workdir, base).get("environments") or {}
+            local = pl.build_project_json(product.workdir, base, None,
+                                          product.record.secrets_agreed()).get("environments") or {}
             fingerprints = pl.environment_fingerprints(product.workdir)
             for name in removed:
                 if name not in local:
@@ -755,6 +766,7 @@ def command_status(workdir, no_fetch, as_json):
         print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
                           "gitignore": ignore_state, "notes": product.notes,
                           "removedByColleague": product.record.undecided_environments(),
+                          "secretsTargetChanged": secrets_target_lines(product),
                           "batch": load_batch(workdir).task_names(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
@@ -768,6 +780,7 @@ def command_status(workdir, no_fetch, as_json):
             print(f"{pl.GITIGNORE} of the team repo: out of date for the products in {pl.PRODUCTS_JSON}; "
                   "the next publish brings it up to date in its pull request")
         print_removed_environments(product)
+        print_secrets_target(product)
         batch = load_batch(workdir)
         if batch.tasks:
             print(f"{batch.summary(pl.product_name(product.workdir))}, sent on your yes (batch show)")
@@ -842,8 +855,8 @@ def write_local(product, entry):
         if entry.team.data is None:
             return []
         project = pl.parse_project_json(entry.team.data, entry.repo_path)
+        notes = hold_secrets_target(product, project)
         results = pl.apply_project_json(product.workdir, project, product.link, product.skills)
-        notes = []
         for applied in results:
             verb = "created" if applied.created else "updated"
             notes.append(f"config {verb}: {applied.path}")
@@ -869,6 +882,141 @@ def write_local(product, entry):
     return []
 
 
+def hold_secrets_target(product, project):
+    """Keeps this machine's `secrets` block when the team's project.json names another place.
+
+    The block says where project_secrets.py push sends this machine's secret
+    values, so a colleague's change is never applied without the user: the
+    team's project.json (parsed, about to be applied) gets this machine's
+    block back for every environment whose block differs, and the sync
+    record keeps the question (secretsTargets) until the user answers with
+    secrets-target --accept or --keep. A team block the user kept before is
+    not asked about again until it changes once more. When this machine has
+    no block yet (a first join), the team's block is taken as it is. A team
+    project.json without a block keeps this machine's, without a question
+    (nothing would be sent anywhere new). Returns notes for the pull report.
+    """
+    configs = pl.product_configs(product.workdir)
+    local_blocks = {}
+    product_block = None
+    for path, data in configs:
+        raw = data.get("secrets") if isinstance(data.get("secrets"), dict) else None
+        local_blocks[pl.environment_name(path, data)] = raw
+        if product_block is None and raw is not None:
+            product_block = raw
+    if product_block is None:
+        return []
+    notes = []
+    targets = product.record.secrets_targets
+    for name, shared in (project.get("environments") or {}).items():
+        if not isinstance(shared, dict):
+            continue
+        local = local_blocks.get(name) or product_block
+        team = shared.get("secrets")
+        if pl.secrets_block(team) is None:
+            targets.pop(name, None)
+            shared["secrets"] = local
+            continue
+        if pl.same_secrets(team, local):
+            targets.pop(name, None)
+            continue
+        known = targets.get(name) or {}
+        kept_before = (known.get("decided") and pl.same_secrets(known.get("team"), team)
+                       and pl.same_secrets(known.get("local"), local))
+        if not kept_before:
+            targets[name] = {"local": pl.secrets_block(local), "team": team, "decided": False}
+            notes.append(f"secrets target of {name} not changed: the team's {pl.PROJECT_JSON} names "
+                         f"{pl.describe_secrets(team)}, this machine keeps {pl.describe_secrets(local)} until "
+                         "the user answers")
+        shared["secrets"] = local
+    return notes
+
+
+def secrets_target_groups(product):
+    """[(old place, new place, environments)] of the changed secrets targets that wait for the user's answer."""
+    grouped = {}
+    for name in product.record.undecided_secrets():
+        entry = product.record.secrets_targets[name]
+        key = (pl.describe_secrets(entry.get("local")), pl.describe_secrets(entry.get("team")))
+        grouped.setdefault(key, []).append(name)
+    return [(old, new, names) for (old, new), names in sorted(grouped.items())]
+
+
+def secrets_target_lines(product):
+    """One line per old and new place of the project secrets that waits for the user's answer."""
+    return [f"environments {', '.join(names)}: from {old} to {new}"
+            for old, new, names in secrets_target_groups(product)]
+
+
+def secrets_target_question(product):
+    """The ask: line for a changed secrets target, or None when nothing waits."""
+    groups = secrets_target_groups(product)
+    if not groups:
+        return None
+    name = pl.product_name(product.workdir)
+    script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'} secrets-target --workdir {product.workdir}"
+    where = ""
+    if len(groups) == 1:
+        old, new, _names = groups[0]
+        prefix = "1Password "
+        if old.startswith(prefix) and new.startswith(prefix):
+            where = " in 1Password"
+            old, new = old[len(prefix):], new[len(prefix):]
+    else:
+        old, new = "the current place", "the new one (per environment, listed above)"
+    lines = "; ".join(secrets_target_lines(product))
+    return (f"ask: a colleague changed where the project secrets of {name} live ({lines}); this machine still "
+            f"uses the current place, nothing was changed. Ask the user in their language: \"A colleague "
+            f"changed where the project secrets of {name} live{where}, from {old} to {new}. Use the new "
+            f"place?\" (Keep the current one / Use the new one). Keep: {script} --keep (not asked again until "
+            f"the team changes it once more); use the new one: {script} --accept")
+
+
+def print_secrets_target(product):
+    """Prints the pending secrets target question; True when there is one."""
+    question = secrets_target_question(product)
+    if question is None:
+        return False
+    print(question)
+    return True
+
+
+def command_secrets_target(workdir, accept, keep):
+    """secrets-target: the user's answer to "a colleague changed where the project secrets live"."""
+    if accept == keep:
+        raise SyncError("pass --accept or --keep")
+    product = load_product(workdir)
+    targets = product.record.secrets_targets
+    names = product.record.undecided_secrets()
+    if not names and accept:
+        names = sorted(targets)   # a place kept before can still be taken later
+    if not names:
+        print("no changed secrets target waits for an answer")
+        return EXIT_OK
+    if keep:
+        for name in names:
+            targets[name]["decided"] = True
+            print(f"kept: {name} stays at {pl.describe_secrets(targets[name].get('local'))} (not asked again "
+                  "until the team changes it once more)")
+        pl.save_record(product.record, product.link)
+        return EXIT_OK
+    for path, data in pl.product_configs(product.workdir):
+        name = pl.environment_name(path, data)
+        if name not in names:
+            continue
+        team = targets[name].get("team")
+        updated = dict(data)
+        updated["secrets"] = team
+        pl.write_config(path, updated)
+        print(f"secrets target of {name}: now {pl.describe_secrets(team)} (in {path})")
+    for name in names:
+        targets.pop(name, None)
+    pl.save_record(product.record, product.link)
+    print(f"next: python3 -I {SCRIPTS.parent.parent / 'configure-project' / 'scripts' / 'project_secrets.py'} "
+          f"status --workdir {product.workdir} (compares the project secrets with the new place)")
+    return EXIT_OK
+
+
 def current_local_sha(product, entry):
     """This machine's hash of a file as it is now (after a pull may have changed it)."""
     if entry.key == pl.PROJECT_JSON:
@@ -876,7 +1024,8 @@ def current_local_sha(product, entry):
         if entry.team.data is not None:
             team_version = pl.parse_project_json(entry.team.data, entry.repo_path)
         return pl.sha_of(pl.canonical_json(pl.build_project_json(product.workdir, team_version,
-                                                                 product.record.leave_out())))
+                                                                 product.record.leave_out(),
+                                                                 product.record.secrets_agreed())))
     if entry.local.path is None or not entry.local.path.is_file():
         return None
     return pl.sha_of(entry.local.path.read_bytes())
@@ -1170,7 +1319,10 @@ def pull_and_report(product, decided_team, decided_mine):
     outgoing = [entry for entry in compare(product) if entry.state in OUTGOING]
     if outgoing:
         print(f"yours, not published yet: {len(outgoing)} file(s) (publish after the user's yes)")
-    if print_removed_environments(product):
+    asked = print_removed_environments(product)
+    if print_secrets_target(product):
+        asked = True
+    if asked:
         return EXIT_DECISION
     return EXIT_OK
 
@@ -1203,12 +1355,16 @@ def command_before_task(workdir, mode_override):
     require_clean_clone(product.link)
     fetch(product.link)
     if not team_changed_since(product, product.record.commit):
+        if print_secrets_target(product):
+            return EXIT_DECISION
         return EXIT_OK
     states = compare(product)
     incoming = [entry for entry in states if entry.state in INCOMING]
     merged, _mapping, _notes = auto_merges(product, states, set())
     conflicts = [entry for entry in states if entry.state == CONFLICT]
     if not incoming and not conflicts:
+        if print_secrets_target(product):
+            return EXIT_DECISION
         return EXIT_OK
     if mode == "ask":
         print(f"{name}: the team changed {len(incoming) + len(conflicts)} knowledge file(s) since your last pull:")
@@ -2228,6 +2384,11 @@ def hook_one(product, pull_mode, publish_when, user, context, budget=None):
                            "removed environment X from the team repo. Delete it here too?\" Show the paths; "
                            f"yes: {script} environment --workdir {product.workdir} --name X --delete; no: "
                            "the same with --keep (kept only here, not asked again).")
+        question = secrets_target_question(product)
+        if question:
+            user.append(f"{name}: a colleague changed where the project secrets live; this machine keeps the "
+                        "current place until you answer")
+            context.append(f"{name}: {question}")
         conflicts = [entry for entry in conflicts if entry.key not in mergeable or pull_mode == "auto"]
         if conflicts:
             keys = ", ".join(entry.key for entry in conflicts)
@@ -2600,6 +2761,10 @@ def parse_arguments(argv):
     environment.add_argument("--delete", action="store_true")
     environment.add_argument("--keep", action="store_true")
     environment.add_argument("--dry-run", action="store_true")
+    secrets_target = commands.add_parser("secrets-target")
+    secrets_target.add_argument("--workdir", required=True)
+    secrets_target.add_argument("--accept", action="store_true")
+    secrets_target.add_argument("--keep", action="store_true")
     before_task = commands.add_parser("before-task")
     before_task.add_argument("--workdir", required=True)
     before_task.add_argument("--mode", choices=PULL_BEFORE_TASK)
@@ -2651,6 +2816,8 @@ def run(arguments):
     if arguments.command == "environment":
         return command_environment(arguments.workdir, arguments.name, arguments.delete, arguments.keep,
                                    arguments.dry_run)
+    if arguments.command == "secrets-target":
+        return command_secrets_target(arguments.workdir, arguments.accept, arguments.keep)
     if arguments.command == "offered":
         return command_offered(arguments.workdir)
     if arguments.command == "batch":

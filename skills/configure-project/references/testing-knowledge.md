@@ -427,7 +427,8 @@ a secrets file or a value: the scripts report names only.
    always start with `project_secrets.py push --workdir <workDir> --dry-run`
    (names only; only project names go, user names never; empty names stop
    it, `--allow-empty` only after the user's "later"). `ask` shows the
-   names it would write and asks; `auto` pushes, except that creating the
+   names it would write and the place from its `target:` line (vault and
+   item) and asks; `auto` pushes, except that creating the
    item or a name that needs a decision is asked in every mode; `never`
    only says the item lacks them. With `manual`, say who else needs the
    new values.
@@ -500,7 +501,8 @@ One line per change, oldest first:
   `publishProjectSecrets` preference
   ([preferences.md](./preferences.md)). Always start with
   `project_secrets.py push --workdir <workDir> --dry-run` (names only): `ask`
-  shows the names it would write and asks; `auto` pushes right away unless
+  shows the names it would write and the place from its `target:` line
+  (vault and item) and asks; `auto` pushes right away unless
   the dry run says it would create the item or needs a decision, which are
   asked in every mode; `never` only says the item lacks them. With `manual`,
   say who else needs the new value (the "Where to get it" person).

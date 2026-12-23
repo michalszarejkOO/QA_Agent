@@ -373,7 +373,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      files already exist (re-running the wizard), write it with
      `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py configure --workdir <workDir> --source <source> [--vault "<vault>" --item "<item>"]`
      instead (show its `--dry-run` output first; it updates every config of
-     this working directory).
+     this working directory). A linked product shares the block in
+     `project.json`; a colleague's later change to it is never taken by a
+     pull without the user's answer (sharing-qa-projects, "Pulling").
      Finally, when the source is **1Password** and `preferences.py show`
      lists `publishProjectSecrets` as `(default)` (not chosen yet), ask "What should happen when you add or
      change a project secret?" (in the user's language): **ask** (suggested:
@@ -469,7 +471,8 @@ entirely — a product needs at least one of the two, per `validate_environments
        `--onepassword NAME` / `--local NAME`.
      - **No item yet** (first on the team): say the first push creates it,
        run `project_secrets.py push --workdir <workDir> --dry-run`, show the
-       names, and push only after an explicit yes; otherwise it happens
+       names and the place from its `target:` line (vault and item), and push
+       only after an explicit yes; otherwise it happens
        later, when a secret is added (testing-knowledge.md, "Hard rules").
      Then, whatever the source, list what is still missing with
      `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`,
