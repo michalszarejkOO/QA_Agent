@@ -11,6 +11,20 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Before a task reads a ticket (a test, a retest, test cases, refinement
+  questions, the domain notes), Claude now brings the team's newest
+  knowledge for that product, not only when it starts, so a test never
+  reads notes a colleague changed an hour ago. When nothing changed it says
+  nothing; when something came in you get one line. The update asks "Pull
+  the team's changes before every task?" (always, ask, never).
+- Two testers adding to the same product no longer block each other. The
+  logs (`log.md`) are merged by themselves, keeping both sides' lines by
+  date, and open questions are merged one by one: when you and a colleague
+  both added a question under the same number, theirs gets the next free
+  number and Claude tells you in one line. Answers now carry the tester's
+  name (`{user: anna 2026-12-05}`, taken from your git user name), and a
+  question can be for one tester (`Ask: user (anna)`): your reminder shows
+  only yours and anyone's, and counts the others'.
 - Open domain questions are now reminded for everyone who has to answer
   them, not only you. Besides your own daily reminder, a session start
   says (weekly by default) how many questions wait for the PO and for the
@@ -18,7 +32,9 @@ feature, written before the pull request, not one per commit.
   question can now wait for a ticket (`- Waits for: ABC-123 (passes QA)`):
   it drops out of the lists, and when the reminder comes Claude reads the
   ticket's status (read-only) and tells you once it has passed QA, so the
-  question can be revisited. The update asks "How often should I remind
+  question can be revisited. "Czekamy na ABC-123" is now one of the
+  answers to a question, and "zadaj mi pytania domenowe" also brings back
+  the parked questions whose ticket has passed. The update asks "How often should I remind
   you about the questions for the PO and the team?" (weekly, daily,
   never).
 - The domain knowledge now learns only from what someone has checked. By
@@ -31,7 +47,9 @@ feature, written before the pull request, not one per commit.
   shared with the team. The update asks, for each product with Jira, "Which
   tickets may the agent learn from?" (passed-qa, done, all, with the
   statuses that mean passed QA) and "How should the agent use the code?"
-  (verify, names-only, off).
+  (verify, names-only, off). Joining a product from the team repo asks the
+  same when the team hasn't set it yet, and the setup check warns about a
+  product with Jira that has no answer.
 - Login secret names now say whose account they are, not which part of the
   app uses them: `ACME_STAGING_AUDITOR_PASSWORD` instead of
   `ACME_STAGING_BACKOFFICE_PASSWORD`. The agent takes the account from an
@@ -72,7 +90,8 @@ feature, written before the pull request, not one per commit.
   knowledge, the testing knowledge, the project skills and the product
   config without logins or passwords. Your working directory stays where it
   is; a separate clone is used only to send and fetch, and evidence, notes,
-  configs and `.env.local` never leave your machine. When a task changed
+  your local configs, personal values and `.env.local` never leave your
+  machine (only the secret-free `project.json` is shared). When a task changed
   the knowledge (a ticket, test cases, domain notes), Claude offers at its
   very end, once everything is written, to send it as a pull request (only
   after your yes, with a secret check first), shows colleagues' open pull
@@ -95,7 +114,7 @@ feature, written before the pull request, not one per commit.
   lists your scripts that need to name the working directory.
 - You decide once what the agent does by itself after a test: confirm the
   test environment, publish the API collection, post the Jira comment, file
-  bugs, attach screenshots and videos, add lines to the project skill. Each one
+  bugs, attach screenshots and videos, add lines to the testing knowledge. Each one
   can run by itself, ask, or never happen; a test running in the background
   does the automatic ones and gives you the links, the rest come back as
   drafts. Safety stops (a newer published collection, production, a likely
