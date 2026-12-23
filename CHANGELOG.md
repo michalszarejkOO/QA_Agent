@@ -11,6 +11,18 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Test-account e-mails and usernames no longer sit in plain text in the
+  knowledge you share with the team. Every account has its own login
+  variable next to its password in the product's `.env.project.<product>`
+  (`ACME_STAGE_AUDITOR_EMAIL` with `ACME_STAGE_AUDITOR_PASSWORD`), even
+  when two accounts share a value, and `setup.md`, the testing and domain
+  knowledge and the project skill name the account by its role and those
+  variables. Setup creates both names for every account, also when the
+  product keeps its secrets without 1Password, and publishing to the team
+  repo stops when a file still holds a login. The update lists every login
+  it finds by file and line (never the value), asks which are test
+  accounts and under which names, moves them into the secrets file and
+  replaces them with the variable names.
 - Several tested tickets can now go to the team as one knowledge pull
   request. After a task that changed the knowledge, Claude asks: send now,
   add to the batch and send later, or don't send. The batch stays on your
