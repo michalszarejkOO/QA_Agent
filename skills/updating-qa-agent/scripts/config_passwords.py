@@ -63,6 +63,8 @@ isn't known) would get the same name, the second gets _2_ (ACME_STAGING_
 REVIEWER_2_EMAIL, ACME_STAGING_REVIEWER_2_PASSWORD) and scan says so; apply
 and rename stop when the names given with --name would still put two
 accounts under one name.
+A --name whose label matches nothing (apply: FILE:FIELD as the scan prints
+it; rename: the old name) stops with exit 1 before anything is written.
 Exit codes: 0 done, 1 usage or config problem, 3 a variable already holds
 a different value, or two accounts would share a name (nothing changed for
 that product).
@@ -625,6 +627,25 @@ def parse_overrides(arguments):
     return overrides
 
 
+def unknown_labels(overrides, labels, form, fields):
+    """EXIT_USAGE after an error for each --name LABEL that matches nothing, else None.
+
+    A label that matches nothing would otherwise be dropped and the proposal
+    written instead of the user's name. `fields` maps each label to its field
+    alone, so a label given without its file gets the full form suggested.
+    """
+    unknown = [label for label in overrides if label not in labels]
+    if not unknown:
+        return None
+    for label in unknown:
+        matching = [full for full, field_name in fields.items() if field_name == label]
+        hint = f"; did you mean {' or '.join(matching)}" if matching else ""
+        print(f"error: --name {label}=... matches nothing here (expected {form}){hint}",
+              file=sys.stderr)
+    print(f"known: {', '.join(labels) if labels else 'none'}; nothing changed", file=sys.stderr)
+    return EXIT_USAGE
+
+
 def replace_key(container, old_key, new_key, new_value):
     """The dict with old_key replaced by new_key at the same position."""
     updated = {}
@@ -742,6 +763,10 @@ def command_apply(product, overrides, where, dry_run, confirmed):
     if not dry_run and not confirmed:
         return not_confirmed("apply")
     findings = find_logins(product)
+    unknown = unknown_labels(overrides, [finding.label for finding in findings], "FILE:FIELD as scan prints it",
+                             {finding.label: finding.field for finding in findings})
+    if unknown:
+        return unknown
     if not findings:
         print(f"{product}: no logins or passwords in its configs")
         return EXIT_OK
@@ -1053,6 +1078,9 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         return not_confirmed("rename")
     every = find_surface_names(product)
     found = [item for item in every if not item.keep]
+    unknown = unknown_labels(overrides, [item.old for item in every], "the old name as surface-names prints it", {})
+    if unknown:
+        return unknown
     if not found:
         print(f"{product}: no login variable names a part of the app")
         return EXIT_OK
