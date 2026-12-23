@@ -11,8 +11,8 @@ Why: testing-knowledge/, domain-knowledge/ and the project skill go to the
 team knowledge repo. A password was already only a variable name there, but
 setup.md rows and account lists often kept the e-mail next to it. Now every
 account's login is its own variable in <workDir>/.env.project.<product>, next
-to its own password (ACME_STAGE_REVIEWER_EMAIL with ACME_STAGE_REVIEWER_PASSWORD,
-or _USERNAME for a username login), one pair per account even when two
+to its own password (ACME_STAGING_REVIEWER_EMAIL with
+ACME_STAGING_REVIEWER_PASSWORD, or _USERNAME for a username login), one pair per account even when two
 accounts share a value, and the text names the variables.
 
 Searched: testing-knowledge/, domain-knowledge/ and the project skill folder
@@ -314,7 +314,7 @@ def known_logins(workdir, values):
 
 
 def identity_base(name):
-    """ACME_STAGE_REVIEWER_EMAIL -> ACME_STAGE_REVIEWER (the account part shared with its password)."""
+    """ACME_STAGING_REVIEWER_EMAIL -> ACME_STAGING_REVIEWER (the account part shared with its password)."""
     for suffix in IDENTITY_SUFFIXES:
         if name.endswith(suffix):
             return name[:-len(suffix)]

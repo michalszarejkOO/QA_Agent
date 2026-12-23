@@ -11,8 +11,8 @@ That knowledge goes to the team knowledge repo.
 
 Now every account's login is its own variable in
 `<workDir>/.env.project.<product>`, next to its password:
-`ACME_STAGE_REVIEWER_EMAIL` (or `_USERNAME` for a username login, the same
-word as the config field that names it) with `ACME_STAGE_REVIEWER_PASSWORD`,
+`ACME_STAGING_REVIEWER_EMAIL` (or `_USERNAME` for a username login, the same
+word as the config field that names it) with `ACME_STAGING_REVIEWER_PASSWORD`,
 one pair per account even when two accounts share a value. The knowledge
 names the account by its role and its variables; the value lives only in
 the secrets file (and the team's 1Password item, when the product has one).

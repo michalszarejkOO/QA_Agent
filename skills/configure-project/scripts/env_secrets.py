@@ -124,7 +124,7 @@ by add-names, for the user to decide.
 From Python (a project skill's script):
   sys.path.insert(0, str(Path.home() / ".claude/skills/configure-project/scripts"))
   import env_secrets
-  value = env_secrets.get("ACME_STAGE_PASSWORD_PEPPER", workdir=WORK_DIR)
+  value = env_secrets.get("ACME_STAGING_PASSWORD_PEPPER", workdir=WORK_DIR)
 
 A product config never holds a login or a password: `login.emailEnv`,
 `login.usernameEnv`, `login.passwordEnv`, `basicAuth.usernameEnv` and
@@ -132,10 +132,11 @@ A product config never holds a login or a password: `login.emailEnv`,
 `get NAME --workdir <workDir>` right before typing them.
 
 Naming (configure-project references/testing-knowledge.md, setup.md): a
-project name is SYSTEM_ENVIRONMENT_WHAT (ACME_STAGE_DB_PASSWORD), and for a
+project name is SYSTEM_ENVIRONMENT_WHAT (ACME_STAGING_DB_PASSWORD), and for a
 login WHAT names whose account it is, not the part of the app:
-ACME_STAGE_REVIEWER_EMAIL, ACME_STAGE_REVIEWER_PASSWORD, never
-ACME_STAGE_BACKOFFICE_PASSWORD; Basic Auth keeps ACME_STAGE_BASIC_AUTH_USERNAME.
+ACME_STAGING_REVIEWER_EMAIL, ACME_STAGING_REVIEWER_PASSWORD, never
+ACME_STAGING_BACKOFFICE_PASSWORD; Basic Auth keeps
+ACME_STAGING_BASIC_AUTH_USERNAME.
 The agent proposes a name with its reason and asks before saving one.
 
 Stdlib only, works on macOS system Python 3.9.
@@ -447,7 +448,7 @@ def setup_rows(workdir):
     """(name, level) for each row of the Secrets table in <workdir>/testing-knowledge/setup.md.
 
     A row is one whose first cell is a name in backticks, e.g.
-    | `ACME_STAGE_DB_PASSWORD` | project | stage | ... |. None when the file doesn't exist.
+    | `ACME_STAGING_DB_PASSWORD` | project | staging | ... |. None when the file doesn't exist.
     """
     path = Path(str(workdir)).expanduser() / SETUP_FILE
     if not path.is_file():

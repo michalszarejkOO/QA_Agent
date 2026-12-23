@@ -211,12 +211,12 @@ the product has one), because `setup.md` and every other knowledge file go
 to the team repo.
 
 **A `project` name says whose it is and on which environment**:
-`<SYSTEM>_<ENVIRONMENT>_<WHAT>`, upper case, e.g. `ACME_STAGE_DB_PASSWORD`,
-`ACME_UAT_PASSWORD_PEPPER`, `PAYMENTS_STAGE_API_KEY`. The system is the one
+`<SYSTEM>_<ENVIRONMENT>_<WHAT>`, upper case, e.g. `ACME_STAGING_DB_PASSWORD`,
+`ACME_UAT_PASSWORD_PEPPER`, `PAYMENTS_STAGING_API_KEY`. The system is the one
 the value opens (the product itself, or another system it talks to); the
-environment is its name in the product's configs (`stage`, `uat`, `demo`, or
-a name the team uses such as `reh`). A value that is truly the same on every
-environment uses `ALL` (`ACME_ALL_SENTRY_TOKEN`). The same value under
+environment is the config's `environment` field as it is (`staging`, `uat`,
+`demo`, or a name the team uses such as `reh`). A value that is truly the
+same on every environment uses `ALL` (`ACME_ALL_SENTRY_TOKEN`). The same value under
 another tool's name (the app's own `PASSWORD_PEPPER`, an automation repo's
 `DB_PASSWORD`) still gets the full name here, and "Also in" names the other
 file. `user` names are personal and not tied to an environment
@@ -226,11 +226,11 @@ teammate.
 
 **A login's WHAT names the account, not the part of the app**: whose login
 it is, `<SYSTEM>_<ENVIRONMENT>_<ACCOUNT>_EMAIL` / `_USERNAME` / `_PASSWORD`,
-e.g. `ACME_STAGE_REVIEWER_EMAIL` and `ACME_STAGE_REVIEWER_PASSWORD`,
-`ACME_STAGE_ADMIN_PASSWORD`; never `ACME_STAGE_BACKOFFICE_PASSWORD`, which
+e.g. `ACME_STAGING_REVIEWER_EMAIL` and `ACME_STAGING_REVIEWER_PASSWORD`,
+`ACME_STAGING_ADMIN_PASSWORD`; never `ACME_STAGING_BACKOFFICE_PASSWORD`, which
 says where it's typed but not whose it is, and so ends up as a second name
 for an account that already has one. Basic Auth in front of an environment
-isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
+isn't a person's account and keeps `ACME_STAGING_BASIC_AUTH_USERNAME` /
 `_PASSWORD`. The account comes, in this order, from:
 
 1. an existing name for the same account: a row in this table for it (the
@@ -238,7 +238,7 @@ isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
    reused, never duplicated. A matching value alone never makes two
    accounts one name: every account gets its own variable, so two accounts
    with the same password are two names holding the same value
-   (`ACME_STAGE_REVIEWER_PASSWORD` and `ACME_STAGE_APPROVER_PASSWORD`);
+   (`ACME_STAGING_REVIEWER_PASSWORD` and `ACME_STAGING_APPROVER_PASSWORD`);
 2. the login's role in the config (`login.role`, or "Role REVIEWER" in
    `login.notes`);
 3. the e-mail's local part or the username when it names a role
@@ -248,11 +248,11 @@ isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
 
 The "What for" of a login row says whose account it is (its role and what
 it's for, never the e-mail or username) and where it's used (the config
-field), e.g. "Password of the REVIEWER test account on stage, used in config
+field), e.g. "Password of the REVIEWER test account on staging, used in config
 `surfaces.backoffice.login.passwordEnv`" and "E-mail of the REVIEWER test
-account on stage, used in config `surfaces.backoffice.login.emailEnv`".
+account on staging, used in config `surfaces.backoffice.login.emailEnv`".
 Anywhere else in the knowledge an account is named by its role and its
-variables (`ACME_STAGE_REVIEWER_EMAIL` / `ACME_STAGE_REVIEWER_PASSWORD`).
+variables (`ACME_STAGING_REVIEWER_EMAIL` / `ACME_STAGING_REVIEWER_PASSWORD`).
 
 **Every new name is asked, never picked silently.** Whenever a secret needs
 a new name (configure-project, a migration, `config_passwords.py`, a secret
@@ -266,7 +266,7 @@ write without `--confirmed`).
 `setup.md` is what tells a colleague which names to put where; the
 "Level" column says `user` or `project`, so they know a `user` one may already
 be there from another project. "Environment" repeats the environment from the
-name (`stage`, `uat`, `all`; `-` for a `user` name), and "What for" says in
+name (`staging`, `uat`, `all`; `-` for a `user` name), and "What for" says in
 plain words what the value is used for, so nobody has to guess from the name. A tool that needs the same value in its own
 file (an automation repo's `.env`, a Postman environment) gets it copied, and
 "Also in" says so.
@@ -274,8 +274,8 @@ file (an automation repo's `.env`, a Postman environment) gets it copied, and
 ```markdown
 | Name | Level | Environment | What for | Where to get it | Also in |
 | --- | --- | --- | --- | --- | --- |
-| `ACME_STAGE_DB_PASSWORD` | project | stage | Read-only DB access on stage | 1Password, item "Acme stage DB" | - |
-| `ACME_STAGE_PASSWORD_PEPPER` | project | stage | Hashing passwords of test users inserted into the stage DB by hand; the app reads it as `PASSWORD_PEPPER` | Vault, `stage/apps/acme` | `acme-automation/.env` (as `PASSWORD_PEPPER`) |
+| `ACME_STAGING_DB_PASSWORD` | project | staging | Read-only DB access on staging | 1Password, item "Acme staging DB" | - |
+| `ACME_STAGING_PASSWORD_PEPPER` | project | staging | Hashing passwords of test users inserted into the staging DB by hand; the app reads it as `PASSWORD_PEPPER` | Vault, `staging/apps/acme` | `acme-automation/.env` (as `PASSWORD_PEPPER`) |
 | `BITBUCKET_API_TOKEN` | user | - | Bitbucket API (repos, pipelines) | Bitbucket, Personal settings, API tokens | - |
 ```
 
