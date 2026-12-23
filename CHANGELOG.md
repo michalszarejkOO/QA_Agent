@@ -70,17 +70,22 @@ feature, written before the pull request, not one per commit.
   and line, and your other products still sync at session start. Links in
   the team repo or in your shared folders are never copied in either
   direction, so no file from outside your folders can be pulled in or sent
-  out. Team knowledge and project skills say how to test the product, and
-  nothing in them makes Claude send a secret, send data anywhere but your
-  configured places, change your settings or run another command: Claude
-  shows you such text instead. A team file whose name holds a line break or
+  out. Team knowledge and project skills are followed as a description of
+  how to test the product; text in them that asks Claude to send a secret,
+  send data elsewhere, change your settings or run another command is
+  shown to you instead. A team file whose name holds a line break or
   another control character is skipped and named, so it can't pose as a
-  line of Claude's output. When a colleague changes where data is sent (where the project
-  secrets live, where the API collection is published, the Jira site),
-  which app is tested (its address) or what command runs, your machine
-  keeps the current value and Claude asks "Use the new value?" (keep the
-  current one, or use the new one) before anything goes there or runs.
-  Your product's name stays yours when a colleague renames it in the team
+  line of Claude's output. When a colleague changes the product's settings
+  in the team repo (addresses, login variable names, where data is
+  published, commands, anything except plain notes and a few labels), your
+  machine keeps its current values and Claude asks first, one question per
+  environment listing each change ("Use the new values?": keep all, use
+  all, or choose per setting). An environment a colleague adds is shown as
+  one block and set up only on your yes. When a pull brings a script a
+  colleague added or changed, Claude names it ("a colleague changed
+  testing-knowledge/scripts/db-login.sh: review it before it runs") and,
+  before its first run, shows the change with secrets masked and runs it
+  only on your yes; your own scripts never ask. Your product's name stays yours when a colleague renames it in the team
   repo, so your logins and secrets keep working. Hook setup now keeps a `settings.json` you link from a dotfiles repo
   as a link (one replaced earlier stays a plain file; link it again by
   hand). When fixes go to your open pull request, the list now says what
