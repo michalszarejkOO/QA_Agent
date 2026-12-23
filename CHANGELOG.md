@@ -161,7 +161,12 @@ feature, written before the pull request, not one per commit.
   write or add empty before you say yes, a name given for a config field
   that doesn't exist stops instead of being ignored, and names that only
   look personal (such as `SONAR_TOKEN`) wait for your choice before they
-  reach the project file or 1Password.
+  reach the project file or 1Password. A login inside a script, SQL or data
+  file is no longer replaced with a backticked variable name, which broke
+  the script: its value still moves to the project file, and the scan lists
+  the line to change by hand with how that kind of file reads the variable;
+  the update finds scripts an earlier version changed that way and asks
+  "Change it?" for each file, then checks it still runs.
 - Missing secrets are filled in with you. When a login or key has no value
   (the setup check, an update, a test stopped at sign-in, or "uzupełnij
   sekrety"), Claude first asks once with the list: each name, what it's
