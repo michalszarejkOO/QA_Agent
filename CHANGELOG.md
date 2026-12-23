@@ -11,6 +11,27 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Open domain questions are now reminded for everyone who has to answer
+  them, not only you. Besides your own daily reminder, a session start
+  says (weekly by default) how many questions wait for the PO and for the
+  team, since when, and offers to prepare the list for refinement. A
+  question can now wait for a ticket (`- Waits for: ABC-123 (passes QA)`):
+  it drops out of the lists, and when the reminder comes Claude reads the
+  ticket's status (read-only) and tells you once it has passed QA, so the
+  question can be revisited. The update asks "How often should I remind
+  you about the questions for the PO and the team?" (weekly, daily,
+  never).
+- The domain knowledge now learns only from what someone has checked. By
+  default it takes facts only from tickets that passed QA, by the Jira
+  statuses you name for the project (picked from its workflow, or typed),
+  and reads each ticket in full with its comments, so a later decision in a
+  comment counts. Code on a test branch can hold untested changes, so it
+  only confirms what a tested ticket or the spec says, or raises an open
+  question; it never makes a fact on its own. Both are per-product settings,
+  shared with the team. The update asks, for each product with Jira, "Which
+  tickets may the agent learn from?" (passed-qa, done, all, with the
+  statuses that mean passed QA) and "How should the agent use the code?"
+  (verify, names-only, off).
 - Login secret names now say whose account they are, not which part of the
   app uses them: `ACME_STAGING_AUDITOR_PASSWORD` instead of
   `ACME_STAGING_BACKOFFICE_PASSWORD`. The agent takes the account from an
