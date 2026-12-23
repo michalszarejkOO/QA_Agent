@@ -70,19 +70,28 @@ moves values itself and prints names only.
    the list again) / Zostaw jak jest (nothing changes for this product). Then
    show
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py rename --product <product> [--name OLD=NEW]... --dry-run`:
-   the renames, how many names `.env.local` holds, and every config and
+   the renames, how many names `.env.project.<product>` holds, and every config and
    workDir file that mentions them (paths only).
-   - Exit 3: a new name already holds a different value in `.env.local` (the
+   - Exit 3: a new name already holds a different value in
+     `.env.project.<product>` (the
      same account saved twice, one of the values maybe outdated). Say so,
      without values, and ask which one to keep: **the value of `<NEW>`**
      (suggested: the name `setup.md` already uses; add `--keep-existing
      <OLD>`, the old value is dropped) / another name for the old one
      (`--name <OLD>=<NAME>`). When the user knows the old value is the right
-     one, they set it under `<NEW>` themselves first
-     (`env_secrets.py set <NEW> --workdir <workDir>` in their own terminal),
-     then the rename goes through. Show the dry run again.
+     one: open the file at the new name's line
+     (`python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py edit --workdir <workDir> --name <NEW>`),
+     the user copies the old name's value over it and saves, check by name
+     only (the dry run no longer stops on it), then the rename goes
+     through. Show the dry run again.
+   - Two accounts with the same role (two old pairs, e.g. the back office
+     and the app signing in as two different reviewers) get their own new
+     names: the second gets `_2_` (`ACME_STAGING_REVIEWER_2_EMAIL`,
+     `ACME_STAGING_REVIEWER_2_PASSWORD`), even when the values are the same.
+     A `--name` that would still put two accounts under one name stops the
+     rename (exit 3): ask for another name.
    After the yes, run it with `--confirmed` instead of `--dry-run`. The script
-   renames each name in `<workDir>/.env.local` (values untouched, mode 600),
+   renames each name in `<workDir>/.env.project.<product>` (values untouched, mode 600),
    in every product config of that working directory, in
    `testing-knowledge/setup.md` (a second row for a name that already had one
    is dropped) and in every other text file of the working directory that
@@ -91,14 +100,16 @@ moves values itself and prints names only.
    command from that line, say which lines to fill and where each value
    comes from, wait, and check (configure-project `references/testing-knowledge.md`, "Filling in missing secrets", steps 4 to 6) before step 5.
 5. **setup.md text (asks).** For each renamed row, read its "What for": when
-   it doesn't say whose account it is (role and e-mail or username) and where
-   it's used (the config field, e.g. `surfaces.backoffice.login.passwordEnv`),
-   propose the new text, e.g. "Password of the REVIEWER test account
-   reviewer@acme.test on staging, used in config
-   `surfaces.backoffice.login.passwordEnv`", and write it after a yes. If the
-   working directory is a git repo, commit only the changed files outside
-   `config/` and `.env.local` (`Testing knowledge: login names say whose
-   account they are`); never push.
+   it doesn't say whose account it is (its role, never the e-mail or
+   username: setup.md goes to the team repo) and where it's used (the
+   config field, e.g. `surfaces.backoffice.login.passwordEnv`), propose the
+   new text, e.g. "Password of the REVIEWER test account on staging, used
+   in config `surfaces.backoffice.login.passwordEnv`", and write it after a
+   yes. A row that already names an e-mail or username: drop it from the
+   text in the same edit (migration 034 makes the login a variable of its
+   own). If the working directory is a git repo, commit only the changed
+   files outside `config/` and the secrets files (`Testing knowledge: login
+   names say whose account they are`); never push.
 6. **1Password (asks only for a product whose `secrets.source` is
    `1password`; default: not now).** The item still holds the old names. Say
    1Password asks for approval and show
@@ -119,8 +130,11 @@ moves values itself and prints names only.
 7. **Validate and show the result (runs by itself).** Run
    `python3 environments.example/validate_environments.py` from the repo root,
    `config_passwords.py surface-names` and `env_secrets.py missing --workdir
-   <workDir>` per product, and show per product the renamed names, the names
-   still missing on this machine, and whether 1Password was updated.
+   <workDir>` per product, and show per product the renamed names and
+   whether 1Password was updated. Names still missing on this machine are
+   not only listed: ask **Uzupełnij teraz** (suggested) / Później, and on
+   yes run configure-project `references/testing-knowledge.md`, "Filling in
+   missing secrets" (the add-names or edit command `missing` prints).
 
 ## Verify
 
@@ -129,6 +143,8 @@ moves values itself and prints names only.
   or lists only products the user chose to leave as they are.
 - `python3 environments.example/validate_environments.py` passes.
 - `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`
-  lists no renamed name that had a value before.
-- `grep -rn --exclude-dir=.git <OLD> <workDir>` (each renamed old name)
-  finds nothing.
+  lists no renamed name that had a value before, and the other missing
+  names are filled in or the user said later.
+- `grep -rn --exclude-dir=.git --exclude=log.md <OLD> <workDir>/testing-knowledge <workDir>/domain-knowledge <workDir>/config <projectSkill>`
+  (each renamed old name; the folders the rename changes, `log.md` keeps
+  the rename's history line) finds nothing.

@@ -29,8 +29,9 @@ Needed if, for any product file in `~/.claude/environments/` (or under
 ## Fresh install
 
 `skip`: a fresh install has no working directory with an unignored
-`.env.local`; configure-project gitignores `config/` and `.env.local` when
-it writes the product (product-config.md step 9).
+secrets file; configure-project gitignores `config/` and
+`.env.project.*` (the product's secrets file, `.env.project.<product>`)
+when it writes the product (product-config.md step 9).
 
 ## Steps
 

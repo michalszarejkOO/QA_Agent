@@ -51,7 +51,8 @@ repo" step 5).
    language: the team can keep each product's domain knowledge, testing
    knowledge, project skills and secret-free config in one git repo; your
    working folders stay where they are, only those files are copied, never
-   evidence, notes or `.env.local`; your changes go as a pull request after
+   evidence, notes or a secrets file (`.env.project.<product>`); your
+   changes go as a pull request after
    your yes, colleagues' arrive at session start.
 2. **The older test version (runs by itself, asks once).** Only when
    `project-repo.json` exists: read its `remote`, `branch`, `path`, `pull`

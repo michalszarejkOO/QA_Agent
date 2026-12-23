@@ -161,7 +161,12 @@ here, or without a `project` row one that looks personal (`GITHUB_*`,
 on your personal list, `~/.claude/environments/personal-names/personal-names.json`,
 which `env_secrets.py personal --add NAME` extends), is refused by `set` and
 `add-names` without `--user`, stops `project_secrets.py push`, and is skipped
-by `pull`. `env_secrets.py personal --workdir <workDir>` lists them and
+by `pull`. A name on no list that still looks like a person's own token or
+e-mail (a tool word such as `SONAR_TOKEN`, or a token or e-mail name without
+the product's prefix) is not decided silently either: `set` and `add-names`
+stop on it, `push` stops, `pull` leaves it out and the setup check warns,
+until the user picks **Mój prywatny** (their own file) or **Projektowy** (a
+`project` row here, or `--project NAME` for that one command). `env_secrets.py personal --workdir <workDir>` lists them and
 `env_secrets.py move-to-user NAME... --workdir <workDir>` moves them without
 showing a value. A team token shared on purpose gets a `project` row.
 
@@ -178,9 +183,13 @@ NAME... --workdir <workDir>` says which level holds a name
 without showing it; `env_secrets.py init --workdir <workDir>` creates missing
 files readable only by their owner; `env_secrets.py set NAME --workdir
 <workDir>` saves a value read from stdin or from a prompt that doesn't show
-it (never from the command line); `env_secrets.py missing --workdir <workDir>`
+it (never from the command line; for a value pasted into the conversation,
+piped in, since the agent has no terminal: a value the user types goes in
+through the file, below); `env_secrets.py missing --workdir <workDir>`
 lists the names of this table, and the login variables of the product's
-configs, that have no value, each with the file it goes into;
+configs, that have no value, each with the file it goes into (the
+add-names command for names not in the file, the `EMPTY` line with the edit
+command for names that have an empty line);
 `env_secrets.py add-names NAME... --workdir <workDir> --confirmed` (or
 `--user` for `user` names; without `--confirmed` it only shows the list to
 ask about) adds them with empty values and `env_secrets.py edit
@@ -278,14 +287,17 @@ How a new tester gets the `project` values is the product's `secrets.source`
 | `source` | What a new tester does |
 | --- | --- |
 | `1password` | One Secure Note item in the team's vault (`secrets.onePassword`, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default) holds the product's secrets as a file (still called `.env.local` inside the item, so older installs keep pulling it). `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.project.<product>`; the "Where to get it" column of project rows names that item |
-| `manual` | Asks the person in "Where to get it" for each name, then saves it with `env_secrets.py set` |
+| `manual` | Asks the person in "Where to get it" for each name, then types it into the file as "Filling in missing secrets" says (names added after a yes, the file opened at the line) |
 | `none` | Nothing: the product has no secrets |
 
 `project_secrets.py` (all through testing-api's `op.sh`, names only in every
 report, never a value):
 
 - `status` compares `<workDir>/.env.project.<product>` with the item and
-  changes nothing; it also lists personal-looking names in either of them.
+  changes nothing; it also lists personal and personal-looking names in
+  either of them, and names the item holds empty that this machine lacks
+  ("empty in 1Password, nobody filled it in", with the add-names command:
+  ask, add, then the fill-in flow below).
 - `pull` treats 1Password as the source of truth: it adds what the machine
   lacks and takes a value changed only in 1Password since this machine last
   synced, and says which names it updated. A value changed here too (or any
@@ -293,7 +305,10 @@ report, never a value):
   names and exits 3, and runs again with `--onepassword NAME` (take
   1Password's, suggested) or `--local NAME` (keep this machine's) per name,
   after the user decides. A personal name in the item is never written into
-  the project file: pull skips it and says so.
+  the project file: pull skips it and says so; one that only looks personal
+  waits for the user's choice (`--project NAME`, or a `project` row). Pull
+  also lists names empty in 1Password that this machine lacks, and ends
+  with the `EMPTY` line when the project file has empty names.
 - `push` sends this machine's project file into the item, whole (creates it
   the first time). The user's own file never goes. A personal name in the
   project file stops the push before anything is sent, with the
@@ -337,7 +352,8 @@ That line starts step 4 below at once (the names were asked and written).
 names; `--allow-empty` only after the user says to push without them.
 
 The flow also starts when `checking-qa-agent` or `setup.sh` reports "runs
-can't sign in" or "listed in setup.md but not set", when an update or the
+can't sign in", "listed in setup.md but not set", "API token not set" or
+"empty in 1Password, nobody filled it in", when an update or the
 setup wizard ends with missing names, when a run stops because
 `env_secrets.py get` exited 1, or when the user asks ("uzupełnij sekrety",
 "dopisz brakujące envy", "fill in the secrets"). Never read, print or repeat
@@ -387,7 +403,9 @@ a secrets file or a value: the scripts report names only.
    when VS Code is installed, else the default text editor, and prints the
    empty names with their line numbers. Tell the user in one or two lines:
    the file (full path), which lines to fill, where each value comes from,
-   and to save and say when it's done. If they'd rather paste a value here,
+   and to save and say when it's done; a value with spaces or `#` goes in
+   single quotes (`NAME='value #with spaces'`), since an unquoted ` #`
+   starts a comment. If they'd rather paste a value here,
    it stays in this conversation's history: save it with `env_secrets.py set
    NAME --workdir <workDir>` (or `--user`) reading it from stdin, never as a
    command argument, and never repeat it.
@@ -396,7 +414,9 @@ a secrets file or a value: the scripts report names only.
    have yet can stay empty (it counts as missing everywhere).
 6. **Check (runs by itself once the user says it's done).** Run `missing`
    (or `where NAME... --workdir <workDir>`) and show which names now have a
-   value and which are still empty, names only. Still empty: say so and
+   value and which are still empty, names only. When `missing` prints
+   "check: ... text after ' #'", ask whether the ` #...` is part of that
+   value; if so, open the file at that line again for the single quotes. Still empty: say so and
    offer to open the file again before going on. When the product has a
    `setup.md` and a name filled in now has no row, add a row with its level
    (what it's for, where to get it) and a `log.md` line.
