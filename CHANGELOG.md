@@ -56,7 +56,12 @@ feature, written before the pull request, not one per commit.
   check finishes in time even when the server is slow, and Claude tells you
   when a colleague's merge renumbers one of your domain questions and fixes
   the number in your unshared notes (and leaves your notes alone when your
-  own pull made the renumbering).
+  own pull made the renumbering). Fixes after a colleague's review go to
+  your still-open knowledge pull request as one more commit instead of a
+  second request, and Claude tells you it sent them to pull request #N
+  with the link; the update asks "When your knowledge pull request is
+  still open, where should new changes go?" (add to it, ask each time, or
+  always a new one).
 - Several tested tickets can go to the team as one knowledge pull request.
   After a task that changed the knowledge, Claude asks: send now, add to the
   batch and send later, or don't send. The batch stays on your machine (each
