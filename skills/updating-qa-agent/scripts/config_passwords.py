@@ -77,7 +77,7 @@ import project_secrets  # noqa: E402
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
 ENV_DIR = CLAUDE_DIR / "environments"
-META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json",
+META_FILES = {"atlassian-connectors.json", "project-repo.json", "evidence.json", "handoff.json", "postman.json",
               "qa-agent-migrations.json", "qa-agent-updates.json", "qa-agent-preferences.json"}
 PLACEHOLDERS = {"", "REPLACE_ME"}
 # Login data a config never holds as a value: key -> the key naming its variable.

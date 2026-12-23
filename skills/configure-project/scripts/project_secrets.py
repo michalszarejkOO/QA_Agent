@@ -81,7 +81,7 @@ import env_secrets  # noqa: E402
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
 ENV_DIR = CLAUDE_DIR / "environments"
 SYNC_DIR = ENV_DIR / "secrets-sync"
-META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "postman.json",
+META_FILES = {"atlassian-connectors.json", "project-repo.json", "evidence.json", "handoff.json", "postman.json",
               "qa-agent-migrations.json", "qa-agent-updates.json", "qa-agent-preferences.json"}
 OP_WRAPPER = SCRIPTS.parent.parent / "testing-api" / "scripts" / "op.sh"
 
