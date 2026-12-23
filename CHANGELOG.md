@@ -11,6 +11,20 @@ feature, written before the pull request, not one per commit.
 
 ## Unreleased
 
+- Several tested tickets can now go to the team as one knowledge pull
+  request. After a task that changed the knowledge, Claude asks: send now,
+  add to the batch and send later, or don't send. The batch stays on your
+  machine (each ticket, its date and the files it changed) until you say
+  yes; then one pull request lists every ticket and what it changed. After
+  3 tasks in the batch Claude asks whether to send it ("later" asks again
+  after the next 3), and the first session of the next day reminds you too.
+  You can also choose `batch`, where every task joins the batch without a
+  question, and say "wyślij paczkę wiedzy" / "send the knowledge batch" any
+  time. The update asks "When should Claude offer to send your knowledge to
+  the team?" (task-end, batch, next-day or manual) and, for task-end or
+  batch, "After how many tasks in the batch should Claude ask to send it?"
+  (3 by default, 0 for only the next-day reminder).
+
 - Missing secrets are now filled in with you, not left as a command to
   copy. When a login or key has no value on your machine (the setup check,
   the end of an update, a test stopped at sign-in, or when you say
