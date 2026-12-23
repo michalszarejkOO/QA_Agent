@@ -43,6 +43,7 @@ Stdlib only, works on macOS system Python 3.9.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -135,8 +136,22 @@ def gitignore_state(workdir, new_name):
     return root, line, ignored
 
 
+# A line that names the product's own file the old way: {workDir}/.env.local,
+# <workDir>/.env.local, {WORK_DIR}/.env.local, "the product .env.local",
+# "project `.env.local`". Not the user's own file, another repo's (an app's
+# ucp-automation-tests/.env.local, "this repo's .env.local") or prose about
+# the old name: those stay as they are.
+PRODUCT_FILE_MENTION = re.compile(
+    r"(?:\{workDir\}|<workDir>|\{WORK_DIR\}|\bWORKDIR)/\.env\.local"
+    r"|\b(?:product|project)(?:'s)?\s+`?\.env\.local",
+    re.IGNORECASE,
+)
+# History: a log keeps the name it had when the line was written.
+HISTORY_FILE_NAMES = {"log.md"}
+
+
 def mentions_of_old_name(workdir):
-    """file:line of the product's knowledge and skill files that still name the project file .env.local."""
+    """file:line of the product's knowledge and skill files that still name the product's file .env.local."""
     found = []
     for folder_name in MENTION_FOLDERS:
         folder = workdir / folder_name
@@ -146,14 +161,15 @@ def mentions_of_old_name(workdir):
             folders[:] = [name for name in folders if name not in SKIPPED_FOLDERS]
             for file_name in files:
                 path = Path(root) / file_name
-                if path.suffix not in MENTION_SUFFIXES or path.is_symlink():
+                if path.suffix not in MENTION_SUFFIXES or path.is_symlink() \
+                        or path.name in HISTORY_FILE_NAMES:
                     continue
                 try:
                     lines = path.read_text(encoding="utf-8").splitlines()
                 except (OSError, UnicodeDecodeError):
                     continue
                 for number, line in enumerate(lines, 1):
-                    if line.count(".env.local") > line.count("environments/.env.local"):
+                    if PRODUCT_FILE_MENTION.search(line):
                         found.append(f"{path.relative_to(workdir)}:{number}")
     return found
 

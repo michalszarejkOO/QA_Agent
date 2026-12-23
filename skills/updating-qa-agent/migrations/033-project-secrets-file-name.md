@@ -121,7 +121,8 @@ print names only.
    "Values go into" line, a script's "Add it to .../.env.local" message, the
    project skill), show the `file:line` list and offer to change each to
    `.env.project.<product>` (a mention of your own
-   `~/.claude/environments/.env.local` stays). Edit after a yes and add a
+   `~/.claude/environments/.env.local`, of another repo's `.env.local` and
+   the lines of `log.md`, which is history, stay; the scan doesn't list them). Edit after a yes and add a
    `testing-knowledge/log.md` line ("secrets file renamed to
    .env.project.<product>, migration 033"); when the workDir is a git repo,
    commit there only if the user asks.
