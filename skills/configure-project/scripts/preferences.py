@@ -25,7 +25,8 @@ Usage:
                                                     reads a ticket, and after how many batched
                                                     tasks Claude asks to send the knowledge batch
                                                     (0: only the next-day reminder); prints all
-                                                    four, or sets the ones given
+                                                    four, each marked (saved) or (default: not in
+                                                    the file yet), or sets the ones given
 
 `set` without --product changes the default for every product; with --product
 it changes only that product. `permissions` without --apply only prints the
@@ -185,16 +186,30 @@ def valid_batch_remind_every(value):
     return 0 <= value <= SHARING_BATCH_REMIND_MAX
 
 
-def sharing_values(prefs):
-    """{pull, publishWhen, pullBeforeTask, batchRemindEvery} in effect: the saved values, else the defaults."""
+def sharing_saved(prefs):
+    """{key: value} of the sharing settings the file holds with a valid value (the rest are at their default)."""
     saved = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
-    values = dict(SHARING_DEFAULTS)
+    found = {}
     for key, allowed in SHARING_ALLOWED.items():
         if saved.get(key) in allowed:
-            values[key] = saved[key]
+            found[key] = saved[key]
     if valid_batch_remind_every(saved.get("batchRemindEvery")):
-        values["batchRemindEvery"] = saved["batchRemindEvery"]
+        found["batchRemindEvery"] = saved["batchRemindEvery"]
+    return found
+
+
+def sharing_values(prefs):
+    """{pull, publishWhen, pullBeforeTask, batchRemindEvery} in effect: the saved values, else the defaults."""
+    values = dict(SHARING_DEFAULTS)
+    values.update(sharing_saved(prefs))
     return values
+
+
+def sharing_source(prefs, key):
+    """"saved" when the file holds this sharing setting, "default" when it is only the default."""
+    if key in sharing_saved(prefs):
+        return "saved"
+    return "default"
 
 
 def batch_remind_every_argument():
@@ -224,7 +239,7 @@ def cmd_sharing(prefs):
     before = sharing_values(prefs)
     if all(value is None for value in wanted.values()):
         for key in SHARING_DEFAULTS:
-            print(f"sharing.{key:16} {before[key]}")
+            print(f"sharing.{key:16} {str(before[key]):9} ({sharing_source(prefs, key)})")
         return 0
     sharing = prefs.setdefault("sharing", {})
     for key, value in wanted.items():
@@ -316,10 +331,9 @@ def main():
         conn = (prefs.get("mobile") or {}).get("connection")
         print(f"  mobile.connection          {' then '.join(conn) if conn else 'not set (any ready device)'}")
         sharing = sharing_values(prefs)
-        print(f"  sharing.pull               {sharing['pull']}")
-        print(f"  sharing.publishWhen        {sharing['publishWhen']}")
-        print(f"  sharing.pullBeforeTask     {sharing['pullBeforeTask']}")
-        print(f"  sharing.batchRemindEvery   {sharing['batchRemindEvery']}")
+        for key in SHARING_DEFAULTS:
+            name = f"sharing.{key}"
+            print(f"  {name:26} {str(sharing[key]):9} ({sharing_source(prefs, key)})")
         return 0
     if cmd == "permissions":
         return cmd_permissions(prefs)

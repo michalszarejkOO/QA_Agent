@@ -102,8 +102,8 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    every colleague gets the same names). A folder inside another
    product's folder, `..` or `* ? [ ] ! #` are refused.
 7. **The sharing settings**, the ones not set yet (`preferences.py sharing`
-   prints the current values; a value the file doesn't hold is only the
-   default). One question each, tappable, in the user's language, each
+   prints all four; ask only the lines marked `(default)`, which the file
+   doesn't hold yet, and leave the `(saved)` ones). One question each, tappable, in the user's language, each
    with one line on why it matters first; the recommended option first,
    in bold:
    - How colleagues' knowledge arrives. Why: their changes reach you

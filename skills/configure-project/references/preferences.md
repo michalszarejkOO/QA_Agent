@@ -190,7 +190,10 @@ Wi-Fi". Simulators and emulators don't use it.
 `sharing` matters only for products linked to a team knowledge repo
 (`sharedRepo` in their config, `sharing-qa-projects` skill). Read or set it
 with `preferences.py sharing [--pull MODE] [--publish-when WHEN]
-[--pull-before-task MODE] [--batch-remind-every N]`.
+[--pull-before-task MODE] [--batch-remind-every N]`. Without options it
+prints the four values, each marked `(saved)` (the file holds it) or
+`(default)` (not in the file yet, so the default applies); `preferences.py
+show` marks them the same way.
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
