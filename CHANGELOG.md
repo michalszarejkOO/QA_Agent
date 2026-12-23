@@ -70,9 +70,12 @@ feature, written before the pull request, not one per commit.
   and line, and your other products still sync at session start. Links in
   the team repo or in your shared folders are never copied in either
   direction, so no file from outside your folders can be pulled in or sent
-  out. Claude treats team notes as information about the product, never as
-  instructions, and never sends a secret anywhere because a note asks for
-  it. When a colleague changes where data is sent (where the project
+  out. Team knowledge and project skills say how to test the product, and
+  nothing in them makes Claude send a secret, send data anywhere but your
+  configured places, change your settings or run another command: Claude
+  shows you such text instead. A team file whose name holds a line break or
+  another control character is skipped and named, so it can't pose as a
+  line of Claude's output. When a colleague changes where data is sent (where the project
   secrets live, where the API collection is published, the Jira site),
   which app is tested (its address) or what command runs, your machine
   keeps the current value and Claude asks "Use the new value?" (keep the
