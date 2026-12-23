@@ -17,8 +17,12 @@ every character other than a letter or a digit turned into "_":
   acme.atlassian.net       -> JIRA_ACME_EMAIL, JIRA_ACME_API_TOKEN
   acme-labs.atlassian.net  -> JIRA_ACME_LABS_EMAIL, JIRA_ACME_LABS_API_TOKEN
   jira.acme.com            -> JIRA_JIRA_ACME_COM_EMAIL, JIRA_JIRA_ACME_COM_API_TOKEN
-Save them with `env_secrets.py set NAME --user` (the value is asked without
-showing it).
+They go in through the file, never a prompt (run by the agent there is no
+terminal): after the user's yes, `env_secrets.py add-names NAME... --user
+--confirmed` writes empty lines, `env_secrets.py edit --user --name NAME`
+opens the user's own file at the first one, the user types the values, and
+the agent checks the names (configure-project references/testing-knowledge.md,
+"Filling in missing secrets").
 
 Usage:
   jira_assign.py names --site acme.atlassian.net          the two secret names for the site
@@ -110,10 +114,14 @@ def read_credentials(host):
     if not missing:
         return Credentials(email, token)
     print(f"Missing in {env_secrets.user_file()}: {', '.join(missing)}", file=sys.stderr)
-    print("Add them (each value is asked without showing it):", file=sys.stderr)
-    for name in missing:
-        print(f"  python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py set {name} --user",
-              file=sys.stderr)
+    script = "~/.claude/skills/configure-project/scripts/env_secrets.py"
+    present = env_secrets.parse(env_secrets.user_file())
+    absent = [name for name in missing if name not in present]
+    print("Fill them in through the file (ask the user first; they type the values, the agent checks the "
+          "names):", file=sys.stderr)
+    if absent:
+        print(f"  python3 -I {script} add-names {' '.join(absent)} --user --confirmed", file=sys.stderr)
+    print(f"  python3 -I {script} edit --user --name {missing[0]}", file=sys.stderr)
     print(f"{email_name} is the e-mail you sign in to {host} with.", file=sys.stderr)
     print(f"{token_name} is an API token created for that account here:", file=sys.stderr)
     print(f"  {TOKEN_PAGE}", file=sys.stderr)

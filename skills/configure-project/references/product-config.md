@@ -145,22 +145,24 @@ entirely — a product needs at least one of the two, per `validate_environments
      zmienić** (in the user's language). When one account works on every
      environment, one name without the environment part
      (`ACME_REVIEWER_EMAIL`) serves every file. Then ask how the values
-     get there, in the user's language, three options (before the first
-     value lands in `<workDir>/.env.project.<product>`, gitignore
-     `.env.project.*` when the workDir is inside a git repo, as SKILL.md's
-     rule says):
-     1. **Add the names and open the file** (suggested): add the names with
-        empty values and open `<workDir>/.env.project.<product>` at the first
-        empty line, wait until the user typed them, check, and only then
-        offer the 1Password update, as testing-knowledge.md, "Filling in
-        missing secrets", steps 3 to 7 say. **Later** is fine
+     get there, in the user's language, three options. Only remember the
+     answer here: the secrets file is named after the linked config
+     (`.env.project.<product>`), so nothing can be written to it before
+     step 9, and step 9 does what was chosen right after creating it,
+     before any 1Password push (and, when the workDir is inside a git repo,
+     after gitignoring `.env.project.*`, as SKILL.md's rule says):
+     1. **Add the names and open the file** (suggested): step 9 adds the
+        names with empty values, opens `<workDir>/.env.project.<product>` at
+        the first empty line, waits until the user typed them, checks, and
+        only then offers the 1Password update, as testing-knowledge.md,
+        "Filling in missing secrets", steps 3 to 7 say. **Later** is fine
         too: the names stay missing and the next check offers it again.
      2. **It's in the team's 1Password item**: step 7b points the product at
         the item and step 9 pulls it.
      3. **I'll paste it here**: say it then stays in this conversation's
-        history; save it with `env_secrets.py set <NAME> --workdir <workDir>`
-        reading it from stdin, never as a command argument, and don't repeat
-        it.
+        history; in step 9 save it with `env_secrets.py set <NAME> --workdir
+        <workDir>` reading it from stdin (a pipe), never as a command
+        argument, and don't repeat it.
      Each name gets its `setup.md` row in step 7.
    - Anything non-obvious a future test run would need to know (which surface a given
      kind of ticket usually touches, how to find the feature branch if the platform's
@@ -447,6 +449,14 @@ entirely — a product needs at least one of the two, per `validate_environments
      `.env.project.acme`, from the config's `product` in lower case) and
      your own `~/.claude/environments/.env.local` when missing, readable
      only by you.
+   - **The login names from step 4** (right after `init`, before any
+     1Password push): with option 1 run
+     `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py add-names <NAME>... --workdir <workDir> --confirmed`
+     (the user already said yes in step 4), then the `edit` command from its
+     `EMPTY (fill in before anything else)` line, and wait and check as
+     testing-knowledge.md, "Filling in missing secrets", steps 4 to 6 say;
+     with option 3 save the pasted values now (step 4, option 3); with
+     option 2 the pull below brings them.
    - **Project secrets** (with `secrets.source` `1password`, once the files
      are linked, since the script finds the product through them):
      - **The item exists** (a teammate set it up): run

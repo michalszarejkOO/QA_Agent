@@ -11,13 +11,17 @@ checks only what makes runs misbehave: unlinked skills, pending migrations,
 product configs without workDir, Playwright not on its wrapper.
 
 Full mode prints one line per check, FAIL / WARN / OK / INFO, each problem with
-the command that fixes it, and exits 1 if anything FAILed. On top of the quick
+the command that fixes it, and exits 1 if anything FAILed. A fix points to
+"update QA_Agent" only while the migration that solves it is pending; once it
+is applied, the fix names the command or the configure-project step instead. On top of the quick
 checks it covers the agent link, dangling skill links, git hooks, the config
 validator, every product's paths, the docs it points at (knownCaveatsFile,
 envRefreshProcedure), project skill, testing-knowledge/ and domain notes
 left in the project skill, REPLACE_ME values, logins and passwords left in a
 config, `passwordEnv` / `emailEnv` / `usernameEnv` names not set in the product's .env.project.<product>,
-an old <workDir>/.env.local left from before migration 033, personal tokens in a project file,
+an old <workDir>/.env.local left from before migration 033 (or still holding names the new file lacks),
+personal tokens and names that look personal in a project file, the project file or config/ not
+gitignored inside a git repo,
 where each product's project secrets come from (secrets.source) and setup.md names not set on this machine,
 your own API tokens the settings call for (JIRA_<SITE>_EMAIL / _API_TOKEN with assignTicket api, the team
 knowledge repo's host token), by name only,
@@ -84,6 +88,34 @@ def unlinked_skills():
 
 def pending_migrations():
     return run(sys.executable, "-I", SCRIPTS / "migrations.py", "pending").stdout.split()
+
+
+_PENDING_NUMBERS = None
+
+
+def migration_pending(number):
+    """True when migration NNN hasn't been applied on this machine yet."""
+    global _PENDING_NUMBERS
+    if _PENDING_NUMBERS is None:
+        _PENDING_NUMBERS = {name[:3] for name in pending_migrations()}
+    return number in _PENDING_NUMBERS
+
+
+def migration_steps(number):
+    """The file of migration NNN, for a fix that runs its steps again by hand."""
+    found = sorted((SCRIPTS.parent / "migrations").glob(f"{number}-*.md"))
+    return found[0] if found else SCRIPTS.parent / "migrations"
+
+
+def via_migration(number, what, otherwise):
+    """The fix for a problem a migration solves: the update while it is pending, otherwise the direct way.
+
+    Once a migration is applied, "update QA_Agent" finds nothing to do, so
+    the fix names the command or the step that does the work instead.
+    """
+    if migration_pending(number):
+        return f"in Claude: \"update QA_Agent\" (migration {number} {what})"
+    return otherwise
 
 
 COMPANION_FIELDS = ("knownCaveatsFile", "publish.envRefreshProcedure", "confluence.envRefreshProcedure")
@@ -359,18 +391,64 @@ def project_file_check(r, product, work_dir):
         return
     secrets_file_check(r, path, f"{product}: project secrets")
     old = env_secrets.old_project_file(work_dir)
+    rename = SCRIPTS / "project_secrets_file.py"
     if old.is_file() and not path.exists():
         r.add("WARN", f"{product}: {old} is the old name of the project secrets file and isn't read any more "
-                      f"(now {path.name}); migration 033 pending",
-              "in Claude: \"update QA_Agent\" (migration 033 checks it is QA_Agent's file, renames it and "
-              "moves personal tokens to your own file after your yes); if it is the app's own .env.local: "
-              f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} init --workdir {work_dir}")
-    personal = env_secrets.personal_names(env_secrets.parse(path), work_dir)
+                      f"(now {path.name})",
+              via_migration("033", "checks it is QA_Agent's file, renames it and moves personal tokens to your "
+                                   "own file after your yes",
+                            f"python3 -I {rename} scan, then after your yes: python3 -I {rename} apply --workdir "
+                            f"{work_dir} --rename (or --only-known / --app-file, as the scan says)")
+              + f"; if it is the app's own .env.local: python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} init "
+                f"--workdir {work_dir}")
+    elif old.is_file():
+        left_behind = env_secrets.old_names_left_behind(work_dir, old, path)
+        if left_behind:
+            r.add("WARN", f"{product}: the old {old.name} still holds names {path.name} lacks, so runs and "
+                          f"pushes don't see them: {', '.join(left_behind)}",
+                  via_migration("033", "merges them after your yes",
+                                f"after your yes: python3 -I {rename} apply --workdir {work_dir} --rename "
+                                "(--dry-run first; or --only-known when the app uses that file too)"))
+    values = env_secrets.parse(path)
+    personal = env_secrets.personal_names(values, work_dir)
     if personal:
         listed = ", ".join(f"{name} ({why})" for name, why in sorted(personal.items()))
         r.add("WARN", f"{product}: personal names in {path.name}, so a push to 1Password stops: {listed}",
               f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} move-to-user {' '.join(sorted(personal))} "
               f"--workdir {work_dir}")
+    looking = {name: env_secrets.looks_personal(name, work_dir) for name in values if name not in personal}
+    looking = {name: why for name, why in looking.items() if why}
+    if looking:
+        listed = ", ".join(f"{name} ({why})" for name, why in sorted(looking.items()))
+        r.add("WARN", f"{product}: names in {path.name} that look like a person's own token or e-mail, so a push "
+                      f"to 1Password stops until you decide: {listed}",
+              "yours: python3 -I " + f"{SECRETS_SCRIPTS / 'env_secrets.py'} move-to-user {' '.join(sorted(looking))} "
+              f"--workdir {work_dir}; the project's: give each a row with level project in testing-knowledge/setup.md")
+    gitignore_check(r, product, work_dir, path)
+
+
+def gitignore_check(r, product, work_dir, path):
+    """Inside a git repo, the project secrets file and config/ are ignored (never committed)."""
+    folder = Path(work_dir).expanduser()
+    if not folder.is_dir():
+        return
+    top = run("git", "-C", str(folder), "rev-parse", "--show-toplevel")
+    if top.returncode != 0 or not top.stdout.strip():
+        return
+    root = Path(top.stdout.strip()).resolve()
+    for target, pattern in ((path, ".env.project.*"), (folder / "config", "config/")):
+        if not target.exists():
+            continue
+        ignored = run("git", "-C", str(folder), "check-ignore", "-q", str(target))
+        if ignored.returncode == 0:
+            continue
+        try:
+            relative = folder.resolve().relative_to(root).as_posix()
+        except ValueError:
+            relative = ""
+        line = f"/{relative}/{pattern}" if relative and relative != "." else f"/{pattern}"
+        r.add("WARN", f"{product}: {target} is inside the git repo {root} and not ignored, so it can be committed",
+              f"add the line {line} to {root / '.gitignore'} (then: git -C {root} check-ignore -q {target})")
 
 
 TOPIC_MAX_LINES = 300
@@ -416,8 +494,8 @@ def domain_sources_check(r, products):
             r.add("WARN", f"{product}: has Jira but no domainKnowledge block, so it isn't set which tickets "
                           "the domain knowledge may learn from (default: only tickets that passed QA, by "
                           "statuses nobody named yet)",
-                  "in Claude: \"update QA_Agent\" (migration 029 asks it), or configure-project "
-                  "references/product-config.md step 3b")
+                  via_migration("029", "asks it", "in Claude: configure-project references/product-config.md "
+                                                  f"step 3b for {product} (asks which tickets count)"))
 
 
 def knowledge_check(r, products):
@@ -436,7 +514,10 @@ def knowledge_check(r, products):
         if folder.is_dir() and not (folder / "testing-knowledge" / "README.md").exists():
             r.add("INFO", f"{product}: no testing knowledge yet ({folder / 'testing-knowledge'}): "
                   "how to test it still lives in the project skill or nowhere",
-                  "in Claude: \"update QA_Agent\" (migration 022 builds it from the project skill)")
+                  via_migration("022", "builds it from the project skill",
+                                f"in Claude: configure-project references/product-config.md step 7 for {product} "
+                                "(builds the testing knowledge skeleton), or follow the steps of "
+                                f"{migration_steps('022')} for it"))
         topic_size_check(r, product, folder / "testing-knowledge")
         skill = data.get("projectSkill")
         if not skill:
@@ -445,7 +526,8 @@ def knowledge_check(r, products):
         if old.is_dir():
             r.add("WARN", f"{product}: domain notes are still in the project skill ({old}), "
                   f"so runs don't find them in {folder / 'domain-knowledge'}",
-                  "in Claude: \"update QA_Agent\" (migration 022 moves them)")
+                  via_migration("022", "moves them", f"in Claude: follow the domain notes step of "
+                                                       f"{migration_steps('022')} for {product} (moves them)"))
 
 
 def password_fields(node, key_name, prefix=""):
@@ -546,7 +628,9 @@ def secrets_check(r, products):
         if plaintext:
             r.add("WARN", f"{path.name}: a login or password is written in the config ({', '.join(plaintext)}); "
                   "it can't be shared and sits in two places",
-                  "in Claude: \"update QA_Agent\" (migration 023 moves it to <workDir>/.env.project.<product>)")
+                  via_migration("023", "moves it to <workDir>/.env.project.<product>",
+                                f"python3 -I {SCRIPTS / 'config_passwords.py'} scan, then in Claude: follow step 4 "
+                                f"of {migration_steps('023')} (names asked, apply --confirmed after your yes)"))
         missing = []
         for env_key in LOGIN_ENV_KEYS:
             for field, name in password_fields(data, env_key):
@@ -562,7 +646,8 @@ def secrets_check(r, products):
         source = describe_source(entries[0][1].get("secrets"))
         if source is None:
             r.add("INFO", f"{product}: where project secrets come from isn't set (secrets.source)",
-                  "in Claude: \"update QA_Agent\" (migration 023 asks)")
+                  via_migration("023", "asks", f"in Claude: configure-project references/product-config.md step "
+                                               f"7b for {product} (asks, then project_secrets.py configure)"))
         else:
             r.add("INFO", f"{product}: project secrets {source}")
         rows = env_secrets.setup_rows(work_dir) or []
@@ -598,8 +683,18 @@ def user_token_missing(name):
 
 
 def set_user_secret_command(name):
-    """The command that saves one user-level secret (the value is asked without showing it)."""
-    return f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} set {name} --user"
+    """The fix for a missing user-level token: the fill-in flow, never a bare `set` (it needs a terminal).
+
+    The agent adds the empty line after the user's yes, opens the user's own
+    file at it, the user types the value, and the agent checks the name.
+    """
+    script = SECRETS_SCRIPTS / "env_secrets.py"
+    if name in env_secrets.parse(env_secrets.user_file()):
+        add = ""
+    else:
+        add = f"python3 -I {script} add-names {name} --user --confirmed, then "
+    return (f"in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (after your yes: {add}"
+            f"python3 -I {script} edit --user --name {name}; you type the value, the agent checks the name)")
 
 
 def api_tokens_check(r, products):
@@ -703,7 +798,7 @@ def shared_repo_check(r, products):
     """Team knowledge repo (sharing-qa-projects): read-only, no fetch, nothing pushed or pulled."""
     if (ENV_DIR / "project-repo.json").exists():
         r.add("WARN", "project-repo.json is from the older sharing version (workDir inside a company checkout)",
-              "in Claude: \"update QA_Agent\" (migration 024)")
+              via_migration("024", "moves it", f"in Claude: follow the steps of {migration_steps('024')}"))
     linked = linked_workdirs(products)
     if not linked:
         r.add("INFO", "no product is linked to a team knowledge repo (knowledge stays on this machine)",
@@ -1014,7 +1109,9 @@ def check_postman(r, users):
     ref = (data or {}).get("apiKeyRef") if isinstance(data, dict) else None
     if not config.exists():
         r.add("WARN", f"no environments/postman.json, but {', '.join(users)} use(s) Postman: publishing "
-              "can't sync with the Postman app", "in Claude: \"update QA_Agent\" (migration 010)")
+              "can't sync with the Postman app",
+              via_migration("010", "creates it", f"in Claude: follow the steps of {migration_steps('010')} "
+                                                 "(or write it by hand, environments.example/README.md)"))
     elif not (isinstance(ref, str) and ref.startswith("op://")):
         r.add("FAIL", "environments/postman.json has no apiKeyRef op://<vault>/<item>/<field>",
               "in Claude: \"update QA_Agent\", or fix the file by hand (environments.example/README.md)")

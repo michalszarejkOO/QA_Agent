@@ -57,6 +57,12 @@ fixes it, and the user decides.
      keeps their own in `~/.claude/environments/.env.local`.
    - **WARN** `<product>`: "push stops: personal names" in the project file.
      Fix: the `env_secrets.py move-to-user` command it prints.
+   - **WARN** `<product>`: names that look personal ("looks personal",
+     e.g. `SONAR_TOKEN`): push stops and pull leaves them out until the user
+     says whose they are. Fix: the two answers the line prints (their own
+     file, or a `setup.md` row with level `project`).
+   - **WARN** `<product>`: "empty in 1Password, nobody filled it in". Fix:
+     the fill-in flow below (the `add-names` command it prints, after a yes).
    - **WARN** the command failed (exit 2): 1Password not reachable; show its
      one-line error.
    Never run pull or push here; this skill only reports.
@@ -69,9 +75,12 @@ fixes it, and the user decides.
    every fix command exactly as printed so the user can copy it. End with what
    matters most to fix first, in one sentence. Don't offer to run the fixes
    unless the user asks; if they do, `updating-qa-agent` or `configure-project`
-   is usually the right skill. One exception: when the report lists secret
-   names without a value ("runs can't sign in", "listed in setup.md but not
-   set"), end with the question of configure-project
+   is usually the right skill. A fix that names a command or a
+   configure-project step is the way once the migration is applied; "update
+   QA_Agent" appears only while that migration is pending. One exception:
+   when the report lists secret names without a value ("runs can't sign
+   in", "listed in setup.md but not set", "API token not set", "empty in
+   1Password, nobody filled it in"), end with the question of configure-project
    references/testing-knowledge.md, "Filling in missing secrets", step 3
    (the names, what each is for, which file: **Dodaj** / Zmień nazwę /
    Nie dodawaj, or Później for all), since not everyone knows how to add
