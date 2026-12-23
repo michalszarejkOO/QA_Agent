@@ -907,8 +907,15 @@ def check_product(r, path, servers):
         return False
     name = path.name
     if not path.is_symlink():
+        work_dir = data.get("workDir")
+        if isinstance(work_dir, str) and work_dir:
+            target = Path(work_dir).expanduser() / "config" / name
+            by_hand = (f"mkdir -p {target.parent} && mv {path} {target} && ln -s {target} {path} "
+                       f"(or in Claude: follow the steps of {migration_steps('001')})")
+        else:
+            by_hand = f"in Claude: follow the steps of {migration_steps('001')}"
         r.add("WARN", f"{name} is a real file in {ENV_DIR}, not a link into its project's config/",
-              "in Claude: \"update QA_Agent\" (moves it into <workDir>/config/)")
+              via_migration("001", "moves it into <workDir>/config/", by_hand))
     missing = []
     for label, p in [("workDir", data.get("workDir"))] + [
         (f"surfaces.{n}.repo", s.get("repo")) for n, s in (data.get("surfaces") or {}).items() if isinstance(s, dict)
@@ -940,12 +947,15 @@ def check_product(r, path, servers):
         elif where == "environments" and path.resolve().parent != ENV_DIR:
             r.add("WARN", f"{name}: {field} file {filename} is still in {ENV_DIR}, "
                   "not next to the config in <workDir>/config/",
-                  "in Claude: \"update QA_Agent\" (moves it)")
+                  via_migration("004", "moves it", f"mv {ENV_DIR / filename} {path.resolve().parent}/"))
     work_dir = data.get("workDir")
     if work_dir and Path(work_dir).expanduser().exists() and not covered(work_dir, allowed_dirs()):
         r.add("WARN", f"{name}: workDir {work_dir} is not in additionalDirectories, so sessions opened "
               "elsewhere ask before saving there",
-              "in Claude: \"update QA_Agent\" (adds it to ~/.claude/settings.json), or add it there by hand")
+              via_migration("002", "adds it to ~/.claude/settings.json",
+                            f"add {work_dir} to permissions.additionalDirectories in "
+                            f"{CLAUDE_DIR / 'settings.json'} (or in Claude: follow the steps of "
+                            f"{migration_steps('002')})"))
     skill = data.get("projectSkill")
     if skill:
         product = Path(skill).expanduser().name
@@ -1114,7 +1124,8 @@ def check_postman(r, users):
                                                  "(or write it by hand, environments.example/README.md)"))
     elif not (isinstance(ref, str) and ref.startswith("op://")):
         r.add("FAIL", "environments/postman.json has no apiKeyRef op://<vault>/<item>/<field>",
-              "in Claude: \"update QA_Agent\", or fix the file by hand (environments.example/README.md)")
+              via_migration("010", "asks for it", "set apiKeyRef in the file by hand "
+                            f"(environments.example/README.md), or in Claude: follow the steps of {migration_steps('010')}"))
     else:
         r.add("OK", "Postman API key reference set (postman-sync agent); the key itself is read only when it connects")
 
