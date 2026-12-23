@@ -61,6 +61,10 @@ draft, no question).
    watch. In ticket mode check who the ticket is assigned to first, as
    `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
    (`assignTicket`; skip it when `routing-qa-tickets` already did).
+   When the product config has `sharedRepo`, bring the team's news here,
+   before the subagent starts, so `ask` can ask: `sharing-qa-projects`,
+   "Before a task" (skip it when `routing-qa-tickets` already did), and put
+   its `Team knowledge:` line into the brief.
    In ticket mode the environment is the one the user named, else
    `api.ticketEnvironment` when `confirmTicketEnvironment` is `auto`; otherwise
    don't ask yet: the subagent stops after reading the ticket with the question

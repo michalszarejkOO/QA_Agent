@@ -56,6 +56,10 @@ diff.
    answer, as
    `~/.claude/skills/configure-project/references/preferences.md`, "At the start of a ticket test" says
    (`assignTicket`), before classifying; `testing-api` and `qa-tester` don't repeat it.
+   When the config has `sharedRepo`, bring the team's news here too, once:
+   `sharing-qa-projects`, "Before a task" (with `ask` the question comes now,
+   before any test). Pass its `Team knowledge:` line on to `testing-api` or
+   in the `qa-tester` brief, so neither runs it again.
 2. **Classify backend vs. frontend** against the table above.
    - Touches paths from *only one* direction, or the config settles it alone (step 0)
      → that direction. Continue to step 3 or 4.

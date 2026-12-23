@@ -53,10 +53,11 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   - No matching file: use what the delegation supplied; report a blocker only
     if neither has what you need.
 
-- **Team knowledge**: if the matched config has `sharedRepo`, bring the
-  team's news first: `sharing-qa-projects`, "Before a task" (the main
-  conversation usually did; with `ask`, don't pull, name the waiting files
-  in the report).
+- **Team knowledge**: if the matched config has `sharedRepo` and the brief
+  has no `Team knowledge:` line, bring the team's news first:
+  `sharing-qa-projects`, "Before a task" (with `ask`, don't pull, name the
+  waiting files in the report). With the line, the main conversation
+  already did; don't run it again.
 
 - **Project skill and testing knowledge**: if the matched config has
   `projectSkill`, read `<projectSkill>/SKILL.md` before step 1 (the map: where

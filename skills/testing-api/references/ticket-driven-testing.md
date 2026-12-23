@@ -118,8 +118,10 @@ exists to close that gap without weakening the generic rule for every other requ
 
 ## Step 1: Ticket and PR/branch context
 
-0. **Team knowledge.** When the product config has `sharedRepo`, bring the
-   team's news first: `sharing-qa-projects`, "Before a task".
+0. **Team knowledge.** When the product config has `sharedRepo` and the
+   brief has no `Team knowledge:` line, bring the team's news first:
+   `sharing-qa-projects`, "Before a task". With the line, the main
+   conversation already did; go on.
 1. **Read the ticket and its PR or branch** with the `reading-jira-tickets`
    skill (`~/.claude/skills/reading-jira-tickets/SKILL.md`; missing → stop and
    say QA_Agent needs an update): connector, the whole ticket with every

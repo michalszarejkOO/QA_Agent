@@ -355,7 +355,11 @@ fetch and one `git diff` against the last pull:
   testem?" (in the user's language); yes: `knowledge_sync.py pull --workdir
   W`, no: go on with what this machine has.
 
-The main conversation runs it before it starts a subagent for the task. A
+The main conversation runs it before it starts a subagent for the task
+and puts one line into the brief: `Team knowledge: pulled` (or `up to
+date`, `skipped by the user`, `not shared`). A subagent whose brief has
+that line doesn't run it again; it reads the knowledge from the working
+directory. Only a subagent started without it runs it itself. A
 subagent that runs it itself (`qa-tester` started directly) can't ask: with
 `ask`, or on exit 3, it changes nothing and says in its report which team
 files wait, so the main conversation asks. Exit 2 (no network, no access):

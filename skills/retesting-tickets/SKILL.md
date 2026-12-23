@@ -38,6 +38,9 @@ conversation keeps the decisions and everything that goes to other people.
    When `planGates` isn't `never` and the fix was deployed or the database
    restored since the ticket's last run, run gate B3 (pre-run,
    `tester-role-and-gates.md`) before starting the subagent.
+   When the product config has `sharedRepo`, bring the team's news here,
+   before the subagent starts: `sharing-qa-projects`, "Before a task", and
+   put its `Team knowledge:` line into the brief.
 2. **Start a subagent** (`general-purpose`, model `sonnet`; `opus` for this run
    only when the user asks for it) with the brief and this instruction: "Load
    the retesting-tickets skill and follow 'The run' inside a subagent. You
@@ -88,9 +91,9 @@ at "The run", ask nothing, and return in the order of step 8 below.
 
 ## The run
 
-0. **Team knowledge.** When the product config has `sharedRepo`, bring the
-   team's news first: `sharing-qa-projects`, "Before a task" (the main
-   conversation, before it starts the run).
+0. **Team knowledge.** The brief's `Team knowledge:` line says the main
+   conversation brought the team's news; don't run it again. No line and
+   the config has `sharedRepo`: `sharing-qa-projects`, "Before a task".
 1. **Read each ticket** with the `reading-jira-tickets` skill, including its
    "Related issues" section. Find out:
    - **What failed.** A bug: its steps, expected and actual result, the
