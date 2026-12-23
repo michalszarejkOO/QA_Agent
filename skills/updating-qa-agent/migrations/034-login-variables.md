@@ -138,7 +138,8 @@ digit, a symbol or mixed case becomes `<value>`).
    changed`):
    - Read it with
      `python3 -I ~/.claude/skills/updating-qa-agent/scripts/plain_logins.py show-script --workdir <workDir> <file>`
-     (logins and secrets masked; never open the file itself).
+     (logins and secrets masked, a value that looks like a password shown
+     as `<value>`; never open the file itself).
    - Propose the change the scan names for its kind, in the user's
      language, as a short before/after of the lines involved: a shell
      script sets `NAME="$(python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir "$WORKDIR")"`

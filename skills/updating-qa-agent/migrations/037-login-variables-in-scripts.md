@@ -46,7 +46,9 @@ a variable name, not a login.
    per working directory each `file:line`, the variable and the suggestion
    it prints. A working directory with nothing to fix is one line ("ok").
 3. **Ask and fix, once per file (never automatic).** Read the file with
-   `plain_logins.py show-script --workdir <workDir> <file>` and propose the
+   `plain_logins.py show-script --workdir <workDir> <file>` (logins and
+   secrets masked, a value that looks like a password shown as `<value>`;
+   never open the file itself) and propose the
    change for its kind as a short before/after, in the user's language
    (the same as migration 034 step 5: a shell script sets
    `NAME="$(python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir "$WORKDIR")"`

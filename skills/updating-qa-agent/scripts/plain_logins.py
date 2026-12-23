@@ -89,7 +89,10 @@ Usage:
       of a login (migration 037); comment lines are left out; exit 1 when found
   plain_logins.py show-script --workdir DIR FILE
       the file with line numbers, every e-mail, known login and project secret
-      masked, to propose a change by hand
+      masked, and every value that looks like a password (a literal given to
+      a password, token or key name, user:password, a quoted or bare value
+      with letters and digits or a symbol) shown as <value>, to propose a
+      change by hand
   plain_logins.py replace-line --workdir DIR --file FILE --line N --id ID --text TEXT --confirmed
       after the user's yes for that file: replaces line N, which must hold
       login ID, with TEXT (keeping its indentation); stops when TEXT holds a
@@ -1111,12 +1114,77 @@ def login_masks(workdir):
     return masks
 
 
+# A value given to a name that holds a secret word: PASS='x', "password": "x", --token x, api_key = x.
+SECRET_ASSIGNMENT = re.compile(
+    r"(?P<name>[A-Za-z0-9_.-]*(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|otp|pin)[A-Za-z0-9_-]*)"
+    r"(?P<between>[\"']?\s*(?:=|:)\s*|\s+)"
+    r"(?P<value>\"[^\"]*\"|'[^']*'|`[^`]*`|[^\s,;)\]}]+)",
+    re.IGNORECASE)
+# user:password in a URL or after -u / --user.
+USER_INFO = re.compile(r"(?P<before>(?://|(?:^|\s)(?:-u|--user)[\s=]+['\"]?)[^\s:/@'\"]+:)(?P<value>[^\s@'\"]+)")
+QUOTED = re.compile(r"(?P<quote>[\"'`])(?P<value>[^\"'`\s]{6,})(?P=quote)")
+BARE_TOKEN = re.compile(r"(?<![^\s=:(,\[])[^\s\"'`=:(),\[\]{}]{6,}(?![^\s,;)\]}])")
+# Joined words (Content-Type, snake_case, os.path.join) and file names are code, not a secret.
+JOINED_WORDS = re.compile(r"^[A-Za-z]+(?:[-_.][A-Za-z]+)*$")
+FILE_NAME = re.compile(r"^[\w.-]+\.[A-Za-z]{1,5}$")
+CODE_CHARACTERS = set("/$%{}()<>\\[]")
+
+
+def looks_secret(value):
+    """True for a value the scan would mask as password-like (letters with digits or a symbol), not code."""
+    core = value.strip(EDGE_PUNCTUATION)
+    if len(core) < 6 or PLACEHOLDER.match(core) or VARIABLE_NAME.match(core) or JOINED_WORDS.match(core):
+        return False
+    if core.startswith("-") or FILE_NAME.match(core) or any(character in CODE_CHARACTERS for character in core):
+        return False
+    return bool(PASSWORD_LIKE.match(core))
+
+
+def looks_secret_bare(value):
+    """looks_secret for an unquoted token, stricter (python3, sha256, utf8 are code): a symbol, or both cases and digits."""
+    core = value.strip(EDGE_PUNCTUATION)
+    if not looks_secret(core):
+        return False
+    if any(character in "!@#^&*+=~?" for character in core):
+        return True
+    return (len(core) >= 8 and any(c.isdigit() for c in core) and any(c.isupper() for c in core)
+            and any(c.islower() for c in core))
+
+
+def secret_value_masked(value):
+    """<value> for a literal given to a secret name; a variable, a call or an empty string stays."""
+    quote = value[0] if value[:1] in ("'", '"', "`") else ""
+    inner = value[1:-1] if quote and len(value) > 1 else value
+    if not inner or inner.startswith("$") or PLACEHOLDER.match(inner) or VARIABLE_NAME.match(inner):
+        return value
+    if any(character in "([{<" for character in inner) and not quote:
+        return value
+    if inner.lower() in ("none", "null", "true", "false", "undefined"):
+        return value
+    return f"{quote}<value>{quote}"
+
+
 def code_line_masked(line, masks):
-    """A script line as it is, except every e-mail, known login and project secret."""
+    """A script line as it is, except every e-mail, known login, project secret and password-like value.
+
+    The values of the scan (masked()) are hidden in code too: a literal given
+    to a name with a secret word in it (PASS='...', "password": "...",
+    --token ...), the password of user:password, and every quoted or bare
+    value that looks like a password (letters with digits or a symbol) and
+    isn't code (a path, a file name, joined words, a $variable, a call; an
+    unquoted one needs a symbol, or both cases and digits).
+    Each shows as <value>; the rest of the line stays as it is.
+    """
     text = EMAIL.sub(lambda match: f"<login-{login_id(match.group(0))}>", line)
     for value, label in sorted(masks.items(), key=lambda item: -len(item[0])):
         text = text.replace(value, label)
-    return text
+    text = SECRET_ASSIGNMENT.sub(
+        lambda match: match.group("name") + match.group("between") + secret_value_masked(match.group("value")),
+        text)
+    text = USER_INFO.sub(lambda match: match.group("before") + secret_value_masked(match.group("value")), text)
+    text = QUOTED.sub(lambda match: (match.group("quote") + "<value>" + match.group("quote")
+                                     if looks_secret(match.group("value")) else match.group(0)), text)
+    return BARE_TOKEN.sub(lambda match: "<value>" if looks_secret_bare(match.group(0)) else match.group(0), text)
 
 
 def command_show_script(arguments):
