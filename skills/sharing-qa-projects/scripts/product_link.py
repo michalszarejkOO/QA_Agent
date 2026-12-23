@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_hosts  # noqa: E402
 from git_hosts import same_remote  # noqa: E402
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
@@ -103,13 +104,28 @@ def canonical_json(data):
     return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
-def git(cwd, *args, timeout=120):
-    """Runs git in a folder; the hooks of the clone are never run."""
-    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(cwd), *args],
-                          capture_output=True, text=True, timeout=timeout)
+# git subcommands that reach the team repo's server: they run with the network
+# timeout and without hidden password prompts (git_hosts.run_network).
+NETWORK_GIT_COMMANDS = {"fetch", "pull", "push", "clone", "ls-remote"}
 
 
-def git_ok(cwd, *args, timeout=120):
+def git(cwd, *args, timeout=None):
+    """Runs git in a folder; the hooks of the clone are never run.
+
+    A command that reaches the server (fetch, push, ...) waits at most the
+    network timeout (`timeout` can only make it shorter) and raises
+    git_hosts.NetworkTimeout when the server doesn't answer; a local command
+    waits `timeout` or 120 s.
+    """
+    command = ["git", "-c", "core.hooksPath=/dev/null", "-C", str(cwd), *args]
+    if args and args[0] in NETWORK_GIT_COMMANDS:
+        return git_hosts.run_network(command, f"git {args[0]} in {cwd}", cwd=cwd, timeout=timeout)
+    if timeout is None:
+        timeout = 120
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+
+
+def git_ok(cwd, *args, timeout=None):
     """Runs git and stops with its message when it fails; returns stdout."""
     result = git(cwd, *args, timeout=timeout)
     if result.returncode != 0:

@@ -22,6 +22,14 @@ branch is pushed and the link to open the pull request is printed for the user.
 On a `local` repo there are no pull requests: a knowledge branch that isn't
 merged into the team branch counts as an open one, and merging it is a git merge.
 
+Every call that reaches a server (git fetch/push/clone/ls-remote, gh, the
+REST APIs) waits at most QA_AGENT_NETWORK_TIMEOUT seconds (default 120; set
+it higher for a slow network or a big first clone) and never waits for a
+password nobody sees: git runs with GIT_TERMINAL_PROMPT=0 and, unless the
+user already chose an ssh command (GIT_SSH_COMMAND, GIT_SSH or
+core.sshCommand), ssh runs with BatchMode=yes. A server that doesn't answer
+in time stops the command with NetworkTimeout ("check VPN/access").
+
 Stdlib only, works on macOS system Python 3.9.
 """
 import base64
@@ -29,6 +37,8 @@ import json
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import urllib.error
@@ -42,7 +52,8 @@ sys.path.insert(0, str(SCRIPTS.parent.parent / "configure-project" / "scripts"))
 import env_secrets  # noqa: E402
 
 KNOWLEDGE_BRANCH_PREFIX = "knowledge/"
-HTTP_TIMEOUT = 20
+NETWORK_TIMEOUT_ENV = "QA_AGENT_NETWORK_TIMEOUT"
+NETWORK_TIMEOUT_DEFAULT = 120
 
 GITHUB = "github"
 BITBUCKET_CLOUD = "bitbucket-cloud"
@@ -85,6 +96,82 @@ TOKEN_NAMES = {
 
 class HostError(Exception):
     """A host call failed; the message never holds a token."""
+
+
+class NetworkTimeout(HostError):
+    """A server didn't answer within the network timeout."""
+
+    def __init__(self, what, seconds):
+        super().__init__(timeout_message(what, seconds))
+        self.seconds = seconds
+
+
+# ---------------------------------------------------------------- network calls
+
+def network_timeout():
+    """Seconds one network call may take: QA_AGENT_NETWORK_TIMEOUT when it is a positive number, else 120."""
+    text = os.environ.get(NETWORK_TIMEOUT_ENV, "").strip()
+    if text.isdigit() and int(text) > 0:
+        return int(text)
+    return NETWORK_TIMEOUT_DEFAULT
+
+
+def timeout_message(what, seconds):
+    """The one message every network timeout stops with."""
+    return (f"{what}: the server didn't answer in {seconds} s: check the VPN and your access to the repo, "
+            f"then try again (on a slow network set {NETWORK_TIMEOUT_ENV} to more seconds, e.g. 300)")
+
+
+def user_ssh_command(cwd=None):
+    """True when the user chose how git runs ssh (env or core.sshCommand); then BatchMode isn't forced."""
+    if os.environ.get("GIT_SSH_COMMAND") or os.environ.get("GIT_SSH"):
+        return True
+    command = ["git"]
+    if cwd is not None and Path(cwd).is_dir():
+        command += ["-C", str(cwd)]
+    try:
+        result = subprocess.run(command + ["config", "--get", "core.sshCommand"], capture_output=True,
+                                text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return bool(result.stdout.strip())
+
+
+def git_environment(cwd=None):
+    """The environment for git and gh: no hidden password prompts, ssh in batch mode unless the user set it up."""
+    environment = dict(os.environ)
+    environment["GIT_TERMINAL_PROMPT"] = "0"
+    environment.setdefault("GCM_INTERACTIVE", "never")
+    environment.setdefault("GH_PROMPT_DISABLED", "1")
+    if not user_ssh_command(cwd):
+        environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes"
+    return environment
+
+
+def run_network(command, what, cwd=None, timeout=None):
+    """Runs a git or gh command that reaches a server; NetworkTimeout when it doesn't answer in time.
+
+    `what` names the call in the message ("fetch from URL"); `cwd` is the
+    clone whose core.sshCommand counts; `timeout` caps the wait below the
+    network timeout (the session-start hook), never above it.
+    """
+    seconds = network_timeout()
+    if timeout is not None:
+        seconds = min(seconds, timeout)
+    # Its own process group, so a timeout also stops what git started (ssh, a
+    # credential helper), and no terminal, so nothing can ask for a password.
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, env=git_environment(cwd), start_new_session=True)
+    try:
+        stdout, stderr = process.communicate(timeout=seconds)
+    except subprocess.TimeoutExpired as error:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            process.kill()
+        process.communicate()
+        raise NetworkTimeout(what, seconds) from error
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
 @dataclass
@@ -208,8 +295,7 @@ def host_kind(url, override=None):
 
 def remote_branches(url):
     """(default branch or None, sorted branch names) read with git ls-remote."""
-    result = subprocess.run(["git", "ls-remote", "--symref", url, "HEAD", "refs/heads/*"],
-                            capture_output=True, text=True, timeout=30)
+    result = run_network(["git", "ls-remote", "--symref", url, "HEAD", "refs/heads/*"], f"reading {url}")
     if result.returncode != 0:
         raise HostError(f"can't read {url}: {result.stderr.strip()}\nhint: {ACCESS_HINT[host_kind(url)]}")
     default = None
@@ -263,8 +349,7 @@ def gh_ready(url):
     if not shutil.which("gh"):
         return False
     host, _path = host_and_path(url)
-    result = subprocess.run(["gh", "auth", "status", "--hostname", host], capture_output=True, text=True,
-                            timeout=20)
+    result = run_network(["gh", "auth", "status", "--hostname", host], f"gh auth status for {host}")
     return result.returncode == 0
 
 
@@ -292,12 +377,16 @@ def http_json(method, url, headers, body=None):
     if data is not None:
         request.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=network_timeout()) as response:
             text = response.read().decode("utf-8")
+    except (socket.timeout, TimeoutError) as error:
+        raise NetworkTimeout(f"{method} {url.split('?')[0]}", network_timeout()) from error
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", "replace")[:300]
         raise HostError(f"{method} {url.split('?')[0]} answered {error.code}: {detail}") from error
     except urllib.error.URLError as error:
+        if isinstance(error.reason, (socket.timeout, TimeoutError)):
+            raise NetworkTimeout(f"{method} {url.split('?')[0]}", network_timeout()) from error
         raise HostError(f"{method} {url.split('?')[0]} failed: {error.reason}") from error
     if not text:
         return {}
@@ -335,9 +424,8 @@ def open_pull_request(url, kind, source, target, title, description):
     if kind == LOCAL:
         return None, "branch"
     if kind == GITHUB and gh_ready(url):
-        result = subprocess.run(["gh", "pr", "create", "--repo", gh_repo(url), "--base", target, "--head", source,
-                                 "--title", title, "--body", description],
-                                capture_output=True, text=True, timeout=60)
+        result = run_network(["gh", "pr", "create", "--repo", gh_repo(url), "--base", target, "--head", source,
+                              "--title", title, "--body", description], "gh pr create")
         if result.returncode != 0:
             raise HostError(f"gh pr create failed: {result.stderr.strip()}")
         return result.stdout.strip().splitlines()[-1], "opened"
@@ -390,9 +478,8 @@ def list_pull_requests(url, kind, clone, target):
     """
     host, path = host_and_path(url) if kind != LOCAL else ("", "")
     if kind == GITHUB and gh_ready(url):
-        result = subprocess.run(["gh", "pr", "list", "--repo", gh_repo(url), "--base", target, "--state", "open",
-                                 "--json", "number,title,author,headRefName,url"],
-                                capture_output=True, text=True, timeout=30)
+        result = run_network(["gh", "pr", "list", "--repo", gh_repo(url), "--base", target, "--state", "open",
+                              "--json", "number,title,author,headRefName,url"], "gh pr list")
         if result.returncode != 0:
             raise HostError(f"gh pr list failed: {result.stderr.strip()}")
         requests = []
@@ -441,8 +528,8 @@ def merge_pull_request(url, kind, number):
     """Merges one pull request through the host. Raises HostError when it can't."""
     host, path = host_and_path(url)
     if kind == GITHUB and gh_ready(url):
-        result = subprocess.run(["gh", "pr", "merge", number, "--repo", gh_repo(url), "--merge", "--delete-branch"],
-                                capture_output=True, text=True, timeout=60)
+        result = run_network(["gh", "pr", "merge", number, "--repo", gh_repo(url), "--merge", "--delete-branch"],
+                             "gh pr merge")
         if result.returncode != 0:
             raise HostError(f"gh pr merge failed: {result.stderr.strip()}")
         return

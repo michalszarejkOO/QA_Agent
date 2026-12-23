@@ -52,6 +52,17 @@ preferences file's `sharing.pull`, `sharing.publishWhen`,
 `~/.claude/environments/knowledge-sync/` and the knowledge batch in its
 `batches/` folder (local only, never in the workDir or the team repo).
 
+Network: every call that reaches the team repo's server (fetch, push,
+clone, `ls-remote`, `gh`, the host APIs) waits at most 120 s, or
+`QA_AGENT_NETWORK_TIMEOUT` seconds when that variable is set (for a slow
+network; the session-start hook waits at most 15 s). Git never asks for a
+password nobody sees: prompts are off and ssh runs in batch mode unless
+the user set their own ssh command (`GIT_SSH_COMMAND`, `core.sshCommand`).
+A server that doesn't answer stops the command with exit 2 and "the server
+didn't answer in N s: check the VPN and your access to the repo"; a
+missing credential fails at once with git's "terminal prompts disabled".
+Say it to the user in one line; don't retry in a loop.
+
 ## Connecting to a team repo
 
 Used by configure-project ("Does your team have a repo with project
@@ -236,7 +247,8 @@ batch"):
    - `.gitignore: brought up to date`: the repo's .gitignore didn't match
      products.json (a new product, a repo made with the older fixed
      template); the corrected file goes in the same pull request.
-   A publish that fails half way (push refused, host down) puts the clone
+   A publish that fails half way (push refused, host down, no answer in
+   time) puts the clone
    back on the team branch and removes every copy it made, ignored ones
    too, so nothing left in the clone looks like the team's file. The
    team's side of a file is always what git tracks in the clone.

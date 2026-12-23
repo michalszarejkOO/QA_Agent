@@ -114,6 +114,8 @@ SCAN_SECRETS = SCRIPTS.parent.parent / "testing-api" / "scripts" / "scan_secrets
 PREFERENCES = pl.ENV_DIR / "qa-agent-preferences.json"
 HOOK_STATE = pl.SYNC_DIR / "hook-state.json"
 HOOK_EVERY_SECONDS = 600
+# The session-start hook has 60 s for every product: its fetch waits at most this long.
+HOOK_FETCH_SECONDS = 15
 DELETED = "deleted"
 
 EXIT_OK = 0
@@ -249,12 +251,16 @@ def load_product(workdir):
     return Product(workdir=pl.expand(workdir), link=link, record=record, skills=skills)
 
 
-def fetch(link, timeout=60):
-    """Fetches the team repo and fast-forwards the clone's team branch (the clone only, never the workDir)."""
+def fetch(link, timeout=None):
+    """Fetches the team repo and fast-forwards the clone's team branch (the clone only, never the workDir).
+
+    Waits at most the network timeout (git_hosts.network_timeout); `timeout`
+    only makes it shorter (the session-start hook).
+    """
     try:
         result = pl.git(link.clone, "fetch", "--prune", "origin", timeout=timeout)
-    except subprocess.TimeoutExpired as error:
-        raise SyncError(f"fetch from {link.url} took over {timeout} s; try again later", EXIT_GIT) from error
+    except git_hosts.NetworkTimeout as error:
+        raise SyncError(git_hosts.timeout_message(f"fetch from {link.url}", error.seconds), EXIT_GIT) from error
     if result.returncode != 0:
         kind = git_hosts.host_kind(link.url, link.host)
         raise SyncError(f"fetch failed: {result.stderr.strip()}\nhint: {git_hosts.ACCESS_HINT[kind]}", EXIT_GIT)
@@ -853,7 +859,7 @@ def command_before_task(workdir, mode_override):
     product = load_product(workdir)
     name = pl.product_name(product.workdir)
     require_clean_clone(product.link)
-    fetch(product.link, timeout=30)
+    fetch(product.link)
     if not team_changed_since(product, product.record.commit):
         return EXIT_OK
     states = compare(product)
@@ -1243,7 +1249,11 @@ def back_to_team_branch(link, branch):
 def push_and_open(product, branch, title, body):
     """Pushes the knowledge branch and opens the pull request; returns (link or None, how)."""
     kind = git_hosts.host_kind(product.link.url, product.link.host)
-    pushed = pl.git(product.link.clone, "push", "--quiet", "origin", f"{branch}:{branch}", timeout=180)
+    try:
+        pushed = pl.git(product.link.clone, "push", "--quiet", "origin", f"{branch}:{branch}")
+    except git_hosts.NetworkTimeout as error:
+        raise SyncError(git_hosts.timeout_message(f"push to {product.link.url}", error.seconds) +
+                        "\nnothing was published: the clone is back on the team branch", EXIT_GIT) from error
     if pushed.returncode != 0:
         raise SyncError(f"push failed: {pushed.stderr.strip()}\nhint: {git_hosts.PUSH_HINT[kind]}", EXIT_GIT)
     try:
@@ -1385,11 +1395,19 @@ def merge_with_git(product, branch):
         pl.git(clone, "merge", "--abort")
         raise SyncError(f"git merge of {branch} failed: {merged.stdout.strip() or merged.stderr.strip()}",
                         EXIT_GIT)
-    pushed = pl.git(clone, "push", "--quiet", "origin", product.link.branch, timeout=180)
+    try:
+        pushed = pl.git(clone, "push", "--quiet", "origin", product.link.branch)
+    except git_hosts.NetworkTimeout as error:
+        pl.git(clone, "reset", "--quiet", "--hard", f"origin/{product.link.branch}")
+        raise SyncError(git_hosts.timeout_message(f"push of {product.link.branch} to {product.link.url}",
+                                                  error.seconds) + "\nnothing was merged", EXIT_GIT) from error
     if pushed.returncode != 0:
         pl.git(clone, "reset", "--quiet", "--hard", f"origin/{product.link.branch}")
         raise SyncError(f"push of {product.link.branch} failed: {pushed.stderr.strip()}", EXIT_GIT)
-    pl.git(clone, "push", "--quiet", "origin", "--delete", branch, timeout=60)
+    try:
+        pl.git(clone, "push", "--quiet", "origin", "--delete", branch)
+    except git_hosts.NetworkTimeout as error:
+        print(f"merged, but the branch {branch} wasn't deleted: {error}")
 
 
 def command_merge(workdir, number, via_git):
@@ -1432,7 +1450,7 @@ def hook_one(product, pull_mode, publish_when, user, context):
     reminded = batch_reminder(product, name, script, context)
     if pull_mode != "manual":
         require_clean_clone(product.link)
-        fetch(product.link, timeout=15)
+        fetch(product.link, timeout=HOOK_FETCH_SECONDS)
         states = compare(product)
         incoming = [entry for entry in states if entry.state in INCOMING]
         conflicts = [entry for entry in states if entry.state == CONFLICT]
@@ -1855,7 +1873,9 @@ def main(argv):
     arguments = parse_arguments(argv)
     try:
         return run(arguments)
-    except (SyncError, pl.LinkError) as error:
+    except (SyncError, pl.LinkError, git_hosts.HostError) as error:
+        if isinstance(error, git_hosts.NetworkTimeout):
+            error.exit_code = EXIT_GIT
         if arguments.command == "hook":
             return EXIT_OK
         print(f"error: {error}", file=sys.stderr)

@@ -47,7 +47,7 @@ Stdlib only, works on macOS system Python 3.9.
 """
 import argparse
 import json
-import subprocess
+import shutil
 import sys
 from pathlib import Path
 
@@ -141,8 +141,14 @@ def command_clone(url, folder, branch):
         if branch and check_branch_exists(url, branch):
             command += ["--branch", branch]
         target.parent.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(command + [url, str(target)], capture_output=True, text=True,
-                                timeout=600)
+        existed = target.exists()
+        try:
+            result = git_hosts.run_network(command + [url, str(target)], f"clone of {url}")
+        except git_hosts.NetworkTimeout as error:
+            # A clone stopped by the timeout leaves a half-made folder; a failed one cleans up by itself.
+            if not existed and target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+            raise TeamRepoError(f"{error}\nnothing was cloned", EXIT_GIT) from error
         if result.returncode != 0:
             kind = git_hosts.host_kind(url)
             raise TeamRepoError(f"clone failed: {result.stderr.strip()}\nhint: {git_hosts.ACCESS_HINT[kind]}",
@@ -259,7 +265,10 @@ def command_push_branch(clone, branch):
     if branch in branches:
         raise TeamRepoError(f"{branch} is already on the team repo; changes go through pull requests "
                             "(knowledge_sync.py publish)")
-    result = pl.git(clone, "push", "--quiet", "--set-upstream", "origin", branch, timeout=180)
+    try:
+        result = pl.git(clone, "push", "--quiet", "--set-upstream", "origin", branch)
+    except git_hosts.NetworkTimeout as error:
+        raise TeamRepoError(f"{error}\nthe branch wasn't pushed; it is still committed in {clone}", EXIT_GIT) from error
     if result.returncode != 0:
         kind = git_hosts.host_kind(url)
         raise TeamRepoError(f"push failed: {result.stderr.strip()}\nhint: {git_hosts.PUSH_HINT[kind]}", EXIT_GIT)
