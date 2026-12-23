@@ -98,6 +98,68 @@ def simple_name_problem(text, what):
     return None
 
 
+# A character that could make one printed line look like two, or hide text:
+# C0/C1 controls, DEL, the Unicode line and paragraph separators and the
+# bidirectional overrides.
+BIDI_CONTROLS = set("؜‎‏‪‫‬‭‮⁦⁧⁨⁩")
+
+
+def is_control(character):
+    """True for a character that never reaches the output raw (see BIDI_CONTROLS)."""
+    code = ord(character)
+    return (code < 0x20 or 0x7f <= code <= 0x9f or character in (" ", " ")
+            or character in BIDI_CONTROLS)
+
+
+def has_control(text):
+    """True when a name from the team repo holds a line break or another control character."""
+    return any(is_control(character) for character in str(text))
+
+
+def escaped(character):
+    """One control character as a visible escape (\\n, \\t, \\x1b, \\u2028)."""
+    named = {"\n": "\\n", "\r": "\\r", "\t": "\\t"}
+    if character in named:
+        return named[character]
+    code = ord(character)
+    if code <= 0xff:
+        return f"\\x{code:02x}"
+    return f"\\u{code:04x}"
+
+
+def printable(text):
+    """A string from the team repo or the host made safe to print in one line: every control character escaped."""
+    return "".join(escaped(character) if is_control(character) else character for character in str(text))
+
+
+class EscapingStream:
+    """A text stream that escapes every control character except the line break and the tab.
+
+    The scripts' own lines use line breaks on purpose; a string from the team
+    repo goes through printable() first, so a line break in it never gets here
+    raw. This catches the rest (a terminal escape sequence, a carriage return).
+    """
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        safe = "".join(escaped(character) if is_control(character) and character not in "\n\t" else character
+                       for character in text)
+        return self.stream.write(safe)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def guard_output():
+    """Makes stdout and stderr escape control characters (once per process)."""
+    if not isinstance(sys.stdout, EscapingStream):
+        sys.stdout = EscapingStream(sys.stdout)
+    if not isinstance(sys.stderr, EscapingStream):
+        sys.stderr = EscapingStream(sys.stderr)
+
+
 def is_inside(path, folder):
     """True when `path`, every symbolic link on the way followed, is `folder` or inside it."""
     real = os.path.realpath(str(path))
@@ -607,13 +669,15 @@ def updated_gitignore(current, products):
     return "\n".join(lines) + "\n"
 
 
-def tracked_files(clone, folder, links=None):
+def tracked_files(clone, folder, links=None, odd=None):
     """{relative path: absolute path} of the files git tracks under one folder of the clone (skipped ones left out).
 
     The team's side of a shared file is what the team branch has, so a file that
     lies in the clone without being tracked (an ignored leftover, a copy by hand)
     never counts as the team's. A symbolic link (or a file behind one) is never
     the team's file: it is left out, and `links`, a list, gets its relative path.
+    A name with a line break or another control character is left out too (it
+    could print as a line of its own), and `odd`, a list, gets it.
     """
     found = {}
     clone = Path(clone)
@@ -633,6 +697,10 @@ def tracked_files(clone, folder, links=None):
         relative = name[len(prefix):]
         path = clone / name
         if is_skipped(relative):
+            continue
+        if has_control(relative):
+            if odd is not None:
+                odd.append(relative)
             continue
         if unsafe_path(path, clone):
             if links is not None:
@@ -721,11 +789,13 @@ def is_secrets_file(name):
     return name == ".env" or name.startswith(".env.") or name.endswith(".local")
 
 
-def files_under(folder, links=None):
+def files_under(folder, links=None, odd=None):
     """{relative path: absolute path} of the shared files in one folder (skipped ones left out).
 
     A symbolic link inside the folder is never shared (it would send the file it
-    points at): it is left out, and `links`, a list, gets its relative path.
+    points at): it is left out, and `links`, a list, gets its relative path. A
+    name with a line break or another control character is left out the same
+    way, into `odd`.
     """
     found = {}
     if not folder.is_dir():
@@ -733,6 +803,10 @@ def files_under(folder, links=None):
     for path in sorted(folder.rglob("*")):
         relative = path.relative_to(folder).as_posix()
         if is_skipped(relative):
+            continue
+        if has_control(relative):
+            if odd is not None and (path.is_file() or path.is_symlink()):
+                odd.append(relative)
             continue
         if path.is_symlink():
             if links is not None:
@@ -1088,10 +1162,30 @@ def parse_project_json(data, where):
     return project
 
 
+def control_key(value):
+    """The first key, at any depth, with a line break or another control character (None when there is none)."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if has_control(key):
+                return key
+            found = control_key(inner)
+            if found is not None:
+                return found
+    elif isinstance(value, list):
+        for inner in value:
+            found = control_key(inner)
+            if found is not None:
+                return found
+    return None
+
+
 def project_json_problem(project):
     """Why a parsed project.json can't be applied (None when it can): its shape, the product and environment names."""
     if not isinstance(project, dict):
         return "it isn't a JSON object"
+    odd_key = control_key(project)
+    if odd_key is not None:
+        return f"the key {json.dumps(odd_key)} has a line break or another control character"
     product = project.get("product")
     if product is not None:
         problem = simple_name_problem(product, "product")
@@ -1110,7 +1204,8 @@ def project_json_problem(project):
             return f"environment {name} isn't an object"
         personal = shared.get("personalFields")
         if personal is not None and (not isinstance(personal, list)
-                                     or not all(isinstance(item, str) for item in personal)):
+                                     or not all(isinstance(item, str) and not has_control(item)
+                                                for item in personal)):
             return f"environment {name}: personalFields isn't a list of names"
         repos = shared.get("codeRepos")
         if repos is not None and not isinstance(repos, dict):
@@ -1261,7 +1356,8 @@ def apply_project_json(workdir, project, link, skills):
             ENV_DIR.mkdir(parents=True, exist_ok=True)
             link_path = ENV_DIR / real.name
             if link_path.is_symlink() and os.path.realpath(str(link_path)) != os.path.realpath(str(real)):
-                notes.append(f"{link_path} already links to {os.readlink(str(link_path))}; left as it is, link it "
+                target = printable(os.readlink(str(link_path)))
+                notes.append(f"{link_path} already links to {target}; left as it is, link it "
                              f"to {real} by hand when that one is stale")
             elif link_path.exists() and not link_path.is_symlink():
                 notes.append(f"{link_path} is already a file; left as it is (the new config is {real})")

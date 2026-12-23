@@ -236,7 +236,8 @@ def command_products(clone, as_json, fetch=True):
             here = f"configured here but not linked ({row['workDir']}): team_repo.py link"
         else:
             here = "not on this machine: team_repo.py join"
-        print(f"  {row['name']} (folder {row['folder']}, Jira {row['jira'] or '-'}): {here}")
+        print(f"  {pl.printable(row['name'])} (folder {pl.printable(row['folder'])}, "
+              f"Jira {pl.printable(row['jira'] or '-')}): {here}")
     return EXIT_OK
 
 
@@ -507,9 +508,10 @@ def command_join(clone, folder, workdir):
         for line in result.notes:
             print(line)
         for dotted in result.asks:
-            print(f"ask: {result.path.name} {dotted} (personal, REPLACE_ME until the user gives it)")
+            print(f"ask: {result.path.name} {pl.printable(dotted)} (personal, REPLACE_ME until the user gives it)")
         for dotted, url in result.clones.items():
-            print(f"clone: {dotted} from {url} (ask whether to clone it, then write its path there)")
+            print(f"clone: {pl.printable(dotted)} from {pl.printable(url)} (ask whether to clone it, then write its "
+                  "path there)")
     product = knowledge_sync.load_product(workdir_path)
     pulled, notes, unresolved = knowledge_sync.pull(product, [], [])
     print(f"knowledge copied in: {len(pulled)} file(s)")
@@ -529,8 +531,7 @@ def print_secrets_next(workdir, entry):
     """What the new tester still has to fill in, and in which secrets file."""
     secrets = entry.get("secrets") or {}
     if secrets.get("source") == "1password":
-        print(f"secrets: 1Password item {secrets.get('onePassword', {}).get('item')} in vault "
-              f"{secrets.get('onePassword', {}).get('vault')}: offer "
+        print(f"secrets: {pl.describe_secrets(secrets)}: offer "
               f"project_secrets.py pull --workdir {workdir} (1Password asks for approval)")
     rows = env_secrets.setup_rows(workdir) or []
     names = [name for name, _level in rows]
@@ -541,7 +542,7 @@ def print_secrets_next(workdir, entry):
         files = {"project": env_secrets.project_file(workdir), "user": env_secrets.user_file()}
         print("still missing (where to get each: testing-knowledge/setup.md):")
         for name in missing:
-            print(f"  {name} (goes into {files[env_secrets.target_level(name, levels)]})")
+            print(f"  {pl.printable(name)} (goes into {files[env_secrets.target_level(name, levels)]})")
 
 
 def command_project_json(workdir):
@@ -617,6 +618,7 @@ def run(arguments):
 
 
 def main(argv):
+    pl.guard_output()
     arguments = parse_arguments(argv)
     try:
         return run(arguments)
