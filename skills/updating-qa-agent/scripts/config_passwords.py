@@ -751,6 +751,11 @@ def renaming_plan(found, overrides):
         if item.workdir is None:
             continue
         new = overrides.get(item.old) or item.proposal.name
+        if new == item.old:
+            # The account is unknown and the user kept the name: listed so they see it,
+            # but there is nothing to rename. Renaming a name to itself would drop its value.
+            print(f"{item.old}: stays as it is")
+            continue
         renames = plan.setdefault(str(item.workdir), {})
         if renames.get(item.old, new) != new:
             print(f"note: {item.old} gets different proposals in different files; {renames[item.old]} is used "
@@ -771,7 +776,7 @@ def env_local_changes(workdir, renames, keep_existing):
     target: Dict[str, Optional[str]] = {}
     conflicts = []
     for old, new in renames.items():
-        if old not in values:
+        if old not in values or new == old:
             continue
         value = values[old]
         already = target.get(new, values.get(new))
@@ -853,6 +858,9 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         print(f"{product}: no login variable names a part of the app")
         return EXIT_OK
     plan = renaming_plan(found, overrides)
+    if not plan:
+        print(f"{product}: nothing to rename")
+        return EXIT_OK
 
     conflicts = []
     env_changes = {}
