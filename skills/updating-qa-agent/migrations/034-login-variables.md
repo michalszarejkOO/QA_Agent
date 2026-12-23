@@ -44,8 +44,9 @@ move.
 ## Steps
 
 Never read, print or repeat a value: the script moves values itself and
-prints ids, names, files and lines only; the lines it shows have every
-login and secret masked.
+prints ids, names, files and lines only; the lines it shows keep only plain
+words and variable names (logins become `<login-ID>`, anything else with a
+digit, a symbol or mixed case becomes `<value>`).
 
 1. **Explain (runs by itself).** In two or three lines, in the user's
    language: the testing and domain knowledge go to the team repo, so a
@@ -62,7 +63,13 @@ login and secret masked.
      second account that shares a password with one that already has
      `X_EMAIL` gets its own pair, `X_2_EMAIL` and `X_2_PASSWORD` (a copy of
      the shared password); a line where it is the only account then names
-     the new password, a line naming several accounts keeps the shared one;
+     the new password, a line naming several accounts keeps the shared one.
+     A value held by several variables (one login on stage and on demo) is
+     replaced on each line by the variable paired with the password that
+     line names, else by the one whose environment it names; a line that
+     says neither is listed under "needs a decision". "also a value that
+     looks like a password next to it" marks a line with a password typed
+     in clear: apply doesn't move it (step 3);
    - **needs a decision**: e-mails with no proposal (whose account, which
      environment);
    - **personal**: addresses on your git e-mail's domain (yours or a
@@ -83,7 +90,16 @@ login and secret masked.
    - Each e-mail that needs a decision, in questions of up to four: whose
      account and which environment, then the proposed name
      (`--name ID=NAME`), or **To nie login, zostaw** (`--keep ID`, not asked
-     again).
+     again). A known value held by several variables: which of them the
+     listed lines are about (`--name ID=NAME`, one of those names).
+   - Each line with a password typed in clear: **Przenieś do zmiennej**
+     (suggested): ask which account's password it is and the name (that
+     account's `_PASSWORD`, or ask before adding a new one), run
+     configure-project `references/testing-knowledge.md`, "Filling in
+     missing secrets" for it (the user types the value into the file),
+     then open the text file at that line so the user replaces the value
+     with the variable name / Zostaw na razie. Never copy the value
+     yourself.
    - Personal addresses: say they are people's addresses, not test
      accounts, and must not go to the team repo: **Usunę je / zastąpię
      rolą sam** (open the file at that line; afterwards `--keep ID` only if

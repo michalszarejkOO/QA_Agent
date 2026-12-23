@@ -57,8 +57,15 @@ Basic Auth isn't a person's account: ACME_STAGING_BASIC_AUTH_USERNAME.
 Placeholders (REPLACE_ME, empty) get a name too and an empty NAME= line in
 the project file: the user fills it in. apply and rename end with the
 EMPTY line (env_secrets.py, "edit") when the file has empty names.
+Every account gets its own names even when the values repeat: when two
+accounts (a different e-mail or username, or two login blocks whose login
+isn't known) would get the same name, the second gets _2_ (ACME_STAGING_
+REVIEWER_2_EMAIL, ACME_STAGING_REVIEWER_2_PASSWORD) and scan says so; apply
+and rename stop when the names given with --name would still put two
+accounts under one name.
 Exit codes: 0 done, 1 usage or config problem, 3 a variable already holds
-a different value (nothing changed for that product).
+a different value, or two accounts would share a name (nothing changed for
+that product).
 Stdlib only, works on macOS system Python 3.9.
 """
 import json
@@ -142,6 +149,8 @@ class Finding:
     reason: str = ""
     account: Optional[Account] = None
     reuse: Optional[str] = None      # the proposed name, when the project file already holds this value under it
+    account_key: tuple = ()          # whose login this is (account_key); never a value in clear
+    shared_note: str = ""            # set when another account was proposed the same name
 
     @property
     def field(self):
@@ -176,6 +185,8 @@ class SurfaceName:
     field: str               # e.g. surfaces.backoffice.login.passwordEnv
     old: str
     proposal: Proposal
+    account_key: tuple = ()  # whose login this is (account_key); never a value in clear
+    keep: bool = False       # the name already says whose account it is: listed only to spot shared names
 
 
 def variable_part(text):
@@ -255,6 +266,79 @@ def account_of(block, workdir):
     if role:
         return Account(role=role, role_source="the e-mail or username", identity=identity)
     return Account(role=None, role_source="", identity=identity)
+
+
+def account_key(workdir, account, fallback):
+    """What tells two accounts apart: the e-mail or username, else the fallback.
+
+    The fallback is the login block (023) or the old variable pair (028): when
+    neither the config nor the project file holds the login, two blocks count
+    as two accounts. Used only for comparing, never printed.
+    """
+    if account is not None and account.identity:
+        return (str(workdir), "login", account.identity.strip().lower())
+    return (str(workdir),) + tuple(fallback)
+
+
+def what_of(name):
+    """(name without _EMAIL/_PASSWORD/_USERNAME, that last part), or (name, "")."""
+    for what in WHAT_PARTS.values():
+        if name.endswith("_" + what):
+            return name[:-len(what) - 1], what
+    return name, ""
+
+
+def numbered(name, number):
+    """ACME_STAGING_REVIEWER_EMAIL, 2 -> ACME_STAGING_REVIEWER_2_EMAIL."""
+    base, what = what_of(name)
+    if not what:
+        return f"{name}_{number}"
+    return f"{base}_{number}_{what}"
+
+
+def number_shared_names(items, owns=None):
+    """Gives every account its own names when two accounts were proposed the same ones.
+
+    Rule: each account has its own variable pair, even when the values are
+    the same. Items are (key, name) pairs: key is the account_key, name the
+    proposed name. The first account keeps the name (or the one whose value
+    the project file already holds under it, per `owns`); the next ones get
+    _2_, _3_ before EMAIL/PASSWORD/USERNAME, the same number for the e-mail
+    and the password of one account. Returns {index: (new name, other name)}
+    for the items renamed, other name being the name they would have shared.
+    """
+    owns = owns or (lambda _index: False)
+    accounts_by_base: Dict[tuple, list] = {}
+    for index, (key, name) in enumerate(items):
+        base, _what = what_of(name)
+        group = (key[0], base)
+        accounts = accounts_by_base.setdefault(group, [])
+        if key not in accounts:
+            accounts.append(key)
+    for group, accounts in accounts_by_base.items():
+        owners = [key for key in accounts
+                  if any(owns(index) for index, (item_key, name) in enumerate(items)
+                         if item_key == key and (item_key[0], what_of(name)[0]) == group)]
+        accounts_by_base[group] = owners[:1] + [key for key in accounts if key not in owners[:1]]
+    taken = {name for _key, name in items}
+    changes = {}
+    numbers: Dict[tuple, int] = {}
+    for index, (key, name) in enumerate(items):
+        base, _what = what_of(name)
+        accounts = accounts_by_base[(key[0], base)]
+        position = accounts.index(key)
+        if position == 0:
+            continue
+        number_key = (key[0], base, key)
+        if number_key not in numbers:
+            number = position + 1
+            while numbered(name, number) in taken:
+                number += 1
+            numbers[number_key] = number
+        new = numbered(name, numbers[number_key])
+        taken.add(new)
+        changes[index] = (new, name)
+    return changes
 
 
 # --- setup.md ---------------------------------------------------------------
@@ -417,16 +501,20 @@ def find_logins(product=None):
     """Every login value in the configs, with a proposed name, never printing a value.
 
     Every account gets its own variable: two accounts with the same password
-    become two names holding the same value. A value already in the project
-    file is reused only under the finding's own proposed name (the same
-    account on the same environment), never under another account's name.
+    become two names holding the same value, and two accounts proposed the
+    same name (the same role) get numbered names (number_shared_names). A
+    value already in the project file is reused only under the finding's own
+    proposed name (the same account on the same environment), never under
+    another account's name.
     """
     findings = []
+    values_by_workdir = {}
     for path, data in product_configs(product):
         name, environment, workdir = config_identity(path, data)
         project_values = {}
         if workdir is not None:
             project_values = env_secrets.filled(env_secrets.parse(env_secrets.project_file(workdir)))
+        values_by_workdir[str(workdir)] = project_values
         rows = setup_table(workdir)
         surface_style = surface_style_names(rows, data)
         for key_path in login_paths(data):
@@ -437,11 +525,43 @@ def find_logins(product=None):
             proposal = propose(name, environment, key_path, account, rows, exclude=surface_style)
             finding = Finding(config=path, data=data, product=name, environment=environment,
                               workdir=workdir, path=key_path, value=value,
-                              proposed=proposal.name, reason=proposal.reason, account=account)
-            if not finding.is_placeholder and project_values.get(finding.proposed) == value:
-                finding.reuse = finding.proposed
+                              proposed=proposal.name, reason=proposal.reason, account=account,
+                              account_key=account_key(workdir, account, ("block", path.name) + tuple(key_path[:-1])))
             findings.append(finding)
+
+    def owns(index):
+        finding = findings[index]
+        values = values_by_workdir.get(str(finding.workdir), {})
+        return not finding.is_placeholder and values.get(finding.proposed) == finding.value
+
+    items = [(finding.account_key, finding.proposed) for finding in findings]
+    for index, (new, shared) in number_shared_names(items, owns).items():
+        finding = findings[index]
+        finding.proposed = new
+        finding.shared_note = (f"another account was proposed {shared} too: numbered, each account has its "
+                               "own names; ask the user whether it really is another account")
+    for finding in findings:
+        values = values_by_workdir.get(str(finding.workdir), {})
+        if not finding.is_placeholder and values.get(finding.proposed) == finding.value:
+            finding.reuse = finding.proposed
     return findings
+
+
+def shared_by_two_accounts(named):
+    """Lines for names that two different accounts would get: [(name, labels)].
+
+    `named` is a list of (name, account key, label). One account may use a
+    name in several places (the same login on two surfaces); two accounts never.
+    """
+    accounts: Dict[str, dict] = {}
+    for name, key, label in named:
+        accounts.setdefault(name, {}).setdefault(key, []).append(label)
+    shared = []
+    for name, by_account in accounts.items():
+        if len(by_account) > 1:
+            labels = [label for labels in by_account.values() for label in labels]
+            shared.append((name, labels))
+    return shared
 
 
 def taken_with_other_value(finding, name):
@@ -474,6 +594,8 @@ def command_scan(product):
             notes.append(f"already in the project file as {finding.reuse} with this value, reused")
         else:
             notes.append(finding.reason)
+            if finding.shared_note:
+                notes.append(finding.shared_note)
             if not finding.is_placeholder and taken_with_other_value(finding, name):
                 notes.append(f"{name} already in the project file with a different value: pick another name")
         if finding.workdir is None:
@@ -643,6 +765,11 @@ def command_apply(product, overrides, where, dry_run, confirmed):
             action = "value moved to the project file"
         plan.append((finding, name, action))
 
+    named = [(name, finding.account_key, finding.label) for finding, name, _action in plan]
+    for name, labels in shared_by_two_accounts(named):
+        conflicts.append(f"{name} would be used by two different accounts ({', '.join(labels)}): each account "
+                         "needs its own names; pass another --name for one of them")
+
     if conflicts:
         for line in conflicts:
             print(f"conflict: {line}")
@@ -738,15 +865,23 @@ def find_surface_names(product=None):
             proposal = propose(name, environment, key_path, account, rows, exclude=surface_style | {old},
                                with_environment=old.startswith(environment_prefix))
             account_unknown = account.role is None and account.identity is None
-            if proposal.name == old and not account_unknown:
-                continue
             found.append(SurfaceName(config=path, product=name, environment=environment, workdir=workdir,
-                                     field=".".join(key_path), old=old, proposal=proposal))
+                                     field=".".join(key_path), old=old, proposal=proposal,
+                                     account_key=account_key(workdir, account, ("old", what_of(old)[0]))))
+            found[-1].keep = proposal.name == old and not account_unknown
+    # Two accounts with the same role (two old pairs) get their own new names;
+    # a name that already says whose account it is stays with its account.
+    items = [(item.account_key, item.proposal.name) for item in found]
+    for index, (new, shared) in number_shared_names(items, lambda index: found[index].keep).items():
+        item = found[index]
+        item.proposal = Proposal(new, f"{item.proposal.reason}; another account was proposed {shared} too: "
+                                      "numbered, each account has its own names", item.proposal.ask_whose)
+        item.keep = False
     return found
 
 
 def command_surface_names(product):
-    found = find_surface_names(product)
+    found = [item for item in find_surface_names(product) if not item.keep]
     if not found:
         print("no login variable names a part of the app instead of an account")
         return EXIT_OK
@@ -776,6 +911,18 @@ def renaming_plan(found, overrides):
             continue
         renames[item.old] = new
     return plan
+
+
+def shared_new_names(found, overrides):
+    """Conflict lines for a new name that two different accounts (two old pairs) would get."""
+    named = [(overrides.get(item.old) or item.proposal.name, item.account_key, item.old)
+             for item in found if item.workdir is not None]
+    lines = []
+    for name, olds in shared_by_two_accounts(named):
+        olds = sorted(set(olds))
+        lines.append(f"{name} would hold two different accounts ({', '.join(olds)}): each account needs its "
+                     f"own names; pass --name OLD=ANOTHER_NAME for one of them")
+    return lines
 
 
 def env_local_changes(workdir, renames, keep_existing):
@@ -904,7 +1051,8 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         sys.exit("rename needs --product NAME")
     if not dry_run and not confirmed:
         return not_confirmed("rename")
-    found = find_surface_names(product)
+    every = find_surface_names(product)
+    found = [item for item in every if not item.keep]
     if not found:
         print(f"{product}: no login variable names a part of the app")
         return EXIT_OK
@@ -913,7 +1061,7 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         print(f"{product}: nothing to rename")
         return EXIT_OK
 
-    conflicts = []
+    conflicts = shared_new_names(every, overrides)
     env_changes = {}
     for work_dir, renames in plan.items():
         changes, problems = env_local_changes(Path(work_dir), renames, keep_existing)

@@ -3,7 +3,9 @@
 product's shared knowledge and moves them into the product's project secrets
 file (migration 034). Never prints a login or any other secret value: every
 report names variables, files, lines and short ids only, and a line shown for
-context has every login and every project secret masked.
+context keeps only plain words and variable names: every login, every project
+secret and every other token with a digit, a symbol or mixed case (a password
+typed next to a login) is masked.
 
 Why: testing-knowledge/, domain-knowledge/ and the project skill go to the
 team knowledge repo. A password was already only a variable name there, but
@@ -50,7 +52,13 @@ Usage:
   plain_logins.py apply --workdir DIR --confirmed [--accept ID]... [--name ID[:PASSWORD_VAR]=VARIABLE]...
                         [--password ID[:PASSWORD_VAR]=VARIABLE]... [--keep ID]...
                         [--add-fields] [--field FILE:FIELD=VARIABLE]... [--dry-run]
-      known values: the text names the variable instead.
+      known values: the text names the variable instead. When several
+      variables hold the same value (one login on stage and on demo), each
+      line gets the one paired with the password it names, else the one
+      whose environment it names; the lines that say neither wait for
+      --name ID=NAME (one of those variables). A password variable the text
+      names for an account but that has no value yet gets an empty line and
+      a setup.md row, like a new one.
       --accept ID: an e-mail the user said is a test account, with the
       proposed names; --name / --password change one name (ID alone: the
       pair used on lines without a password variable; ID:PASSWORD_VAR: the
@@ -98,6 +106,15 @@ IDENTITY_SUFFIXES = ("_EMAIL", "_USERNAME", "_LOGIN")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 PASSWORD_NAME = re.compile(r"\b([A-Z][A-Z0-9_]*_PASSWORD)\b")
 SHORTEST_MASKED_SECRET = 4
+# What a context line may show as it is (masked): a plain word in one case, a variable name, a placeholder.
+PLAIN_WORD = re.compile(r"^(?:[a-z]+|[A-Z][a-z]+|[A-Z]+)(?:[-'][a-z]+)*$")
+VARIABLE_NAME = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+PLACEHOLDER = re.compile(r"^<(?:login-[0-9a-f]{8}|secret|value)>$")
+EDGE_PUNCTUATION = "`'\"()[]{}.,;:!?*|-=#"
+# Masked tokens that look like a password: letters with digits, or a symbol inside.
+# The token after one of these words is masked even when it is a plain word ("password qwerty").
+SECRET_WORDS = {"password", "passwords", "pass", "passwd", "pwd", "pw", "pin", "otp", "token", "secret", "key"}
+PASSWORD_LIKE = re.compile(r"^(?=.*[A-Za-z])(?=.*[0-9!@#$%^&*_+=~?.-]).{6,}$")
 LONGEST_CONTEXT = 160
 CONTEXTS_SHOWN = 2
 KEPT_FILE = Path("plain-logins") / "kept.json"   # a subfolder: top-level *.json files are product configs
@@ -146,12 +163,15 @@ class Login:
     """One login value found in the text (the value is never printed)."""
     id: str
     value: str
-    known: Optional[str] = None          # the variable already holding it
+    known: Optional[str] = None          # the variable already holding it (the first, when several do)
+    known_names: List[str] = field(default_factory=list)   # every variable holding it
+    unclear: List[Tuple[Path, int]] = field(default_factory=list)   # lines where it can't tell which of them
     group: str = MOVE
     pairs: Dict[str, Pair] = field(default_factory=dict)   # password variable ("" for none) -> pair
     note: str = ""
     places: List[Place] = field(default_factory=list)
     contexts: List[str] = field(default_factory=list)
+    password_lines: List[Tuple[Path, int]] = field(default_factory=list)   # lines with a password-like value
 
     def default_pair(self):
         if "" in self.pairs:
@@ -274,8 +294,12 @@ def project_values(workdir):
 
 
 def known_logins(workdir, values):
-    """({value: name} to look for, [(name, why not looked for)])."""
-    known = {}
+    """({value: [names holding it]} to look for, [(name, why not looked for)]).
+
+    One login value may sit under several names (the same account on stage
+    and on demo): each line then gets the name it is about (known_name_for).
+    """
+    known: Dict[str, List[str]] = {}
     generic = []
     for name in login_names(workdir):
         value = (values.get(name) or "").strip()
@@ -284,9 +308,42 @@ def known_logins(workdir, values):
         reason = env_secrets.generic_login_reason(name, value, workdir.path)
         if reason:
             generic.append((name, reason))
-        elif value not in known:
-            known[value] = name
+        elif name not in known.setdefault(value, []):
+            known[value].append(name)
     return known, generic
+
+
+def identity_base(name):
+    """ACME_STAGE_REVIEWER_EMAIL -> ACME_STAGE_REVIEWER (the account part shared with its password)."""
+    for suffix in IDENTITY_SUFFIXES:
+        if name.endswith(suffix):
+            return name[:-len(suffix)]
+    return name
+
+
+def known_name_for(workdir, line, names):
+    """Which of the names holding one login value a line is about, or None when it can't tell.
+
+    One name: that one. Several: the one paired with the password variable
+    the line names (X_PASSWORD -> X_EMAIL), else the one whose environment
+    the line names; otherwise the user decides (--name ID=NAME).
+    """
+    if len(names) == 1:
+        return names[0]
+    password_match = PASSWORD_NAME.search(line)
+    if password_match:
+        base = password_match.group(1)[:-len("_PASSWORD")]
+        paired = [name for name in names if identity_base(name) == base]
+        if len(paired) == 1:
+            return paired[0]
+    by_environment = []
+    for name in names:
+        environment = name_parts(workdir, name)[0]
+        if environment and re.search(r"\b" + re.escape(environment) + r"\b", line, re.IGNORECASE):
+            by_environment.append(name)
+    if len(by_environment) == 1:
+        return by_environment[0]
+    return None
 
 
 def value_pattern(value):
@@ -328,17 +385,39 @@ def not_a_login(value, before, after):
 
 
 def masked(line, values):
-    """The line with every e-mail as <login ID> and every other given value as its label, shortened.
+    """(the line safe to show, True when it holds a masked value that looks like a password).
 
-    E-mails go first, so a secret that is part of an address (a short Basic
-    Auth username) can't break the address in two and leave half of it shown.
+    Every e-mail becomes <login-ID> and every given value its label. E-mails
+    go first, so a secret that is part of an address (a short Basic Auth
+    username) can't break the address in two and leave half of it shown.
+    Then every other token that isn't a plain word, a variable name or
+    markdown becomes <value>: a password typed next to a login, a token from
+    the user's own file, a number, a path. Nothing else is shown.
     """
-    text = EMAIL.sub(lambda match: f"<login {login_id(match.group(0))}>", line.strip())
+    text = EMAIL.sub(lambda match: f"<login-{login_id(match.group(0))}>", line.strip())
     for value, label in sorted(values.items(), key=lambda item: -len(item[0])):
         text = text.replace(value, label)
+    shown = []
+    password_like = False
+    after_secret_word = False
+    for token in text.split():
+        core = token.strip(EDGE_PUNCTUATION)
+        plain = bool(core) and bool(PLAIN_WORD.match(core)) and not after_secret_word
+        no_alphanumerics = not any(character.isalnum() for character in core)
+        if no_alphanumerics or PLACEHOLDER.match(core) or plain or VARIABLE_NAME.match(core):
+            shown.append(token)
+            if core:
+                after_secret_word = core.lower() in SECRET_WORDS
+            continue
+        if PASSWORD_LIKE.match(core) or after_secret_word:
+            password_like = True
+        after_secret_word = False
+        start = token.find(core)
+        shown.append(token[:start] + "<value>" + token[start + len(core):])
+    text = " ".join(shown)
     if len(text) > LONGEST_CONTEXT:
         text = text[:LONGEST_CONTEXT] + "..."
-    return text
+    return text, password_like
 
 
 def kept_path():
@@ -427,13 +506,21 @@ def propose(workdir, login, lines_by_place, taken):
     login.pairs[""] = Pair(email=f"{chosen}_EMAIL", password_from=None, password_new=password_new, reason=reason)
 
 
+def add_context(login, path, number, line, masks):
+    """Keeps the masked line for the report, and notes a line that also holds a password-like value."""
+    text, password_like = masked(line, masks)
+    login.contexts.append(text)
+    if password_like and (path, number) not in login.password_lines:
+        login.password_lines.append((path, number))
+
+
 def find(workdir):
     """Everything the scan reports for one working directory; values stay inside."""
     values = project_values(workdir)
     known, generic = known_logins(workdir, values)
     kept = kept_hashes(workdir)
     domains = own_domains(workdir)
-    masks = {value: f"<login {login_id(value)}>" for value in known}
+    masks = {value: f"<login-{login_id(value)}>" for value in known}
     for value in values.values():
         if value and len(value) >= SHORTEST_MASKED_SECRET and value not in masks:
             masks[value] = "<secret>"
@@ -449,11 +536,15 @@ def find(workdir):
             password_match = PASSWORD_NAME.search(line)
             password = password_match.group(1) if password_match else None
             seen_here = set()
-            for value, name in known.items():
+            for value, names in known.items():
                 if patterns[value].search(line):
-                    login = logins.setdefault(value, Login(id=login_id(value), value=value, known=name))
+                    login = logins.setdefault(value, Login(id=login_id(value), value=value, known=names[0],
+                                                           known_names=list(names)))
+                    if known_name_for(workdir, line, names) is None:
+                        login.unclear.append((path, number))
+                        login.group = DECIDE
                     login.places.append(Place(path, number, password))
-                    login.contexts.append(masked(line, masks))
+                    add_context(login, path, number, line, masks)
                     seen_here.add(value)
             for match in EMAIL.finditer(line):
                 value = match.group(0)
@@ -476,7 +567,7 @@ def find(workdir):
                     login = Login(id=identifier, value=value, group=group)
                     logins[value] = login
                 login.places.append(Place(path, number, password))
-                login.contexts.append(masked(line, masks))
+                add_context(login, path, number, line, masks)
                 lines_of.setdefault(value, []).append(line)
     taken = set(values) | set(login_names(workdir))
     for login in logins.values():
@@ -533,13 +624,23 @@ def place_list(workdir, login):
     return ", ".join(f"{relative(workdir, place.path)}:{place.line}" for place in login.places)
 
 
-def show_contexts(login):
+def show_contexts(workdir, login):
     for context in login.contexts[:CONTEXTS_SHOWN]:
         print(f"        | {context}")
+    if login.password_lines:
+        places = ", ".join(f"{relative(workdir, path)}:{number}" for path, number in login.password_lines)
+        print(f"        also a value that looks like a password next to it ({places}): apply doesn't move it; "
+              "ask the user, then save it under its own variable (env_secrets.py add-names + edit) and "
+              "name the variable in the text instead")
 
 
 def describe(workdir, found):
     print(f"workDir: {workdir.path} (product {workdir.product})")
+    for login in found.logins:
+        if login.known and login.unclear:
+            places = ", ".join(f"{relative(workdir, path)}:{number}" for path, number in login.unclear)
+            login.note = (f"the value of {' and '.join(login.known_names)} (one value, several accounts' "
+                          f"variables): ask which one {places} is about, then --name {login.id}=NAME")
     try:
         print(f"  project file: {env_secrets.project_file(workdir.path)}")
     except env_secrets.ProductNotFound:
@@ -560,18 +661,18 @@ def describe(workdir, found):
                 for key, pair in login.pairs.items():
                     lines = f"lines naming {key}" if key else "its lines"
                     print(f"        {lines} -> {pair.email} ({pair.reason})")
-            show_contexts(login)
+            show_contexts(workdir, login)
     if decide:
         print("  needs a decision (whose account, which environment, or not a login: --keep):")
         for login in decide:
             print(f"    {login.id}  e-mail, {len(login.places)} place(s): {place_list(workdir, login)}; {login.note}")
-            show_contexts(login)
+            show_contexts(workdir, login)
     if personal:
         print("  personal address in shared knowledge (yours or a teammate's, not a test account; no project "
               "variable: move it to your own notes or replace it with a role, then --keep):")
         for login in personal:
             print(f"    {login.id}  {len(login.places)} place(s): {place_list(workdir, login)}")
-            show_contexts(login)
+            show_contexts(workdir, login)
     if found.generic:
         print("  too generic to look for (check by hand):")
         for name, reason in found.generic:
@@ -759,7 +860,7 @@ def accounts_on(line, moves):
     return len(found)
 
 
-def rewrite_line(line, moves):
+def rewrite_line(line, moves, workdir=None):
     """One line with each moved value as its variable and, for a new password, the password renamed.
 
     The password variable is renamed only on a line where that account is the
@@ -772,7 +873,11 @@ def rewrite_line(line, moves):
         if not pattern.search(line):
             continue
         if login.known:
-            name, rename = login.known, None
+            name = known_name_for(workdir, line, login.known_names) if workdir else login.known
+            name = name or pairs.get("chosen")
+            if not name:
+                continue        # several variables hold this value and nobody said which one this line is about
+            rename = None
         else:
             password_match = PASSWORD_NAME.search(line)
             password = password_match.group(1) if password_match else None
@@ -808,7 +913,14 @@ def command_apply(arguments):
     left = []
     for login in found.logins:
         if login.known:
-            moving.append((login, {}))
+            chosen = names.get((login.id, ""))
+            if chosen and chosen not in login.known_names:
+                print(f"stopped: {login.id} is the value of {', '.join(login.known_names)}; --name must be one "
+                      "of them (nothing written)")
+                return EXIT_USAGE
+            if login.unclear and not chosen:
+                left.append(login)
+            moving.append((login, {"chosen": chosen} if chosen else {}))
         elif login.id in accepted and login.id not in keep:
             pairs = chosen_pairs(login, names, passwords)
             if not pairs:
@@ -832,6 +944,10 @@ def command_apply(arguments):
         for pair in pairs.values():
             print(f"  {login.id}: login as {pair.email}" + (f", password as {pair.password_new}" if pair.password_new else ""))
             rows.append((pair.email, setup_row(workdir, pair.email)))
+            if pair.password_from and not pair.password_new and not (values.get(pair.password_from) or "").strip():
+                # The text names it as this account's password, but nobody has its value yet: fill it in.
+                rows.append((pair.password_from, setup_row(workdir, pair.password_from)))
+                empty_names.append(pair.password_from)
             if pair.password_new:
                 rows.append((pair.password_new, setup_row(workdir, pair.password_new)))
                 if pair.password_new not in to_save and not (values.get(pair.password_new) or "").strip():
@@ -852,7 +968,7 @@ def command_apply(arguments):
         lines = read_lines(path)
         if lines is None:
             continue
-        new_lines = [rewrite_line(line, moves) for line in lines]
+        new_lines = [rewrite_line(line, moves, workdir) for line in lines]
         if new_lines != lines:
             changed_files.append(relative(workdir, path))
             if not arguments.dry_run:
@@ -892,6 +1008,10 @@ def command_apply(arguments):
     for identifier in sorted(keep):
         print(f"  {identifier} kept as it is (not a test account)")
     for login in left:
+        if login.known:
+            print(f"  {login.id} left on the lines where it can't tell which of {', '.join(login.known_names)} "
+                  f"they are about: --name {login.id}=NAME")
+            continue
         print(f"  {login.id} left ({login.group}): no --accept, --name or --keep given")
     print(f"done: {len(moving)} login(s) replaced in {len(changed_files)} file(s), {len(to_save)} value(s) saved, "
           f"{len(added_fields)} config field(s) added" + (" (dry run)" if arguments.dry_run else ""))
