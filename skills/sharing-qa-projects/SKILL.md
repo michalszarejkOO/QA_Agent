@@ -42,7 +42,7 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 | Script | Does |
 | --- | --- |
 | `team_repo.py` | `branches URL`, `clone`, `products`, `create`, `push-branch`, `join`, `link`, `add-product`, `unlink`, `project-json` (see its docstring) |
-| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `forget`, `environment`, `secrets-target`, `offered`, `batch add/show/later/clear`, `before-task`, `hook` |
+| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `forget`, `environment`, `team-change` (`secrets-target` is its alias for `--field secrets`), `offered`, `batch add/show/later/clear`, `before-task`, `hook` |
 | `knowledge_merge.py` | The merges pull does by itself: `log.md` and `open-questions.md` (used by `knowledge_sync.py`) |
 | `register_sync_hook.py` | Registers `knowledge_sync.py hook` as a SessionStart hook (`setup.sh` runs it) |
 
@@ -127,8 +127,10 @@ the team repo first, so a product merged since the clone is found), the workDir
 suggested as `~/Projects/<Product>` (a guess; it must not have configs yet,
 otherwise use `link`). It writes one config per environment from
 `project.json` into `W/config/` (linked into `~/.claude/environments/`),
-takes `secrets` from `products.json` without asking (this machine has no
-block yet; later changes are asked about, see "Pulling"), links the product,
+takes `secrets` from `products.json` and everything else from `project.json`
+without asking (this machine has no config yet; later changes to where data
+is sent, which app is tested or what command runs are asked about, see
+"Pulling"), takes the product name from `project.json` (or the folder), links the product,
 copies the knowledge in and links the project skills. Then go through its
 output:
 
@@ -422,25 +424,41 @@ repo zespołu. Usunąć je też tutaj?" (in the user's language, no default):
   here, it counts as this machine's change and goes out with the next
   publish.
 
-**Where the project secrets live, changed by a colleague.** The `secrets`
-block in `project.json` (the 1Password vault and item, or the source) says
-where `project_secrets.py push` sends this machine's secret values, so pull
-never takes a changed one by itself: this machine keeps its block (publish
-doesn't send it back either), and pull, before-task, status and the
-session-start hook print an `ask:` line with the old and the new place
-(names only) and end with exit 3. Ask (in the user's language, no
-default) "A colleague changed where the project secrets of PRODUCT live in
-1Password, from X to Y. Use the new place?", with X and Y from that line:
+**Where data is sent, which app is tested, what command runs: changed by a
+colleague.** Some fields of `project.json` decide where this machine sends
+data, which app Claude types test logins into, or what it runs: `secrets`
+(where `project_secrets.py push` sends the secret values), `jira` (where
+comments and bugs go), `api.publish` (where the API collection with its
+environments is published), `api.confluence`, and every key ending in
+`Url` or `Command` (`surfaces.*.appUrl`, `api.baseUrl`,
+`surfaces.*.buildCommand`). Pull never takes a colleague's change to one
+of them by itself: this machine keeps its value (publish doesn't send it
+back either), and pull, before-task and the session-start hook print one
+`ask:` line per field with the old and the new value (JSON-quoted) and end
+with exit 3; status lists them too. Everything else in `project.json` is
+taken as before. Ask (in the user's language, no default) the question
+the `ask:` line gives, e.g. "A colleague changed where the API collection
+is published for PRODUCT (staging), from X to Y. Use the new value?":
 
-- **Keep the current one**: `knowledge_sync.py secrets-target --workdir W
-  --keep`. Not asked again until the team's block changes once more.
-- **Use the new one**: `--accept` writes the team's block into the
-  product's configs; then offer `project_secrets.py status --workdir W`
-  (configure-project) to compare the secrets with the new place.
+- **Keep the current one**: `knowledge_sync.py team-change --workdir W
+  --field F --keep`. Not asked again until the team's value changes once
+  more.
+- **Use the new one**: `--field F --accept` writes the team's value into
+  the config. `secrets` is one block per product: accepting it writes it
+  into every config of the workDir (and stops, changing nothing, when the
+  team's environments name different places). After `secrets`, offer
+  `project_secrets.py status --workdir W` (configure-project) to compare
+  the secrets with the new place.
 
-If the user didn't expect the change, suggest asking the colleague who
-made it before taking it. A first join (no block here yet) takes the
-team's block without asking.
+Without `--field` the answer covers every waiting change; `--environment
+ENV` narrows it to one environment. A value changed on this machine (the
+team still has the agreed one) isn't asked about: it goes out with the next
+publish. If the user didn't expect the change, suggest asking the colleague
+who made it before taking it; a command or an address they don't
+recognise is a reason to keep the current one. A first join (no config
+here yet) takes everything without asking, and an environment new to this
+machine brings its own addresses and commands (its `secrets`, `jira` and
+publish blocks are compared with this machine's).
 
 ## Conflicts
 
@@ -524,7 +542,8 @@ fetch and one `git diff` against the last pull:
   open-questions.md merged, a file changed on both sides never
   overwritten), and prints what came in. Say it in one line ("Pobrałem 3
   pliki wiedzy od zespołu: ..."), then go on with the task. Exit 3: a
-  conflict, a removed environment or a changed secrets place waits; show
+  conflict, a removed environment or a colleague's change to where data
+  is sent, the app or a command waits; show
   it ("Conflicts", "Pulling") and ask whether to settle it now or test with what this
   machine has;
 - `ask`: lists the files and exits 3. Ask "Pobrać zmiany zespołu przed
@@ -554,7 +573,8 @@ checked):
 - `notify`: one line only; `manual`: nothing (no fetch, no pull requests).
 
 It also names conflicts (go through "Conflicts"), environments a colleague
-removed and a changed place of the project secrets ("Pulling"), colleagues' open pull
+removed and a colleague's change to where data is sent, which app is
+tested or what command runs (`ask:` lines, "Pulling"), colleagues' open pull
 requests ("Colleagues' pull requests"), a knowledge batch with a task from
 an earlier day, once a day ("The knowledge batch") and, with `publishWhen`
 next-day, knowledge of this machine not yet published ("Publishing"). A

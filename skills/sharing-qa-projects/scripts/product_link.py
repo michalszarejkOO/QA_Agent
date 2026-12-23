@@ -855,6 +855,80 @@ def same_secrets(first, second):
     return canonical_json(secrets_block(first)) == canonical_json(secrets_block(second))
 
 
+# Fields of an environment whose change by a colleague is never applied without
+# the user: each one sends data somewhere, points the agent at another app or is
+# a command the agent runs. Whole blocks by dotted path, and every leaf whose
+# key ends in Url or Command (surfaces.*.appUrl, api.baseUrl, surfaces.*.buildCommand).
+HELD_BLOCKS = ("secrets", "jira", "api.publish", "api.confluence")
+HELD_LEAF = re.compile(r"(?:Url|URL|url|Command|command)$")
+# Held blocks that are the same for every environment of a product: an
+# environment new here is compared with the block this machine already uses.
+PRODUCT_BLOCKS = HELD_BLOCKS
+HELD_MEANING = {
+    "secrets": "where the project secrets live (project_secrets.py push sends them there)",
+    "jira": "which Jira site comments and bugs go to",
+    "api.publish": "where the API collection with its environments is published",
+    "api.confluence": "the Confluence page the API collection is published to",
+}
+
+
+def held_meaning(dotted):
+    """What a held field decides, in words, for the question to the user."""
+    if dotted in HELD_MEANING:
+        return HELD_MEANING[dotted]
+    if dotted.lower().endswith("url"):
+        return "the address of the app under test (where test logins are typed)"
+    return "a command the agent runs"
+
+
+def held_paths(*bodies):
+    """Dotted paths of the held fields present in any of the environment bodies."""
+    found = set()
+
+    def walk(node, at):
+        for key, value in node.items():
+            if not at and key in ("personalFields", "codeRepos", "notes"):
+                continue
+            here = f"{at}.{key}" if at else key
+            if here in HELD_BLOCKS:
+                found.add(here)
+            elif isinstance(value, dict):
+                walk(value, here)
+            elif HELD_LEAF.search(key) and not isinstance(value, list):
+                found.add(here)
+
+    for body in bodies:
+        if isinstance(body, dict):
+            walk(body, "")
+    return found
+
+
+def without_notes(value):
+    """A value with every free-text `notes` key left out (what a comparison looks at)."""
+    if isinstance(value, dict):
+        return {key: without_notes(inner) for key, inner in value.items() if key != "notes"}
+    if isinstance(value, list):
+        return [without_notes(inner) for inner in value]
+    return value
+
+
+def same_value(first, second):
+    """True when two config values are the same, notes aside."""
+    return canonical_json(without_notes(first)) == canonical_json(without_notes(second))
+
+
+def describe_held(dotted, value):
+    """A held field's value in words; team values are JSON-quoted, so a line break can't start a new line."""
+    if dotted == "secrets":
+        return describe_secrets(value)
+    if value is None:
+        return "nothing"
+    text = json.dumps(without_notes(value), ensure_ascii=False, sort_keys=True)
+    if len(text) > 200:
+        text = text[:200] + "..."
+    return text
+
+
 def describe_secrets(block):
     """Where a `secrets` block keeps the project secrets, in words: names only, never a value.
 
@@ -877,19 +951,20 @@ def describe_secrets(block):
     return f"source {json.dumps(str(source), ensure_ascii=False)}"
 
 
-def build_project_json(workdir, team_version=None, leave_out=None, secrets_agreed=None):
+def build_project_json(workdir, team_version=None, leave_out=None, held=None):
     """The product's secret-free config as shared in the repo.
 
     `team_version` is the repo's current project.json: its personalFields and
     codeRepos are kept (a union), so testers with different personal fields
     don't keep rewriting each other's file. `leave_out` ({environment:
     fingerprint}) names environments kept only on this machine: one is left
-    out while its fingerprint is unchanged. `secrets_agreed` ({environment:
-    (this machine's block, the team's block)}, SyncRecord.secrets_agreed)
-    names environments whose `secrets` block a colleague changed while this
-    machine keeps its own: while the config still has that block, the team's
-    one is shown instead, so the kept block counts as in step and is never
-    sent back.
+    out while its fingerprint is unchanged. `held` ({environment: {field:
+    (this machine's value, the team's value)}}, SyncRecord.held_agreed)
+    names held fields (HELD_BLOCKS, *Url, *Command) a colleague changed while
+    this machine keeps its own: while the config still has that value, the
+    team's one is shown instead, so the kept value counts as in step and is
+    never sent back. The product name is this machine's (knowledge_sync
+    compares project.json without it and publishes the team's name).
     """
     configs = product_configs(workdir)
     if not configs:
@@ -917,12 +992,13 @@ def build_project_json(workdir, team_version=None, leave_out=None, secrets_agree
             shared["personalFields"] = sorted(personal)
         if merged_repos:
             shared["codeRepos"] = merged_repos
-        agreed = (secrets_agreed or {}).get(name)
-        if agreed is not None and "secrets" in shared and same_secrets(shared["secrets"], agreed[0]):
-            if agreed[1] is None:
-                del shared["secrets"]
-            else:
-                shared["secrets"] = agreed[1]
+        for dotted, (local, team) in ((held or {}).get(name) or {}).items():
+            # Kept here on purpose: the team's value is shown, so it is never sent back.
+            if same_value(get_dotted(shared, dotted), local):
+                if team is None:
+                    delete_dotted(shared, dotted)
+                else:
+                    set_dotted(shared, dotted, team)
         environments[name] = shared
     product = product_name(workdir)
     problem = simple_name_problem(product, "product name")
@@ -964,6 +1040,18 @@ def set_dotted(data, dotted, value):
             current[part] = {}
         current = current[part]
     current[parts[-1]] = value
+
+
+def delete_dotted(data, dotted):
+    """Removes the value at a dotted path (no list steps); nothing when it isn't there."""
+    parts = dotted.split(".")
+    current = data
+    for part in parts[:-1]:
+        if not isinstance(current, dict) or not isinstance(current.get(part), dict):
+            return
+        current = current[part]
+    if isinstance(current, dict):
+        current.pop(parts[-1], None)
 
 
 @dataclass
@@ -1207,20 +1295,23 @@ class SyncRecord:
     # wait for the user's answer; both are left out of project.json while
     # their config is unchanged.
     local_only: Dict[str, dict] = field(default_factory=dict)
-    # Environments whose `secrets` block a colleague changed in project.json while
-    # this machine keeps its own (where project_secrets.py push sends the values is
-    # never changed without the user): {name: {"local": block, "team": block,
-    # "decided": bool}}. Undecided ones wait for the user's answer; a decided one
-    # (kept) isn't asked again until the team's block changes once more.
-    secrets_targets: Dict[str, dict] = field(default_factory=dict)
+    # Held fields (HELD_BLOCKS, *Url, *Command) a colleague changed in project.json
+    # while this machine keeps its own value (where data is sent, which app is tested
+    # and what command runs never change without the user): {environment: {field:
+    # {"local": value, "team": value, "decided": bool}}}. Undecided ones wait for the
+    # user's answer; a decided one (kept) isn't asked again until the team's value
+    # changes once more.
+    team_changes: Dict[str, Dict[str, dict]] = field(default_factory=dict)
 
-    def secrets_agreed(self):
-        """{environment: (this machine's block, the team's block)} for build_project_json."""
-        return {name: (entry.get("local"), entry.get("team")) for name, entry in self.secrets_targets.items()}
+    def held_agreed(self):
+        """{environment: {field: (this machine's value, the team's value)}} for build_project_json."""
+        return {name: {dotted: (entry.get("local"), entry.get("team")) for dotted, entry in fields.items()}
+                for name, fields in self.team_changes.items()}
 
-    def undecided_secrets(self):
-        """Environments whose changed secrets target still waits for the user's answer."""
-        return sorted(name for name, entry in self.secrets_targets.items() if not entry.get("decided"))
+    def undecided_changes(self):
+        """[(environment, field)] of the colleagues' changes that still wait for the user's answer."""
+        return sorted((name, dotted) for name, fields in self.team_changes.items()
+                      for dotted, entry in fields.items() if not entry.get("decided"))
 
     def leave_out(self):
         """{environment: fingerprint} for build_project_json."""
@@ -1280,7 +1371,18 @@ def load_record(workdir, link):
                       files=data.get("files") or {}, published=data.get("published") or [],
                       offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"),
                       local_only=data.get("localOnly") or {},
-                      secrets_targets=data.get("secretsTargets") or {})
+                      team_changes=team_changes_of(data))
+
+
+def team_changes_of(data):
+    """The record's teamChanges; a record written before them keeps its secretsTargets as `secrets` changes."""
+    changes = data.get("teamChanges")
+    if not isinstance(changes, dict):
+        changes = {}
+    for name, entry in (data.get("secretsTargets") or {}).items():
+        if isinstance(entry, dict):
+            changes.setdefault(name, {}).setdefault("secrets", entry)
+    return changes
 
 
 def move_record(workdir, old, new):
@@ -1337,15 +1439,17 @@ def save_record(record, link):
         "offeredOn": record.offered_on,
         "pendingEntry": record.pending_entry,
         "localOnly": record.local_only,
-        "secretsTargets": record.secrets_targets,
+        "teamChanges": record.team_changes,
         "notes": "What this machine last agreed with the team knowledge repo (knowledge_sync.py). "
                  "files: the agreed sha256 of each shared file and the team commit it came from. "
                  "published: this machine's pull requests still waiting. pendingEntry: this product's "
                  "products.json entry, sent with the next publish until the team repo has it. "
                  "localOnly: environments a colleague removed from the team repo that stay here "
                  "(decided false: the user wasn't asked yet), left out of project.json while unchanged. "
-                 "secretsTargets: environments whose secrets block a colleague changed while this machine "
-                 "keeps its own (decided false: the user wasn't asked yet; true: kept for that team block).",
+                 "teamChanges: per environment, the fields that decide where data is sent, which app is "
+                 "tested or what command runs (secrets, jira, api.publish, api.confluence, *Url, *Command) "
+                 "that a colleague changed while this machine keeps its own value (decided false: the user "
+                 "wasn't asked yet; true: kept for that team value).",
     }
     write_atomic(record_path(record.workdir), json.dumps(data, indent=2) + "\n")
 

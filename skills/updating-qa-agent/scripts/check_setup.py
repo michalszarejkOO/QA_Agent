@@ -835,10 +835,10 @@ def shared_repo_check(r, products):
             r.add("INFO", f"team knowledge: {label}: a colleague removed environment(s) {', '.join(removed)} "
                   "from the team repo, still here",
                   "in Claude: \"pobierz wiedzę\" (asks whether to delete them here or keep them only here)")
-        for line in status.get("secretsTargetChanged") or []:
-            r.add("WARN", f"team knowledge: {label}: a colleague changed where the project secrets live ({line}); "
-                  "this machine still uses the current place",
-                  "in Claude: \"pobierz wiedzę\" (asks whether to keep the current place or use the new one)")
+        for line in status.get("teamChanges") or []:
+            r.add("WARN", f"team knowledge: {label}: a colleague changed where data is sent, which app is tested "
+                  f"or a command the agent runs ({line}); this machine still uses the current value",
+                  "in Claude: \"pobierz wiedzę\" (asks whether to keep the current value or use the new one)")
         gitignore =str(status.get("gitignore") or "current")
         if gitignore.startswith("problem"):
             r.add("WARN", f"team knowledge: {label}: the team repo's .gitignore can't be generated "
