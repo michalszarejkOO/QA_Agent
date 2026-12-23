@@ -85,7 +85,7 @@ A product config never holds a login or a password: `login.emailEnv`,
 Naming (configure-project references/testing-knowledge.md, setup.md): a
 project name is SYSTEM_ENVIRONMENT_WHAT (ACME_STAGE_DB_PASSWORD), and for a
 login WHAT names whose account it is, not the part of the app:
-ACME_STAGE_AUDITOR_EMAIL, ACME_STAGE_AUDITOR_PASSWORD, never
+ACME_STAGE_REVIEWER_EMAIL, ACME_STAGE_REVIEWER_PASSWORD, never
 ACME_STAGE_BACKOFFICE_PASSWORD; Basic Auth keeps ACME_STAGE_BASIC_AUTH_USERNAME.
 The agent proposes a name with its reason and asks before saving one.
 

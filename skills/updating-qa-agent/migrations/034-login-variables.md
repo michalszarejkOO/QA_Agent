@@ -5,14 +5,14 @@
 A product config already named the password and the login of each test
 account by variable (`login.passwordEnv`, `login.emailEnv` or
 `login.usernameEnv`). The knowledge did not: `testing-knowledge/setup.md`
-rows said "Password of the AUDITOR test account auditor@acme.test", and
+rows said "Password of the REVIEWER test account reviewer@acme.test", and
 account lists, domain notes and project skills kept e-mails in plain text.
 That knowledge goes to the team knowledge repo.
 
 Now every account's login is its own variable in
 `<workDir>/.env.project.<product>`, next to its password:
-`ACME_STAGE_AUDITOR_EMAIL` (or `_USERNAME` for a username login, the same
-word as the config field that names it) with `ACME_STAGE_AUDITOR_PASSWORD`,
+`ACME_STAGE_REVIEWER_EMAIL` (or `_USERNAME` for a username login, the same
+word as the config field that names it) with `ACME_STAGE_REVIEWER_PASSWORD`,
 one pair per account even when two accounts share a value. The knowledge
 names the account by its role and its variables; the value lives only in
 the secrets file (and the team's 1Password item, when the product has one).
