@@ -53,10 +53,10 @@ options:
 
 | Option | Writes |
 | --- | --- |
-| **ask** (suggested to start with) | all seven → `ask` (the same as the default, but written, so the file exists and migration `015-preferences` doesn't ask again); every action asks, and "Yes, always" / "No, never ask" save the answer for that one action |
-| **auto**: "The agent does everything itself and only asks at the end whether to add what it learned to the testing knowledge and the domain knowledge" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask` |
+| **ask** (suggested to start with) | all seven → `ask` (the same as the default, but written, so migrations `015-preferences` and `037-preferences-main-question` see the choice and don't ask again); every action asks, and "Yes, always" / "No, never ask" save the answer for that one action |
+| **auto**: "The agent does everything itself and only asks at the end whether to add what it learned to the testing knowledge and the domain knowledge" | `confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence` → `auto`; `updateProjectSkill`, `updateDomainKnowledge` → `ask`. Say it in the option: comments, bugs and attachments are written to Jira through the Atlassian connector (MCP), so they appear under your name and some Jira sites add a "Claude with <your name>" author label; pick it only when your team agreed that writes through MCP are allowed (the same warning as `assignTicket` **connector**) |
 | **never**: the agent does the work (test, comment draft, bug drafts, collection) and keeps everything in the chat and on disk; it publishes, posts and files nothing and doesn't ask | all seven → `never` |
-| **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in questions of up to four; `updateProjectSkill` and `updateDomainKnowledge` suggest `ask` |
+| **mix**: choose per action | asks about each action (`ask` / `auto` / `never`, one sentence each), in questions of up to four; `updateProjectSkill` and `updateDomainKnowledge` suggest `ask`. The sentence for `auto` of `postJiraComment`, `fileBugs` and `attachEvidence` carries the same connector note as **auto** |
 
 Full `auto` for `updateProjectSkill` and `updateDomainKnowledge` too is set through **mix** or later with
 "zmień ustawienia QA_Agent". End with one sentence: every action can be changed
@@ -276,7 +276,9 @@ This is the end of every ticket run, web, mobile or API (`qa-tester` via
    the subagent did it, or, when the run happened in this conversation, do it
    now (comment: the Atlassian tool for the ticket's site, see
    [connectors.md](./connectors.md); bugs: `creating-jira-tickets`; evidence:
-   attached as connectors.md, "Attachments" says), then give the links.
+   attached as `creating-jira-tickets`
+   [references/jira-attachments.md](../../creating-jira-tickets/references/jira-attachments.md)
+   says), then give the links.
 3. **Then the `ask` questions, together.** Comment (`postJiraComment`), bugs
    (`fileBugs`, through `creating-jira-tickets`, which still asks for any
    required field it can't fill; no bugs found: skip), evidence

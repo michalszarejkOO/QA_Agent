@@ -141,7 +141,7 @@ repo's `skills/` or `agents/`.
 
    | Question | Asked |
    | --- | --- |
-   | What runs by itself (the four options) and the permission groups | only when `environments/qa-agent-preferences.json` doesn't exist |
+   | What runs by itself (the four options) and the permission groups | when `actions` holds none of the seven actions the four options set (`confirmTicketEnvironment`, `publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence`, `updateProjectSkill`, `updateDomainKnowledge`; `show` lists all seven as `(default)`) and the file has no `claudePermissions`. Not keyed on the file: step 2b (the sharing settings) and product-config.md step 7b (`publishProjectSecrets`) may already have created it |
    | `askDomainQuestions` | when it isn't in `actions` |
    | `remindPoTeamQuestions` | when it isn't in `actions` |
    | `planGates` | when it isn't in `actions` |
@@ -161,11 +161,15 @@ repo's `skills/` or `agents/`.
      one action;
    - **auto**: the agent does everything itself and only asks at the end
      whether to add what it learned to the testing knowledge and the domain
-     knowledge;
+     knowledge; say in the option that it posts comments, files bugs and
+     attaches evidence in Jira through the Atlassian connector (MCP), so some
+     Jira sites label them "Claude with" your name: only when the team
+     allows writes through MCP (as for `assignTicket` `connector` below);
    - **never**: the agent does the work and keeps the drafts; it publishes,
      posts and files nothing and doesn't ask;
    - **mix**: one question per action (`ask` / `auto` / `never`), in
-     questions of up to four; suggest `ask` for `updateProjectSkill` (what
+     questions of up to four, the same connector note on `auto` for
+     `postJiraComment`, `fileBugs` and `attachEvidence`; suggest `ask` for `updateProjectSkill` (what
      a run learned about how to test the product, written to
      `<workDir>/testing-knowledge/`) and `updateDomainKnowledge` (what it
      learned about how the product works, written to
@@ -174,10 +178,11 @@ repo's `skills/` or `agents/`.
    too, exactly as [references/preferences.md](./references/preferences.md),
    "Asking about permissions" says: plain labels, read suggested, write only
    when a writing action is `auto`. Write the file with `scripts/preferences.py set`
-   for every action of the chosen option, `ask` included: the file must exist
-   after this step even when everything stays at the default, otherwise
-   migration `015-preferences` in step 7 sees no file and asks the same
-   question again (and `claudePermissions` / `results` by hand, following
+   for every action of the chosen option, `ask` included: the seven actions
+   must be in the file after this step even when everything stays at the
+   default, otherwise migrations `015-preferences` and
+   `037-preferences-main-question` in step 7 see them missing and ask the
+   same question again (and `claudePermissions` / `results` by hand, following
    `environments.example/qa-agent-preferences.example.json`), run
    `scripts/preferences.py permissions --apply` if they picked any group, and
    say they can change any of it later by saying "zmień ustawienia QA_Agent" /
@@ -260,7 +265,7 @@ repo's `skills/` or `agents/`.
    | --- | --- |
    | step 2b (any answer, also "no") | `024-project-repository`, when `environments/project-repo.json` (its older test version) doesn't exist: marked even though no product has `sharedRepo` after a "no", because once answered it isn't asked again |
    | step 2b, "The sharing settings" | `031-pull-knowledge-before-task`, `032-knowledge-batch` |
-   | step 5b, the main question | `015-preferences` |
+   | step 5b, the main question | `015-preferences`, `037-preferences-main-question` |
    | step 5b, `askDomainQuestions` | `022-domain-knowledge` |
    | step 5b, `remindPoTeamQuestions` | `030-remind-po-team-questions` |
    | step 5b, `planGates` | `025-plan-gates` |

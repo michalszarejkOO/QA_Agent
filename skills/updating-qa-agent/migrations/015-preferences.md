@@ -21,14 +21,19 @@ Keychain when the user stored one, so there's no Touch ID prompt.
 ## Is it needed
 
 Needed if `~/.claude/environments/qa-agent-preferences.json` (or under
-`$CLAUDE_CONFIG_DIR`) doesn't exist.
+`$CLAUDE_CONFIG_DIR`) doesn't exist, or if its `actions` hold none of the
+seven actions the four options set (`confirmTicketEnvironment`,
+`publishCollection`, `postJiraComment`, `fileBugs`, `attachEvidence`,
+`updateProjectSkill`, `updateDomainKnowledge`; `preferences.py show` lists
+all seven as `(default)`) and it has no `claudePermissions`. The file alone
+says nothing: the team repo's sharing settings and `publishProjectSecrets`
+create it before this question is asked.
 
 ## Fresh install
 
 `ask`: every user chooses how much the agent does by itself. On a first setup
-configure-project step 5b always writes the file (every action of the chosen
-option, `ask` included), so "Is it needed" is false and nothing is asked
-twice.
+configure-project step 5b always writes every action of the chosen option,
+`ask` included, so "Is it needed" is false and nothing is asked twice.
 
 ## Steps
 
