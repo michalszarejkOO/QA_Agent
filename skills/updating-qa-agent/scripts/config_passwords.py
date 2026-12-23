@@ -441,10 +441,14 @@ def find_logins(product=None):
 
 
 def taken_with_other_value(finding, name):
-    """True when the project file already has this name with a different value."""
+    """True when the project file already has this name with a different value.
+
+    An empty NAME= line (left by add-names for the user to fill in) counts as
+    missing, as everywhere in env_secrets.py, so the value can go into it.
+    """
     if finding.workdir is None:
         return False
-    current = env_secrets.parse(env_secrets.project_file(finding.workdir)).get(name)
+    current = env_secrets.filled(env_secrets.parse(env_secrets.project_file(finding.workdir))).get(name)
     return current is not None and current != finding.value
 
 
@@ -763,17 +767,28 @@ def env_local_changes(workdir, renames, keep_existing):
 
     When the new name already holds a different value, the rename needs a
     decision: --keep-existing OLD keeps the new name's value and drops OLD's,
-    --name OLD=ANOTHER_NAME picks another name.
+    --name OLD=ANOTHER_NAME picks another name. An empty NAME= line counts as
+    missing: an empty OLD never overwrites a filled NEW (its line is only
+    dropped, or renamed when NEW isn't there), and an empty NEW takes OLD's value.
     """
-    values = env_secrets.parse(env_secrets.project_file(workdir))
+    lines = env_secrets.parse(env_secrets.project_file(workdir))
+    values = env_secrets.filled(lines)
     target: Dict[str, Optional[str]] = {}
     conflicts = []
     for old, new in renames.items():
-        if old not in values or new == old:
+        if old not in lines or new == old:
+            continue
+        if old not in values:
+            target[old] = None
+            if new not in lines and new not in target:
+                target[new] = ""
             continue
         value = values[old]
-        already = target.get(new, values.get(new))
-        if already is not None and already != value:
+        if new in target:
+            already = target[new]
+        else:
+            already = values.get(new)
+        if already and already != value:
             if old in keep_existing:
                 target[old] = None
                 continue
