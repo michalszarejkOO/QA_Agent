@@ -165,9 +165,10 @@ What only a person can settle sits in `domain-knowledge/open-questions.md`,
 each marked for `user`, `po` or `team`. A session start reminds of all
 three, in one message (`scripts/questions_hook.py`):
 
-- **Yours**: preference `askDomainQuestions`, at most once a day (`ask`
-  offers, `auto` starts asking, `never` waits for "zadaj mi pytania
-  domenowe").
+- **The testers'**: preference `askDomainQuestions`, at most once a day
+  (`ask` offers, `auto` starts asking, `never` waits for "zadaj mi pytania
+  domenowe"). It names your own by number and counts the ones asked of
+  other testers, which you may know too.
 - **The PO's and the team's**: preference `remindPoTeamQuestions`, `weekly`
   by default, `daily` or `never`. It says how many wait for each and since
   when, and offers the list for refinement (`domain.py questions --for po` /
@@ -180,11 +181,15 @@ three, in one message (`scripts/questions_hook.py`):
   done (not reopened), says the question can be revisited. "Czekamy na ABC-123" is one of the answers to
   a question, and parks it this way.
 
-A question can be for one tester: `Ask: user (anna)` is shown only to anna
-(the name is the first word of your `git config user.name`); plain `user`
-is for anyone. Answers carry the name too (`{user: anna 2026-12-05}`, and
-`(by anna)` on the `decision` line in `log.md`), so in a team repo you see
-who decided what.
+The questions are shared by the team: everyone sees every one, and anyone
+who knows the answer may give it. `Ask: user (anna)` only says who most
+likely knows (the name is the first word of your `git config user.name`);
+plain `user` is for anyone. "zadaj mi pytania domenowe" goes through them
+in this order: yours (no name or yours), those asked of another tester
+(answer if you know), those asked of the PO or the team (answer if you know
+or already heard it). Answers carry the name of whoever answered
+(`{user: anna 2026-12-05}`, and `(by anna)` on the `decision` line in
+`log.md`), so in a team repo you see who decided what.
 
 The last day each reminder spoke, per product, is kept in
 `~/.cache/qa-agent/domain-questions.json`.

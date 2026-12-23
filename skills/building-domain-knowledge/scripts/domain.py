@@ -28,15 +28,19 @@ Usage (DIR is the domain folder):
         every relation between concepts, as lines or as a Mermaid diagram
     domain.py stats DIR
         how many concepts, facts per status (agreed, intended-only, actual-only, ...), open questions
-    domain.py questions DIR [--for user|po|team|all] [--count] [--tester NAME | --all-testers]
-        the open questions waiting for that person (default: user), each in full, so they can be
-        asked without opening the file; --count prints only how many. A question with a
-        "- Waits for:" line is parked until its ticket moves and is left out (one line says how many).
-        A user question marked for another tester ("- Ask: user (NAME)") is left out too (one line
-        says how many); --tester picks whose (default: `tester`), --all-testers shows them all
-    domain.py questions DIR --waiting [--for user|po|team|all] [--count]
-        the open questions that wait for a ticket ("- Waits for: ABC-123 (passes QA)"), with the
-        ticket keys first, so their status can be checked
+    domain.py questions DIR [--for user|po|team|all] [--count] [--tester NAME]
+        the open questions (default: all), each in full, so they can be asked without opening the
+        file; --count prints only how many. Every tester sees every question, in three groups:
+        1. yours: "- Ask: user (YOU)" and plain "- Ask: user" (any tester)
+        2. asked of another tester ("- Ask: user (anna)"): answer if you know
+        3. asked of the PO or the team: answer if you know or already heard it
+        --for narrows the list to one "- Ask:" kind (user = groups 1 and 2); --tester says who
+        "you" is (default: `tester`). --all-testers is still accepted and changes nothing.
+        A question with a "- Waits for:" line is parked until its ticket moves and is left out
+        (one line says how many).
+    domain.py questions DIR --waiting [--for user|po|team|all] [--count] [--tester NAME]
+        the open questions that wait for a ticket ("- Waits for: ABC-123 (passes QA)"), in the same
+        three groups, with the ticket keys first, so their status can be checked
     domain.py tester
         the short name this machine's tester signs answers with: the first word of
         `git config user.name`, in lower case (else $USER); used in {user: NAME YYYY-MM-DD}
@@ -72,7 +76,8 @@ TICKET_KEY = re.compile(r"^[A-Z][A-Z0-9]*-\d+$")
 # A `user:` source: the tester who confirmed it and the date ("user: anna 2026-12-03"); the older
 # form without a name ("user: 2026-12-03") is still valid.
 USER_SOURCE = re.compile(r"^user:\s*(?:(?P<name>[^\W\d][\w.-]*)\s+)?\d{4}-\d{2}-\d{2}\b", re.IGNORECASE)
-# "- Ask: user (anna)": the question is for that tester; plain "user" is for any tester.
+# "- Ask: user (anna)": the tester who most likely knows; plain "user" is for any tester. Everyone
+# sees the question either way (questions DIR, question_section).
 ASK_USER_NAME = re.compile(r"^(?:the\s+)?user\s*\(\s*(?P<name>[^\W\d][\w.-]*)\s*\)", re.IGNORECASE)
 LOG_QUESTION_LINE = re.compile(r"^-\s+(?P<date>\d{4}-\d{2}-\d{2})\s+question:\s*(?P<id>Q-\d+)\b")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -239,15 +244,23 @@ class OpenQuestion:
         return ""
 
     @property
-    def ask_name(self):
-        """The tester a user question is for ("- Ask: user (anna)"), lower case; "" for any tester."""
+    def ask_hint(self):
+        """The name in brackets after `user` ("- Ask: user (anna)", "user (BA)") as written; "" without one.
+
+        It says who most likely knows the answer, it never hides the question from anyone.
+        """
         match = ASK_USER_NAME.match(self.ask.strip())
         if match and self.askee == "user":
-            return match.group("name").lower()
+            return match.group("name")
         return ""
 
+    @property
+    def ask_name(self):
+        """ask_hint in lower case, to compare with a tester's name."""
+        return self.ask_hint.lower()
+
     def for_tester(self, tester):
-        """True when a user question may be asked to `tester`: no name on it, or theirs."""
+        """True when the question is `tester`'s own: a user question with no name on it, or theirs."""
         return not self.ask_name or (bool(tester) and self.ask_name == tester.lower())
 
 
@@ -812,57 +825,110 @@ def oldest_date(domain, questions):
     return min(found) if found else ""
 
 
-def split_by_tester(questions, tester):
-    """(questions this tester may answer, user questions marked for another tester)."""
-    mine = [question for question in questions if question.for_tester(tester)]
-    others = [question for question in questions if not question.for_tester(tester)]
-    return mine, others
+# The groups every tester sees the open questions in, own first (SKILL.md, "Asking the open
+# questions"). Nothing is hidden: a name in "- Ask: user (anna)" only says who most likely knows.
+SECTION_YOURS = 1
+SECTION_OTHER_TESTERS = 2
+SECTION_PO_TEAM = 3
+SECTION_TITLES = {
+    SECTION_YOURS: "Yours (- Ask: user with your name, or with none: any tester)",
+    SECTION_OTHER_TESTERS: "Asked of another tester: answer if you know",
+    SECTION_PO_TEAM: "Asked of the PO or the team: answer if you know or already heard it",
+}
+
+
+def question_section(question, tester):
+    """SECTION_YOURS, SECTION_OTHER_TESTERS or SECTION_PO_TEAM for `tester`.
+
+    A question without a known "- Ask:" word (lint warns about it) is anyone's, so it counts as yours.
+    """
+    if question.askee in ("po", "team"):
+        return SECTION_PO_TEAM
+    if question.for_tester(tester):
+        return SECTION_YOURS
+    return SECTION_OTHER_TESTERS
+
+
+def by_section(questions, tester):
+    """{section: [questions]} for all three sections, each list in the file's order."""
+    groups = {section: [] for section in SECTION_TITLES}
+    for question in questions:
+        groups[question_section(question, tester)].append(question)
+    return groups
+
+
+def section_note(question, tester):
+    """The line shown above a question that isn't the tester's own; "" for their own."""
+    section = question_section(question, tester)
+    if section == SECTION_OTHER_TESTERS:
+        return f"(asked of {question.ask_hint}: answer if you know)"
+    if section == SECTION_PO_TEAM:
+        whom = "the PO" if question.askee == "po" else "the team"
+        return f"(asked of {whom}: answer if you know or already heard it)"
+    return ""
+
+
+def section_counts(groups):
+    """'2 yours, 1 asked of other testers, 2 for the PO and the team', leaving out empty groups."""
+    names = {
+        SECTION_YOURS: "yours",
+        SECTION_OTHER_TESTERS: "asked of other testers",
+        SECTION_PO_TEAM: "for the PO and the team",
+    }
+    parts = [f"{len(groups[section])} {names[section]}" for section in SECTION_TITLES if groups[section]]
+    return ", ".join(parts)
+
+
+def print_question_groups(groups, tester, waiting):
+    for section, title in SECTION_TITLES.items():
+        if not groups[section]:
+            continue
+        print(f"== {title} ==\n")
+        for question in groups[section]:
+            note = section_note(question, tester)
+            if note:
+                print(note)
+            if waiting:
+                why = f" ({question.waits_why})" if question.waits_why else ""
+                print(f"waits for: {', '.join(question.waits_for)}{why}; ask: {question.askee or '?'}")
+            print("\n".join(question.lines))
+            print()
 
 
 def cmd_questions(args):
     positional = without_option(without_option(args, "--for"), "--tester")
     if not positional:
-        sys.exit("usage: questions DIR [--for user|po|team|all] [--waiting] [--count] [--tester NAME | --all-testers]")
+        sys.exit("usage: questions DIR [--for user|po|team|all] [--waiting] [--count] [--tester NAME]")
     waiting = "--waiting" in positional
-    who = option(args, "--for") or ("all" if waiting else "user")
+    who = option(args, "--for") or "all"
     if who not in ASKEES + ("all",):
         sys.exit(f"--for must be one of {', '.join(ASKEES)}, all")
+    tester = option(args, "--tester") or tester_name()
     domain = load(positional[0])
     if waiting:
         questions = open_waiting(domain, who)
     else:
         questions = open_for(domain, who)
-    others = []
-    if who == "user" and not waiting and "--all-testers" not in positional:
-        questions, others = split_by_tester(questions, option(args, "--tester") or tester_name())
-    others_line = (f"{len(others)} more for other testers (- Ask: user (NAME)): --all-testers shows them"
-                   if others else "")
     if "--count" in positional:
         print(len(questions))
         return
+    groups = by_section(questions, tester)
+    you = f" (you: {tester})" if tester else ""
     if waiting:
         if not questions:
             print("no open question waits for a ticket")
             return
-        print(f"{len(questions)} open questions wait for a ticket:\n")
-        for question in questions:
-            why = f" ({question.waits_why})" if question.waits_why else ""
-            print(f"waits for: {', '.join(question.waits_for)}{why}; ask: {question.askee or '?'}")
-            print("\n".join(question.lines))
-            print()
+        print(f"{len(questions)} open questions wait for a ticket{you}: {section_counts(groups)}\n")
+        print_question_groups(groups, tester, waiting=True)
         return
     parked = len(open_waiting(domain, who))
-    parked_line = (f"{parked} more parked until a ticket moves: domain.py questions DIR --waiting" if parked else "")
     if not questions:
-        print(f"no open questions for {who}")
+        print("no open questions" if who == "all" else f"no open questions for {who}")
     else:
-        print(f"{len(questions)} open questions for {who}:\n")
-        for question in questions:
-            print("\n".join(question.lines))
-            print()
-    for line in (others_line, parked_line):
-        if line:
-            print(line)
+        print(f"{len(questions)} open questions{you}: {section_counts(groups)}\n")
+        print_question_groups(groups, tester, waiting=False)
+    if parked:
+        print(f"{parked} more parked until a ticket moves: domain.py questions DIR --waiting")
 
 
 def mermaid_id(slug):

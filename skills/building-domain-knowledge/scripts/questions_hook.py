@@ -1,32 +1,35 @@
 #!/usr/bin/env python3
-"""Reminds the user of the domain knowledge's open questions: the ones waiting for
-their own answer (at most once a day), the ones for the PO and the team (weekly
-by default), and the ones parked until a ticket moves.
+"""Reminds the user of the domain knowledge's open questions: the testers' ones
+(at most once a day), the ones for the PO and the team (weekly by default), and
+the ones parked until a ticket moves.
 
 Usage:
   questions_hook.py --hook     Claude Code SessionStart hook: when a reminder is
                                due, prints JSON with one message for the user and
                                context for Claude; otherwise nothing.
   questions_hook.py            One line per product: how many open questions
-                               wait for the user, the PO, the team and a ticket,
-                               and the reminder settings. Never marks anything
-                               as shown.
+                               are yours, asked of other testers, for the PO,
+                               for the team and waiting for a ticket, and the
+                               reminder settings. Never marks anything as shown.
 
 Products are the files in ~/.claude/environments/ (or $CLAUDE_CONFIG_DIR) with a
 `workDir`; their questions are in <workDir>/domain-knowledge/open-questions.md.
 Who a question waits for is the first word of its "- Ask:" line (user, po,
 team); a question with a "- Waits for: ABC-123 (passes QA)" line is parked and
-not counted for anyone (domain.py questions). A user question marked for one
-tester ("- Ask: user (anna)") counts only for that tester (domain.py tester:
-the first word of `git config user.name`, lower case); the others' are only
-counted ("N for other testers"). When the session starts inside a product's
-workDir or project skill, only that product counts; anywhere else every
-product does.
+not counted with the others (domain.py questions). Every tester sees every
+question, in the order of domain.py questions: their own first ("- Ask: user"
+with no name or with theirs; domain.py tester: the first word of
+`git config user.name`, lower case), then the ones asked of another tester
+("- Ask: user (anna)": answer if you know), then the PO's and the team's. When
+the session starts inside a product's workDir or project skill, only that
+product counts; anywhere else every product does.
 
 Three kinds of reminder, combined into one message per session start:
 
-  user      the `askDomainQuestions` preference, at most once a day per product:
-              ask    (default) offer to go through the user's questions
+  user      the `askDomainQuestions` preference, at most once a day per product,
+            for the testers' questions (the user's own listed first, then how
+            many are asked of other testers):
+              ask    (default) offer to go through them
               auto   start asking them at the first reply
               never  stay silent; the user asks ("zadaj mi pytania domenowe")
   po/team   the `remindPoTeamQuestions` preference, per product:
@@ -154,27 +157,38 @@ def in_scope(all_products, cwd):
 def question_summary(domain, product, tester):
     """What one product's open-questions.md holds, or None without domain knowledge.
 
-    {"user": n, "po": n, "team": n,            answerable now (not waiting for a ticket);
-                                               "user" counts only this tester's ("- Ask: user"
-                                               with no name, or with theirs)
-     "userOthers": n,                          user questions marked for another tester
+    Answerable now (not waiting for a ticket), in the order of domain.py questions:
+    {"mine": [question],                       the tester's own ("- Ask: user" with no name, or theirs)
+     "user": n,                                len(mine)
+     "userOthers": n,                          asked of another tester ("- Ask: user (anna)")
+     "po": n, "team": n,
      "poTeamOldest": "YYYY-MM-DD" or "",      earliest log.md date of the PO/team ones
-     "waitingUser": [question], "waitingPoTeam": [question]}   parked until a ticket moves
+     "waitingUser": [question], "waitingPoTeam": [question]}   parked until a ticket moves,
+                                               every tester's, the tester's own first
     """
     folder = product["domainFolder"]
     if not (folder / "open-questions.md").exists():
         return None
     loaded = domain.load(folder)
-    summary = {who: len(domain.open_for(loaded, who)) for who in domain.ASKEES}
-    mine, others = domain.split_by_tester(domain.open_for(loaded, "user"), tester)
-    summary["user"] = len(mine)
-    summary["userOthers"] = len(others)
+    groups = domain.by_section(domain.open_for(loaded, "all"), tester)
+    summary = {
+        "mine": groups[domain.SECTION_YOURS],
+        "user": len(groups[domain.SECTION_YOURS]),
+        "userOthers": len(groups[domain.SECTION_OTHER_TESTERS]),
+        "po": len(domain.open_for(loaded, "po")),
+        "team": len(domain.open_for(loaded, "team")),
+    }
     po_team = domain.open_for(loaded, "po") + domain.open_for(loaded, "team")
     summary["poTeamOldest"] = domain.oldest_date(loaded, po_team)
-    waiting = domain.open_waiting(loaded)
-    summary["waitingUser"] = [q for q in waiting if q.askee not in ("po", "team") and q.for_tester(tester)]
-    summary["waitingPoTeam"] = [q for q in waiting if q.askee in ("po", "team")]
+    waiting = domain.by_section(domain.open_waiting(loaded), tester)
+    summary["waitingUser"] = waiting[domain.SECTION_YOURS] + waiting[domain.SECTION_OTHER_TESTERS]
+    summary["waitingPoTeam"] = waiting[domain.SECTION_PO_TEAM]
     return summary
+
+
+def testers_total(summary):
+    """The questions the daily reminder is about: the tester's own and those asked of other testers."""
+    return summary["user"] + summary["userOthers"]
 
 
 def today():
@@ -239,33 +253,58 @@ def plural(number, word):
 
 def waiting_line(question):
     why = f" ({question.waits_why})" if question.waits_why else ""
-    return (f"{question.question_id} {question.title} [ask: {question.askee or '?'}] "
+    hint = f" ({question.ask_hint})" if question.ask_hint else ""
+    return (f"{question.question_id} {question.title} [ask: {question.askee or '?'}{hint}] "
             f"waits for {', '.join(question.waits_for)}{why}")
 
 
-def others_text(entry):
-    if not entry.get("userOthers"):
-        return ""
-    return f", {entry['userOthers']} more for other testers"
+MAX_LISTED = 5  # own questions named in the one-line message; the rest are "+N more"
+
+
+def own_ids(entry):
+    """'Q-001, Q-004' for the tester's own questions, at most MAX_LISTED, then '+N more'."""
+    ids = [question.question_id for question in entry["mine"]]
+    text = ", ".join(ids[:MAX_LISTED])
+    if len(ids) > MAX_LISTED:
+        text += f" +{len(ids) - MAX_LISTED} more"
+    return text
+
+
+def testers_text(entry):
+    """'2 yours (Q-001, Q-004), 1 asked of another tester' for one product."""
+    parts = []
+    if entry["user"]:
+        parts.append(f"{entry['user']} yours ({own_ids(entry)})")
+    if entry["userOthers"]:
+        noun = "another tester" if entry["userOthers"] == 1 else "other testers"
+        parts.append(f"{entry['userOthers']} asked of {noun}")
+    return ", ".join(parts)
 
 
 def user_context(entries, mode):
-    listing = "; ".join(f"{e['product']}: {e['user']}{others_text(e)} (folder {e['domainFolder']})"
-                        for e in entries)
-    out = (f"Open domain-knowledge questions waiting for the user's answer: {listing}. Questions marked "
-           f"\"- Ask: user (NAME)\" for another tester are not theirs to answer; `domain.py questions` "
-           f"leaves them out.\n")
+    lines = []
+    for e in entries:
+        lines.append(f"- {e['product']} (folder {e['domainFolder']}): {e['user']} the user's own, "
+                     f"{e['userOthers']} asked of other testers")
+        lines.extend(f"    own: {q.question_id} {q.title}" for q in e["mine"])
+    out = ("Open domain-knowledge questions for the testers. Every open question is shared by the team and "
+           "anyone may answer it: the user's own (\"- Ask: user\" with no name or with theirs) come first, "
+           "then those asked of another tester (\"- Ask: user (anna)\": the user answers if they know), then the "
+           "PO's and the team's (answer if they know or already heard it). `domain.py questions <folder>` "
+           "lists all of them in that order.\n" + "\n".join(lines) + "\n")
     if mode == "auto":
         out += ("At your first reply in this session, first handle what the user asked, then say in their "
-                "language how many domain questions wait for them and start asking them, following the "
+                "language how many domain questions are theirs and how many are asked of other testers (they "
+                "may know the answer), and start asking them, own first, following the "
                 "building-domain-knowledge skill, section \"Asking the open questions\". If they say not now, "
                 "stop and don't bring it up again this session.\n")
     else:
         out += ("At your first reply in this session, after handling what the user asked, tell them in their "
-                "language in one or two lines how many questions about how the product works wait for their "
-                "answer (per product) and ask whether to go through them now. On a yes, follow the "
-                "building-domain-knowledge skill, section \"Asking the open questions\". On a no, carry on and "
-                "don't bring it up again this session.\n")
+                "language in one or two lines how many questions about how the product works are theirs (name "
+                "them by number) and how many are asked of other testers that they may know (per product), "
+                "and ask whether to go through them now. On a yes, follow the building-domain-knowledge "
+                "skill, section \"Asking the open questions\". On a no, carry on and don't bring it up again "
+                "this session.\n")
     return out
 
 
@@ -275,9 +314,10 @@ def po_team_context(entries):
         since = f", the oldest logged {e['poTeamOldest']}" if e["poTeamOldest"] else ""
         parts.append(f"{e['product']}: {e['po']} for the PO, {e['team']} for the team{since} "
                      f"(folder {e['domainFolder']})")
-    return ("Open domain-knowledge questions that only the PO or the team can answer: " + "; ".join(parts) + ".\n"
-            "In the same first reply (one message with any other reminder), tell the user in their language in "
-            "one or two lines how many wait for the PO and for the team and offer to prepare the list for "
+    return ("Open domain-knowledge questions asked of the PO or the team: " + "; ".join(parts) + ".\n"
+            "In the same first reply (one message with any other reminder, after the testers' questions), tell "
+            "the user in their language in one or two lines how many wait for the PO and for the team (they "
+            "may answer one themselves if they know or already heard it) and offer to prepare the list for "
             "refinement: `python3 -I ~/.claude/skills/building-domain-knowledge/scripts/domain.py questions "
             "<folder> --for po` and `--for team` (the preparing-refinement-questions skill can use it). Their "
             "answers come back through the user and are written as building-domain-knowledge, \"Asking the open "
@@ -344,11 +384,11 @@ def run_hook():
         waiting = []
         user_mode = user_preference(prefs, name)
         if user_due(cache, name) and user_mode != "never":
-            if summary["user"]:
+            if testers_total(summary):
                 user_entries.append({**product, **summary})
                 user_modes.add(user_mode)
             waiting += summary["waitingUser"]
-            if summary["user"] or summary["waitingUser"]:
+            if testers_total(summary) or summary["waitingUser"]:
                 user_shown_now.append(name)
         po_team_mode = po_team_preference(prefs, name)
         if po_team_due(cache, name, po_team_mode):
@@ -381,10 +421,11 @@ def run_hook():
     messages = []
     context = ""
     if user_entries:
-        total = sum(e["user"] for e in user_entries)
-        per_product = ", ".join(f"{e['product']} {e['user']}{others_text(e)}" for e in user_entries)
-        messages.append(f"{plural(total, 'open question')} waiting for your answer ({per_product}); "
-                        "say \"zadaj mi pytania domenowe\" / \"ask me the domain questions\"")
+        total = sum(testers_total(e) for e in user_entries)
+        per_product = "; ".join(f"{e['product']}: {testers_text(e)}" for e in user_entries)
+        messages.append(f"{plural(total, 'open question')} for testers ({per_product}); "
+                        "say \"zadaj mi pytania domenowe\" / \"ask me the domain questions\" to see them all, "
+                        "the PO's and team's too")
         context += user_context(user_entries, "auto" if user_modes == {"auto"} else "ask")
     if po_team_entries:
         per_product = []
@@ -425,8 +466,8 @@ def run_report():
             print(f"{name}: no domain knowledge yet ({product['domainFolder']})")
             continue
         waiting = len(summary["waitingUser"]) + len(summary["waitingPoTeam"])
-        print(f"{name}: {summary['user']} for the user{others_text(summary)}, {summary['po']} for the PO, "
-              f"{summary['team']} for the team, {waiting} waiting for a ticket; "
+        print(f"{name}: {summary['user']} yours, {summary['userOthers']} asked of other testers, "
+              f"{summary['po']} for the PO, {summary['team']} for the team, {waiting} waiting for a ticket; "
               f"reminders: you {user_preference(prefs, name)}, PO and team {po_team_preference(prefs, name)}")
     return 0
 

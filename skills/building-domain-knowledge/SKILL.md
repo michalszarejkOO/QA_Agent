@@ -70,8 +70,8 @@ domain folder):
 | `find DIR text` | Every fact that mentions a status, endpoint, field or rule |
 | `graph DIR [--mermaid]` | All relations, as lines or a diagram |
 | `stats DIR` | Concepts, relations, facts per status, open questions |
-| `questions DIR [--for user\|po\|team\|all] [--count]` | The open questions waiting for that person (default `user`: only this tester's and anyone's, `--all-testers` for every tester's), each in full |
-| `questions DIR --waiting [--for ...]` | The questions parked until a ticket moves, with their ticket keys |
+| `questions DIR [--for user\|po\|team\|all] [--count]` | Every open question (default `all`), each in full, in three groups: yours (`Ask: user` with your name or none), asked of another tester, asked of the PO or the team; `--for` narrows to one `Ask:` kind |
+| `questions DIR --waiting [--for ...]` | The questions parked until a ticket moves, with their ticket keys, in the same groups |
 | `tester` | This tester's short name for `{user: NAME YYYY-MM-DD}` and `Ask: user (NAME)`: the first word of `git config user.name`, lower case |
 
 ## Rules
@@ -317,18 +317,28 @@ decisions, not the agent's findings.
 
 `open-questions.md` is the one place where everything still to be asked is
 kept. Each question's `- Ask:` line starts with who answers it: `user`, `po`
-or `team` (note-format.md). `Ask: user (NAME)` is for one tester: a question
-from your own run that only you can answer gets your name (`domain.py
-tester`); plain `user` is for any tester. The ones for the user are asked in
-batches:
+or `team` (note-format.md). `Ask: user (NAME)` names the tester who most
+likely knows: a question from your own run that you saw happen gets your
+name (`domain.py tester`); plain `user` is for any tester. The questions
+are shared by the whole team: everyone sees every open question, and anyone
+who knows the answer may give it. Each tester sees them in this order:
+
+1. **Yours**: `Ask: user` with your name, or with none.
+2. **Asked of another tester** (`Ask: user (anna)`, or any other name in the
+   brackets, such as `Ask: user (BA)`): answer if you know.
+3. **Asked of the PO or the team**: answer if you know or already heard it.
+
+Whoever answers signs it with their own name (`{user: NAME YYYY-MM-DD}`,
+`(by NAME)` on the `decision` line). They are asked in batches:
 
 - **When**: the session-start reminder (`scripts/questions_hook.py`, at most
   once a day, per the `askDomainQuestions` preference: `ask` offers, `auto`
   starts asking, `never` stays silent), or on request ("zadaj mi pytania
   domenowe", "ask me the domain questions"). A question with a `- Waits
-  for:` line is parked and not asked (below). A question for another tester
-  (`Ask: user (NAME)` with their name) isn't yours: the reminder and
-  `domain.py questions` only count it ("N for other testers").
+  for:` line is parked and not asked (below). The reminder lists your own
+  by number and counts the ones asked of other testers; the PO's and the
+  team's come with their own reminder (below). "zadaj mi pytania domenowe"
+  goes through all three groups.
 - **Before asking**, when the product has a team knowledge repo, bring the
   team's news first (`sharing-qa-projects`, "Before a task"): a colleague
   may have answered some already.
@@ -337,11 +347,15 @@ batches:
   that wait for a ticket" says (one JQL search); add the ones whose tickets
   have passed to this batch, saying which ticket passed.
 - **How**: `domain.py questions DIR` for each product in scope (the one the
-  session is about, else every product with questions). Ask as in "Always ask":
+  session is about, else every product with questions). It prints the three
+  groups in order; ask yours first, then the others. Ask as in "Always ask":
   at most four at a time, each standing on its own, with the options **Tak ma
   działać** / **To bug** / **Nie wiem / zapytam** / **Czekamy na ABC-123**,
   plus **Pomiń** (leave it as it is). Before asking, check whether the code
-  or a ticket has settled it since; if so, say so in the question.
+  or a ticket has settled it since; if so, say so in the question. For a
+  question from groups 2 and 3 say whom it was asked of ("pytanie do anny,
+  odpowiedz, jeśli wiesz"); there **Nie wiem** leaves it as it is, for the
+  person it was asked of, instead of moving it on.
 - **After each batch**: apply the answers ("Applying a finding" and
   note-format.md: resolved with `Answer`, or `Ask:` moved on), log a
   `decision` line per answer, `index`, `lint`, and commit in the repo that
@@ -361,9 +375,10 @@ batches:
   ABC-505" (a fix or a change not tested yet), keep the question open and
   add `- Waits for: ABC-505 (passes QA)` under its `Ask:` (note-format.md),
   with a `question` log line. It drops out of the lists above.
-  `domain.py questions DIR --waiting` lists the parked ones. The hook checks
-  them with the reminder of the question's own kind (a user question with
-  the daily one, a PO or team question with theirs): it never calls Jira
+  `domain.py questions DIR --waiting` lists the parked ones, every tester's,
+  in the same three groups. The hook checks
+  them with the reminder of the question's own kind (a user question, any
+  tester's, with the daily one, a PO or team question with theirs): it never calls Jira
   itself, it hands Claude the keys and the product config's
   `domainKnowledge.passedStatuses`. Claude checks the tickets read-only
   through the product's Atlassian connector with one JQL search,

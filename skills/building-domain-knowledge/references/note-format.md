@@ -166,11 +166,15 @@ session-start reminder go by that first word; `lint` warns when an open
 question has none. When the user doesn't know, move it on (`Ask: po (user:
 don't know, 2026-12-15)`).
 
-`Ask: user (anna)` is for one tester: a question from your own run that only
-you can answer (you saw it happen) gets your name (`domain.py tester`).
-Plain `Ask: user` is for any tester. `domain.py questions` and the reminder
-show each tester the questions without a name and those with theirs; the
-rest are only counted ("N for other testers"; `--all-testers` lists them).
+`Ask: user (anna)` names the tester who most likely knows: a question from
+your own run (you saw it happen) gets your name (`domain.py tester`). Plain
+`Ask: user` is for any tester. The name never hides a question: everyone
+sees every open question and anyone who knows may answer, signing with their
+own name. `domain.py questions` and the reminder show each tester their own
+first (no name or theirs), then those asked of another tester ("answer if
+you know"; any other text in the brackets, such as `Ask: user (BA)`, lands
+here too), then the PO's and the team's ("answer if you know or already
+heard it").
 
 A question that can't be settled until a ticket moves (a fix or a change
 still in progress) gets a line under `Ask:`, ticket keys first, then what must
@@ -182,8 +186,9 @@ happen in brackets:
 ```
 
 It stays open but is parked: `domain.py questions` leaves it out of the
-user's, PO's and team's lists (one line says how many are parked),
-`domain.py questions DIR --waiting` lists them with their keys, `related`
+lists (one line says how many are parked),
+`domain.py questions DIR --waiting` lists them with their keys, in the same
+order (yours, other testers', the PO's and team's), `related`
 shows the keys next to the question, and `lint` fails on a token that isn't a
 key such as `ABC-123`. The session-start reminder of the question's own kind
 has Claude read those tickets' status and say when it can be revisited
