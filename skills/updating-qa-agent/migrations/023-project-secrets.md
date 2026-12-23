@@ -68,11 +68,12 @@ login or a password. The scripts compare and move values themselves.
    `python3 -I ~/.claude/skills/updating-qa-agent/scripts/config_passwords.py scan`
    and show its findings as one table per product: file, field, `value` or
    `placeholder (no value yet)`, proposed variable name, and its reason (a
-   name already holding the same value in `.env.local` or a `setup.md` row
-   for the same account is reused; otherwise the account's role from the
-   config or the e-mail; "ask whose account it is" when nothing says, with
-   the surface name only as a fallback), plus a name taken by a different
-   value, "same value as" another field.
+   `setup.md` row for the same account is reused; otherwise the account's
+   role from the config or the e-mail; "ask whose account it is" when
+   nothing says, with the surface name only as a fallback), plus a name
+   taken by a different value. Every account gets its own variable: two
+   accounts with the same password become two names with the same value,
+   never one shared name.
    Never a value. No findings: say so and go to step 3 for products without
    a `secrets` block.
 3. **Where project secrets come from (asks once per working directory;

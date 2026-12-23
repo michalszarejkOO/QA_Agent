@@ -209,9 +209,12 @@ for an account that already has one. Basic Auth in front of an environment
 isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
 `_PASSWORD`. The account comes, in this order, from:
 
-1. an existing name: a name in the project file already holding the same value,
-   or a row in this table for the same account (the same e-mail or username
-   in its text, or the same role in its name) is reused, never duplicated;
+1. an existing name for the same account: a row in this table for it (the
+   same e-mail or username in its text, or the same role in its name) is
+   reused, never duplicated. A matching value alone never makes two
+   accounts one name: every account gets its own variable, so two accounts
+   with the same password are two names holding the same value
+   (`ACME_STAGE_AUDITOR_PASSWORD` and `ACME_STAGE_QUALITY_AUDITOR_PASSWORD`);
 2. the login's role in the config (`login.role`, or "Role AUDITOR" in
    `login.notes`);
 3. the e-mail's local part or the username when it names a role

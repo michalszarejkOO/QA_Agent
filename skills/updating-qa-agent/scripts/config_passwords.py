@@ -21,7 +21,7 @@ Usage:
   config_passwords.py scan [--product NAME]
       every login field holding a value in the product configs: file, field,
       whether it holds a value or a placeholder, the proposed variable name
-      and why (reused from the project file or setup.md, or the account it is for)
+      and why (the account it is for, or a setup.md row naming the same account)
   config_passwords.py apply --product NAME --confirmed [--name FILE:FIELD=VARIABLE]... [--where TEXT] [--dry-run]
       for each field of that product: saves the value in <workDir>/.env.project.<product>
       (unless it is a placeholder or the variable already holds it), checks it
@@ -44,14 +44,13 @@ Usage:
 
 Names follow PRODUCT_ENVIRONMENT_ACCOUNT_WHAT, where the account is whose
 login it is, never the part of the app it is used in:
-  1. a name already holding the same value in the project file is reused;
-  2. a setup.md row describing the same account (the same e-mail or username
+  1. a setup.md row describing the same account (the same e-mail or username
      in its text, or the same role in its name) is reused;
-  3. otherwise the account is the login's role (`login.role`, or "Role
+  2. otherwise the account is the login's role (`login.role`, or "Role
      AUDITOR" in `login.notes`), else the role the e-mail's local part or the
      username names (auditor@..., admin@...): ACME_STAGING_AUDITOR_EMAIL,
      ACME_STAGING_AUDITOR_PASSWORD;
-  4. only when none of these says whose account it is, the surface name
+  3. only when none of these says whose account it is, the surface name
      (ACME_STAGING_BACKOFFICE_PASSWORD), marked "ask the user".
 Basic Auth isn't a person's account: ACME_STAGING_BASIC_AUTH_USERNAME.
 Placeholders (REPLACE_ME, empty) get a name too, with no value: the user
@@ -138,8 +137,7 @@ class Finding:
     proposed: str
     reason: str = ""
     account: Optional[Account] = None
-    reuse: Optional[str] = None      # a name in the project file that already holds this value
-    same_as: Optional[str] = None    # an earlier finding of this product with the same value
+    reuse: Optional[str] = None      # the proposed name, when the project file already holds this value under it
 
     @property
     def field(self):
@@ -412,14 +410,19 @@ def config_identity(path, data):
 
 
 def find_logins(product=None):
-    """Every login value in the configs, with a proposed name and reuse hints, never printing a value."""
+    """Every login value in the configs, with a proposed name, never printing a value.
+
+    Every account gets its own variable: two accounts with the same password
+    become two names holding the same value. A value already in the project
+    file is reused only under the finding's own proposed name (the same
+    account on the same environment), never under another account's name.
+    """
     findings = []
-    seen_values: Dict[str, Dict[str, str]] = {}
     for path, data in product_configs(product):
         name, environment, workdir = config_identity(path, data)
         project_values = {}
         if workdir is not None:
-            project_values = env_secrets.parse(env_secrets.project_file(workdir))
+            project_values = env_secrets.filled(env_secrets.parse(env_secrets.project_file(workdir)))
         rows = setup_table(workdir)
         surface_style = surface_style_names(rows, data)
         for key_path in login_paths(data):
@@ -431,17 +434,8 @@ def find_logins(product=None):
             finding = Finding(config=path, data=data, product=name, environment=environment,
                               workdir=workdir, path=key_path, value=value,
                               proposed=proposal.name, reason=proposal.reason, account=account)
-            if not finding.is_placeholder:
-                holders = sorted(n for n, v in project_values.items() if v == value)
-                if finding.proposed in holders:
-                    finding.reuse = finding.proposed
-                elif holders:
-                    finding.reuse = holders[0]
-                earlier = seen_values.setdefault(str(workdir), {})
-                if value in earlier:
-                    finding.same_as = earlier[value]
-                else:
-                    earlier[value] = finding.label
+            if not finding.is_placeholder and project_values.get(finding.proposed) == value:
+                finding.reuse = finding.proposed
             findings.append(finding)
     return findings
 
@@ -469,13 +463,11 @@ def command_scan(product):
         name = finding.reuse or finding.proposed
         notes = []
         if finding.reuse:
-            notes.append(f"same value already in the project file as {finding.reuse}, reused")
+            notes.append(f"already in the project file as {finding.reuse} with this value, reused")
         else:
             notes.append(finding.reason)
             if not finding.is_placeholder and taken_with_other_value(finding, name):
                 notes.append(f"{name} already in the project file with a different value: pick another name")
-        if finding.same_as:
-            notes.append(f"same value as {finding.same_as}")
         if finding.workdir is None:
             notes.append("config has no workDir")
         line = f"{finding.product}  {finding.config.name}  {finding.field}  {state_of(finding)}  -> {name}"
