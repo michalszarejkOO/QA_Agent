@@ -1,5 +1,11 @@
 # 026: the product's .env.local is gitignored, and read only with --workdir
 
+> Since migration 033 the product's secrets file is
+> `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`). Where this
+> migration says `<workDir>/.env.local`, the scripts it runs already use the
+> new file; migration 033, later in the same update, renames an old
+> `.env.local`. Your own `~/.claude/environments/.env.local` keeps its name.
+
 ## What changed
 
 `<workDir>/.env.local` holds a product's secrets (test-account passwords,

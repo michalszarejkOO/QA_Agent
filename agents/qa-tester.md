@@ -42,7 +42,7 @@ Other QA_Agent skills are at `~/.claude/skills/<name>/SKILL.md`.
   not a login you're bypassing. Logins and passwords are in it by name only
   (`login.emailEnv` or `login.usernameEnv`, `login.passwordEnv`,
   `basicAuth.usernameEnv`, `basicAuth.passwordEnv`): read each value from the
-  product's `.env.local` as `testing-apps` references/execution.md, "Shared
+  product's `.env.project.<product>` as `testing-apps` references/execution.md, "Shared
   discipline", says, only when you type it, and never write it anywhere else.
   - A pool of interchangeable test credentials (e.g. customer accounts by role):
     pick a random entry from the matching category each run, never the first

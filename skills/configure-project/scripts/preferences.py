@@ -77,7 +77,7 @@ ACTIONS = {
     "askDomainQuestions": ("ask", "at most once a day when a session starts, offer to go through the domain knowledge's open questions waiting for the user (ask), start asking them (auto), or stay silent until asked (never)"),
     "remindPoTeamQuestions": ("weekly", "when a session starts, say how many domain questions wait for the PO and the team and offer the list for refinement: once a week (weekly), once a day (daily), or only when asked (never)"),
     "updateLocalApp": ("never", "after a publish, replace the collection and environments in this machine's Postman or Bruno (auto), or leave the import to the user (never: manual)"),
-    "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.local, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
+    "publishProjectSecrets": ("ask", "after a project secret is added or changed in workDir/.env.project.<product>, update the product's 1Password item (secrets.source 1password): ask first, do it (auto), or only remind (never)"),
     "planGates": ("ask", "run the independent test-plan-reviewer gates (plan, test data, environment, results) by themselves (auto), ask before each (ask), or skip them (never)"),
     "assignTicket": ("link", "at the start of a ticket test, when the ticket isn't assigned to you: give its link so you assign yourself (link), assign it after your yes through the Atlassian connector (connector) or through the Jira REST API with your own token (api), or skip the check (never)"),
 }
@@ -97,7 +97,7 @@ OP_READ = [f"Bash({cmd} {sub}:*)" for cmd in ("op", OP_WRAPPER, "~/.claude/skill
 OP_WRITE = [f"Bash({cmd} {sub}:*)" for cmd in ("op", OP_WRAPPER, "~/.claude/skills/testing-api/scripts/op.sh")
             for sub in OP_WRITE_SUB]
 # project_secrets.py reaches 1Password through op.sh: status and pull only read the
-# item (pull writes the local .env.local), push writes it.
+# item (pull writes the local .env.project.<product>), push writes it.
 SECRETS_SCRIPT = str(CLAUDE_DIR / "skills" / "configure-project" / "scripts" / "project_secrets.py")
 SECRETS_SCRIPT_PATHS = (SECRETS_SCRIPT, "~/.claude/skills/configure-project/scripts/project_secrets.py")
 OP_READ += [f"Bash(python3 -I {path} {sub}:*)" for path in SECRETS_SCRIPT_PATHS for sub in ("status", "pull")]

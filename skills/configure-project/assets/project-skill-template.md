@@ -27,8 +27,8 @@ user approves), never for this file, the generic QA_Agent skills or Claude's
 memory. No passwords, tokens or keys here or in those folders: name the
 variable and where it comes from (`testing-knowledge/setup.md`). The values
 live on each tester's machine, never shared: the product's in
-`{workDir}/.env.local`, the person's own tokens (Bitbucket, GitLab, Figma)
-in `~/.claude/environments/.env.local`. Read them only with
+`{workDir}/.env.project.{{PRODUCT}}`, the person's own tokens (Bitbucket,
+GitLab, Figma) in `~/.claude/environments/.env.local`. Read them only with
 `~/.claude/skills/configure-project/scripts/env_secrets.py get NAME --workdir
 {workDir}` (project first, then user), never from another repo's env file,
 and never print one. Test-account logins and passwords too: the config names
@@ -52,7 +52,7 @@ anything you save.
 | --- | --- |
 | Working directory (all QA output: evidence, API runs, worktrees, reports) | `{workDir}` |
 | Testing knowledge (how to test) | `{workDir}/testing-knowledge/README.md` |
-| Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{workDir}/.env.local` (product), `~/.claude/environments/.env.local` (yours, every project) |
+| Secrets (local only, never shared; names in `testing-knowledge/setup.md`) | `{workDir}/.env.project.{{PRODUCT}}` (product), `~/.claude/environments/.env.local` (yours, every project) |
 | Domain knowledge (how it works) | `{workDir}/domain-knowledge/README.md` (created by the first build: "zbuduj wiedzę domenową dla {{PRODUCT_TITLE}}") |
 | Environment config (URLs, login variable names, collection; your own Jira connector in `jira.connector`) | {{ENV_FILES}} |
 | Jira / Confluence | `{{JIRA_SITE}}`; the Atlassian connector is personal, read it from `jira.connector` in your own product config |

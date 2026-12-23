@@ -137,13 +137,28 @@ ask). Never a value.
 
 **The values go into one of two local files**, one `NAME=value` per line, on
 each tester's machine, never shared or committed (when the workDir is
-inside a git repo, `.env.local` is in its `.gitignore`: configure-project
+inside a git repo, `.env.project.*` is in its `.gitignore`: configure-project
 SKILL.md, "Non-negotiable rules"):
 
 | Level | File | What goes there |
 | --- | --- | --- |
-| `project` | `<workDir>/.env.local` | what belongs to this product: test account passwords, peppers, environment API keys, DB access |
-| `user` | `~/.claude/environments/.env.local` | what belongs to the person and works in every project: Bitbucket, GitLab, Figma, Postman tokens |
+| `project` | `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`) | what belongs to this product: test account passwords, peppers, environment API keys, DB access. The only file that goes to the team's 1Password item, whole |
+| `user` | `~/.claude/environments/.env.local` | what belongs to the person and works in every project: Bitbucket, GitLab, GitHub, Figma, Postman tokens, the Jira API token for assigning tickets. Never shared: sync, push and pull never touch it |
+
+`<product>` is the `product` field of the product's configs in lower case.
+The name says whose file it is and doesn't clash with the tested app's own
+`.env.local` or `.env.<mode>` when the workDir is also the app's repo. Before
+migration 033 the project file was `<workDir>/.env.local`; the scripts don't
+read that old name any more and say so when it is still there.
+
+A personal token never goes into the project file: a name with level `user`
+here, or without a `project` row one that looks personal (`GITHUB_*`,
+`GITLAB_*`, `BITBUCKET_*`, `FIGMA_*`, `POSTMAN_*`, `ATLASSIAN_*`,
+`JIRA_<SITE>_EMAIL`, `JIRA_<SITE>_API_TOKEN`), is refused by `set` and
+`add-names` without `--user`, stops `project_secrets.py push`, and is skipped
+by `pull`. `env_secrets.py personal --workdir <workDir>` lists them and
+`env_secrets.py move-to-user NAME... --workdir <workDir>` moves them without
+showing a value. A team token shared on purpose gets a `project` row.
 
 A name is read from the project file first, then from the user file, so a
 product can override a personal value. Scripts in the project skill and the
@@ -152,7 +167,7 @@ agent read them only through
 --workdir <workDir>` in a shell, `env_secrets.get(...)` in Python), never from
 another repo's env file (an automation repo, a tool's own config), and never
 print a value. The project file is read only with `--workdir` (or
-`workdir=` in Python): a `.env.local` in the current folder is never
+`workdir=` in Python): an env file in the current folder is never
 picked up, since it may be the tested app's own. `env_secrets.py where
 NAME... --workdir <workDir>` says which level holds a name
 without showing it; `env_secrets.py init --workdir <workDir>` creates missing
@@ -160,10 +175,11 @@ files readable only by their owner; `env_secrets.py set NAME --workdir
 <workDir>` saves a value read from stdin or from a prompt that doesn't show
 it (never from the command line); `env_secrets.py missing --workdir <workDir>`
 lists the names of this table, and the login variables of the product's
-configs, that have no value; `env_secrets.py add-names NAME... --workdir
-<workDir>` adds them with empty values and `env_secrets.py edit --workdir
-<workDir>` opens the file for the user to type them ("Filling in missing
-secrets" below).
+configs, that have no value, each with the file it goes into;
+`env_secrets.py add-names NAME... --workdir <workDir>` (or `--user` for
+`user` names) adds them with empty values and `env_secrets.py edit
+--workdir <workDir>` (or `--user`) opens the file for the user to type them
+("Filling in missing secrets" below).
 
 Test-account logins and passwords are rows here too: a product config holds
 only the variable's name (`surfaces.<surface>.login.emailEnv` or
@@ -193,7 +209,7 @@ for an account that already has one. Basic Auth in front of an environment
 isn't a person's account and keeps `ACME_STAGE_BASIC_AUTH_USERNAME` /
 `_PASSWORD`. The account comes, in this order, from:
 
-1. an existing name: a name in `.env.local` already holding the same value,
+1. an existing name: a name in the project file already holding the same value,
    or a row in this table for the same account (the same e-mail or username
    in its text, or the same role in its name) is reused, never duplicated;
 2. the login's role in the config (`login.role`, or "Role AUDITOR" in
@@ -240,27 +256,29 @@ How a new tester gets the `project` values is the product's `secrets.source`
 
 | `source` | What a new tester does |
 | --- | --- |
-| `1password` | One Secure Note item in the team's vault (`secrets.onePassword`, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default) holds the product's `.env.local` as a file. `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.local`; the "Where to get it" column of project rows names that item |
+| `1password` | One Secure Note item in the team's vault (`secrets.onePassword`, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default) holds the product's secrets as a file (still called `.env.local` inside the item, so older installs keep pulling it). `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it into `<workDir>/.env.project.<product>`; the "Where to get it" column of project rows names that item |
 | `manual` | Asks the person in "Where to get it" for each name, then saves it with `env_secrets.py set` |
 | `none` | Nothing: the product has no secrets |
 
 `project_secrets.py` (all through testing-api's `op.sh`, names only in every
 report, never a value):
 
-- `status` compares `<workDir>/.env.local` with the item and changes nothing.
+- `status` compares `<workDir>/.env.project.<product>` with the item and
+  changes nothing; it also lists personal-looking names in either of them.
 - `pull` treats 1Password as the source of truth: it adds what the machine
   lacks and takes a value changed only in 1Password since this machine last
   synced, and says which names it updated. A value changed here too (or any
   difference before the first sync) is never overwritten: it lists those
   names and exits 3, and runs again with `--onepassword NAME` (take
   1Password's, suggested) or `--local NAME` (keep this machine's) per name,
-  after the user decides.
-- `push` writes this machine's project values into the item (creates it the
-  first time). Only names `setup.md` lists at level `project` go up; `user`
-  names and names without a row stay on this machine and are listed. A name
-  changed in 1Password since this machine last synced, and changed here too,
-  stops it the same way (`--onepassword` / `--local`). `--dry-run` shows what
-  would be written.
+  after the user decides. A personal name in the item is never written into
+  the project file: pull skips it and says so.
+- `push` sends this machine's project file into the item, whole (creates it
+  the first time). The user's own file never goes. A personal name in the
+  project file stops the push before anything is sent, with the
+  `move-to-user` command that moves it. A name changed in 1Password since
+  this machine last synced, and changed here too, stops it the same way
+  (`--onepassword` / `--local`). `--dry-run` shows what would be written.
 - With a 1Password service account (testing-api's
   `references/onepassword-publish.md`, "Signing in"), the account needs read
   and write access to this vault too; a permission error names the vault.
@@ -271,21 +289,23 @@ report, never a value):
 
 ### Filling in missing secrets
 
-Not everyone knows how to add a value to `.env.local`, so the agent never
+Not everyone knows how to add a value to a secrets file, so the agent never
 hands over a bare `env_secrets.py set NAME` command and leaves it there.
 Whenever names are missing, it offers to prepare the file. That happens when
 `checking-qa-agent` or `setup.sh` reports "runs can't sign in" or "listed in
 setup.md but not set", when an update or the setup wizard ends with missing
 names, when a run stops because `env_secrets.py get` exited 1, or when the
 user asks ("uzupełnij sekrety", "dopisz brakujące envy", "fill in the
-secrets"). Never read, print or repeat `.env.local` or a value: the scripts
-report names only.
+secrets"). Never read, print or repeat a secrets file or a value: the
+scripts report names only.
 
 1. **List what's missing (runs by itself), per product.**
    `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py missing --workdir <workDir>`
    lists every name without a value, from `setup.md` rows and the login
-   variables of the product's configs. Show one table: name, what it is for
-   (the config field or the `setup.md` row) and where to get it (`setup.md`'s
+   variables of the product's configs, and which file it goes into: the
+   project file, or the user's own file for a `user` row or a personal token
+   name. Show one table: name, file (project or yours), what it is for (the
+   config field or the `setup.md` row) and where to get it (`setup.md`'s
    "Where to get it", or "ask the team" when there's no row). Names that come
    from a config or `setup.md` are already agreed. A secret with no name yet
    (a new login, a new key) gets a proposed name and its reason first, and
@@ -298,35 +318,41 @@ report names only.
 3. **Ask (tappable options, default in bold), one question per product,
    naming the file and the names:**
    - **Dopisz nazwy i otwórz plik** (suggested): add the names with empty
-     values to `<workDir>/.env.local` and open it in the text editor; you
-     type each value after `=` and save.
+     values to `<workDir>/.env.project.<product>` (project names) and
+     `~/.claude/environments/.env.local` (your own tokens) and open them in
+     the text editor; you type each value after `=` and save.
    - **Później**: nothing changes now. Runs that need these names stop
      there, and the next check reminds you.
    - **Wkleję wartości tutaj**: the values then stay in this conversation's
      history. Save each with `env_secrets.py set NAME --workdir <workDir>`
-     reading it from stdin, never as a command argument, and never repeat
-     it.
+     (or `--user` for a user name) reading it from stdin, never as a
+     command argument, and never repeat it.
    Users may pick only some of the names ("tylko audytor"), so use the
    names they give.
 4. **Add the names and open the file (runs by itself after the yes).**
-   `env_secrets.py add-names NAME... --workdir <workDir>` appends an empty
-   `NAME=` line for each name the file doesn't have yet (it creates the
-   file with mode 600; when the workDir is a git repo, gitignore
-   `.env.local` first, as configure-project's SKILL.md says). Then
-   `env_secrets.py edit --workdir <workDir>` opens it. Tell the user, in one
+   Route each name by the file `missing` named:
+   `env_secrets.py add-names NAME... --workdir <workDir>` for project names,
+   `env_secrets.py add-names NAME... --user` for user names. Each appends an
+   empty `NAME=` line for each name the file doesn't have yet (it creates
+   the file with mode 600; when the workDir is a git repo, gitignore
+   `.env.project.*` first, as configure-project's SKILL.md says); a personal
+   name sent to the project file is refused with the `--user` command. Then
+   `env_secrets.py edit --workdir <workDir>` (and `edit --user` when user
+   names were added) opens the files. Tell the user, in one
    or two lines, which lines to fill in, where each value comes from, and to
    save the file and say when it's done. An empty line counts as missing
    everywhere, so a value they don't have yet can stay empty.
 5. **Check (runs by itself once the user says it's done).** Run `missing`
    again and show which names now have a value and which are still empty,
    names only. When the product has a `setup.md` and a name filled in now
-   has no row, add a `project` row (what it's for, where to get it) and a
-   `log.md` line, since only names with a `project` row go to 1Password.
+   has no row, add a row with its level (what it's for, where to get it)
+   and a `log.md` line, so colleagues know which file it goes into.
 6. **Update 1Password (only with `secrets.source` `1password` and at least
    one value filled in).** Follow `publishProjectSecrets`
    ([preferences.md](./preferences.md)), the same as under "Hard rules":
    always start with `project_secrets.py push --workdir <workDir> --dry-run`
-   (names only). `ask` shows the names it would write and asks; `auto`
+   (names only; only project names go, user names never). `ask` shows the
+   names it would write and asks; `auto`
    pushes, except that creating the item or a name that needs a decision
    is asked in every mode; `never` only says the item lacks them. With
    `manual`, say who else needs the new values.
@@ -385,7 +411,7 @@ One line per change, oldest first:
 - **Adding or changing a project secret** (a new variable, a rotated
   password): a new name is proposed with its reason and asked first
   (setup.md above: a login names the account, never the part of the
-  app), then get the value into `.env.local` as "Filling in missing
+  app), then get the value into `.env.project.<product>` as "Filling in missing
   secrets" says (the name added and the file opened for the user, or
   `env_secrets.py set NAME --workdir <workDir>` from stdin; never echo it),
   add or update its `setup.md` row in the same change, and log it.
@@ -482,9 +508,9 @@ config files in `<workDir>/config/`, the 1Password vault), credentials by
 name only: `setup.md` gets a `project` row for every `emailEnv`,
 `usernameEnv` and `passwordEnv` in the
 product's config files. The project skill links to every one of them, so all are created
-even when they start almost empty. Then it runs
-`env_secrets.py init --workdir <workDir>` for the two secrets files, after
-making sure `.env.local` is gitignored when the workDir is inside a git
+even when they start almost empty. Once the config is linked (step 9) it
+runs `env_secrets.py init --workdir <workDir>` for the two secrets files, after
+making sure `.env.project.*` is gitignored when the workDir is inside a git
 repo.
 
 `README.md`:
@@ -528,7 +554,7 @@ Read when: setting up a new machine for Acme, or a script says a secret is missi
 
 ## Secrets
 
-Values go into `<workDir>/.env.local` (project) or
+Values go into `<workDir>/.env.project.acme` (project) or
 `~/.claude/environments/.env.local` (user), never here.
 
 | Name | Level | Environment | What for | Where to get it | Also in |

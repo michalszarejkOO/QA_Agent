@@ -16,8 +16,9 @@ checks it covers the agent link, dangling skill links, git hooks, the config
 validator, every product's paths, the docs it points at (knownCaveatsFile,
 envRefreshProcedure), project skill, testing-knowledge/ and domain notes
 left in the project skill, REPLACE_ME values, logins and passwords left in a
-config, `passwordEnv` / `emailEnv` / `usernameEnv` names not set in .env.local, where each product's project
-secrets come from (secrets.source) and setup.md names not set on this machine,
+config, `passwordEnv` / `emailEnv` / `usernameEnv` names not set in the product's .env.project.<product>,
+an old <workDir>/.env.local left from before migration 033, personal tokens in a project file,
+where each product's project secrets come from (secrets.source) and setup.md names not set on this machine,
 playwright-video and maestro, and the tools runs need (git, python, node, ffmpeg,
 agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product publishes to 1Password or keeps its secrets there), the Postman API key
 reference for postman-sync when a product uses Postman, and the
@@ -27,7 +28,7 @@ files waiting to come in or go out as of the last fetch, the hook, products
 in the repo's products.json not linked here), and product names from this
 machine's configs left in the QA_Agent repo (product_terms.py). Whether each Jira site is reachable through an
 Atlassian MCP server can only be checked from inside Claude; the
-checking-qa-agent skill does that part, and also compares .env.local with the
+checking-qa-agent skill does that part, and also compares .env.project.<product> with the
 product's 1Password item live (project_secrets.py status), which this script
 doesn't, so a setup.sh run never opens a 1Password prompt.
 """
@@ -49,6 +50,7 @@ WRAPPER = CLAUDE_DIR / "skills" / "testing-apps" / "scripts" / "playwright-mcp.s
 SECRETS_SCRIPTS = REPO / "skills" / "configure-project" / "scripts"
 sys.path.insert(0, str(SECRETS_SCRIPTS))
 import env_secrets  # noqa: E402
+env_secrets.NOTE_OLD_FILE = False   # the report says it once, as a WARN line
 sys.path.insert(0, str(SCRIPTS))
 import product_terms  # noqa: E402
 
@@ -326,7 +328,7 @@ def domain_questions_check(r):
 
 
 def secrets_file_check(r, path, label):
-    """A .env.local, if it exists, is readable only by its owner (it holds passwords and tokens)."""
+    """A secrets file, if it exists, is readable only by its owner (it holds passwords and tokens)."""
     if not path.is_file():
         return
     mode = path.stat().st_mode & 0o777
@@ -343,6 +345,29 @@ def user_secrets_check(r):
               f"python3 -I {REPO / 'skills/configure-project/scripts/env_secrets.py'} init (or run setup.sh)")
         return
     secrets_file_check(r, path, "user secrets")
+
+
+def project_file_check(r, product, work_dir):
+    """The product's .env.project.<product>: private, no old .env.local in its place, no personal tokens."""
+    try:
+        path = env_secrets.project_file(work_dir)
+    except env_secrets.ProductNotFound as error:
+        r.add("WARN", f"{product}: {error}", "set 'product' in the product config")
+        return
+    secrets_file_check(r, path, f"{product}: project secrets")
+    old = env_secrets.old_project_file(work_dir)
+    if old.is_file() and not path.exists():
+        r.add("WARN", f"{product}: {old} is the old name of the project secrets file and isn't read any more "
+                      f"(now {path.name}); migration 033 pending",
+              "in Claude: \"update QA_Agent\" (migration 033 checks it is QA_Agent's file, renames it and "
+              "moves personal tokens to your own file after your yes); if it is the app's own .env.local: "
+              f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} init --workdir {work_dir}")
+    personal = env_secrets.personal_names(env_secrets.parse(path), work_dir)
+    if personal:
+        listed = ", ".join(f"{name} ({why})" for name, why in sorted(personal.items()))
+        r.add("WARN", f"{product}: personal names in {path.name}, so a push to 1Password stops: {listed}",
+              f"python3 -I {SECRETS_SCRIPTS / 'env_secrets.py'} move-to-user {' '.join(sorted(personal))} "
+              f"--workdir {work_dir}")
 
 
 TOPIC_MAX_LINES = 300
@@ -404,7 +429,7 @@ def knowledge_check(r, products):
         seen.add(work_dir)
         product = data.get("product") or path.stem
         folder = Path(work_dir).expanduser()
-        secrets_file_check(r, folder / ".env.local", f"{product}: project secrets")
+        project_file_check(r, product, work_dir)
         if folder.is_dir() and not (folder / "testing-knowledge" / "README.md").exists():
             r.add("INFO", f"{product}: no testing knowledge yet ({folder / 'testing-knowledge'}): "
                   "how to test it still lives in the project skill or nowhere",
@@ -477,6 +502,22 @@ def describe_source(block):
     return f"unknown source {source!r}"
 
 
+def is_missing(name, work_dir):
+    """True when neither secrets file holds a value for the name (only the user file without a product name)."""
+    try:
+        return env_secrets.where(name, work_dir) == "missing"
+    except env_secrets.ProductNotFound:
+        return env_secrets.where(name) == "missing"
+
+
+def project_file_shown(work_dir):
+    """The project secrets file's path for a message, or its pattern when the product has no name."""
+    try:
+        return str(env_secrets.project_file(work_dir))
+    except env_secrets.ProductNotFound:
+        return f"{Path(work_dir).expanduser()}/.env.project.<product>"
+
+
 def secrets_check(r, products):
     """Per product: no login in a config, every login variable set, where secrets come from, setup.md names set."""
     by_workdir = {}
@@ -490,16 +531,16 @@ def secrets_check(r, products):
         if plaintext:
             r.add("WARN", f"{path.name}: a login or password is written in the config ({', '.join(plaintext)}); "
                   "it can't be shared and sits in two places",
-                  "in Claude: \"update QA_Agent\" (migration 023 moves it to <workDir>/.env.local)")
+                  "in Claude: \"update QA_Agent\" (migration 023 moves it to <workDir>/.env.project.<product>)")
         missing = []
         for env_key in LOGIN_ENV_KEYS:
             for field, name in password_fields(data, env_key):
-                if isinstance(name, str) and env_secrets.where(name, work_dir) == "missing":
+                if isinstance(name, str) and is_missing(name, work_dir):
                     missing.append(f"{name} ({field})")
         if missing:
             r.add("WARN", f"{path.name}: runs can't sign in, not set on this machine: {', '.join(missing)}",
                   "in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (after your yes adds the names to "
-                  f"{Path(work_dir).expanduser() / '.env.local'}, opens it for the values, then updates 1Password); "
+                  f"{project_file_shown(work_dir)}, opens it for the values, then updates 1Password); "
                   "where to get each: testing-knowledge/setup.md")
     for work_dir, entries in by_workdir.items():
         product = entries[0][1].get("product") or entries[0][0].stem
@@ -510,11 +551,11 @@ def secrets_check(r, products):
         else:
             r.add("INFO", f"{product}: project secrets {source}")
         rows = env_secrets.setup_rows(work_dir) or []
-        unset = [name for name, _level in rows if env_secrets.where(name, work_dir) == "missing"]
+        unset = [name for name, _level in rows if is_missing(name, work_dir)]
         if unset:
             names = ", ".join(unset)
             fill_in = ("in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (adds the names after your yes "
-                       "and opens .env.local for the values)")
+                       "and opens the secrets file for the values)")
             fix = f"{fill_in}; where to get each: testing-knowledge/setup.md"
             if (entries[0][1].get("secrets") or {}).get("source") == "1password":
                 fix = (f"python3 -I {SECRETS_SCRIPTS / 'project_secrets.py'} pull --workdir {work_dir} "

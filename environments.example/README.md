@@ -192,25 +192,30 @@ product's staging-like branch. They detect it from merged MRs/PRs with
 optional top-level `"targetBranch"` (e.g. `"staging"`) in the product's file.
 Leave it out to keep detection on.
 
-## Secrets (`.env.local`)
+## Secrets (`.env.project.<product>` and your `.env.local`)
 
 Passwords, tokens and keys are never in a config file, a project skill or
 the knowledge folders. They live in two local files, `NAME=value` per line,
 readable only by you:
 
-- `<workDir>/.env.local`: what belongs to one product (test account
-  passwords, peppers, environment API keys, DB access).
+- `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`, from the
+  config's `product` in lower case): what belongs to one product (test
+  account passwords, peppers, environment API keys, DB access). Before
+  migration 033 it was `<workDir>/.env.local`; that name isn't read any more.
 - `~/.claude/environments/.env.local` (or under `$CLAUDE_CONFIG_DIR`): your
-  own tokens that work in every project (Bitbucket, GitLab, Figma, and the
+  own tokens that work in every project (Bitbucket, GitLab, GitHub, Figma, Postman, and the
   Jira API token for `assignTicket` `api`: `JIRA_<SITE>_EMAIL` and
   `JIRA_<SITE>_API_TOKEN`, see `skills/configure-project/scripts/jira_assign.py`).
 
 `skills/configure-project/scripts/env_secrets.py` reads a name from the
 project file first, then the user file (`get`, `where`, `names`, `init`,
-`set`, `missing`). The project file is read only with `--workdir <workDir>`;
-a `.env.local` in the current folder is never picked up, since it may be the
-tested app's own. When the workDir is inside a git repo, `.env.local` is in
-its `.gitignore`. Each product's `testing-knowledge/setup.md` lists the
+`set`, `missing`, `add-names`, `move-to-user`, `personal`). The project file
+is read only with `--workdir <workDir>`; an env file in the current folder is
+never picked up, since it may be the tested app's own. When the workDir is
+inside a git repo, `.env.project.*` is in its `.gitignore`. A personal token
+(setup.md level `user`, or a name such as `GITLAB_TOKEN`,
+`BITBUCKET_API_TOKEN`, `JIRA_<SITE>_API_TOKEN`) never goes into the project
+file: the scripts refuse it there and point to the user file. Each product's `testing-knowledge/setup.md` lists the
 names it needs, their level and where to get them.
 
 **A test-account login and password in a config are names, not values.**
@@ -222,9 +227,9 @@ names it needs, their level and where to get them.
 `env_secrets.py get NAME --workdir <workDir>` right before typing it, and
 never print it. The validator rejects a `password` key anywhere in a config
 and an `email` or `username` in a `login` or `basicAuth` block; migration 023
-moves old ones into `<workDir>/.env.local`
+moves old ones into `<workDir>/.env.project.<product>`
 (`skills/updating-qa-agent/scripts/config_passwords.py`). So the login data
-of a product lives in one place, `.env.local` (and the product's 1Password
+of a product lives in one place, `.env.project.<product>` (and the product's 1Password
 item when its `secrets.source` is `1password`), and a config can be shared
 with the team. A login's name says whose account it is, never the surface it
 is typed into (`ACME_STAGING_AUDITOR_PASSWORD`, not
@@ -237,13 +242,13 @@ block in every environment file of one `workDir`):
 
 | `source` | Meaning |
 | --- | --- |
-| `1password` | One Secure Note item in the team's vault (`onePassword.vault`, `onePassword.item`) holds the product's `.env.local` as a file. `skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it to `<workDir>/.env.local`, `push` updates the item, `status` compares the two, names only |
+| `1password` | One Secure Note item in the team's vault (`onePassword.vault`, `onePassword.item`) holds the product's secrets file (called `.env.local` inside the item, so older installs keep pulling it). `skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>` writes it to `<workDir>/.env.project.<product>`, `push` sends that whole file to the item, `status` compares the two, names only |
 | `manual` | A person hands the values over; `setup.md`'s "Where to get it" column says who |
 | `none` | The product has no secrets |
 
-Only the product file goes to 1Password, never your own
-`~/.claude/environments/.env.local`; with a `setup.md`, only its `project`
-names are pushed. 1Password is the source of truth: pull takes a value
+Only the product file goes to 1Password, whole, never your own
+`~/.claude/environments/.env.local`; a personal token in the product file
+stops the push, and pull never writes one into it. 1Password is the source of truth: pull takes a value
 changed only there, and never overwrites one that also changed on this
 machine without your decision, and push stops when the item changed since this
 machine last synced it (a small record per product in

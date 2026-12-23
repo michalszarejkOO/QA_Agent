@@ -118,7 +118,7 @@ entirely — a product needs at least one of the two, per `validate_environments
      (`usernameEnv` and `passwordEnv`).
    - **Logins and passwords never go into the config.** For a fixed account
      write, instead of the login and the password, the names of the
-     variables that hold them in `<workDir>/.env.local`: `login.emailEnv`
+     variables that hold them in `<workDir>/.env.project.<product>`: `login.emailEnv`
      (or `login.usernameEnv` for a username login) and `login.passwordEnv`,
      `<PRODUCT>_<ENV>_<ACCOUNT>_<WHAT>` in upper case, where the account says
      whose login it is, never the surface it's typed into (e.g.
@@ -139,10 +139,11 @@ entirely — a product needs at least one of the two, per `validate_environments
      environment, one name without the environment part
      (`ACME_AUDITOR_EMAIL`) serves every file. Then ask how the values
      get there, in the user's language, three options (before the first
-     value lands in `<workDir>/.env.local`, gitignore it when the workDir
-     is inside a git repo, as SKILL.md's rule says):
+     value lands in `<workDir>/.env.project.<product>`, gitignore
+     `.env.project.*` when the workDir is inside a git repo, as SKILL.md's
+     rule says):
      1. **Add the names and open the file** (suggested): add the names with
-        empty values and open `<workDir>/.env.local` for the user to type
+        empty values and open `<workDir>/.env.project.<product>` for the user to type
         them, then offer the 1Password update, as testing-knowledge.md,
         "Filling in missing secrets", steps 4 to 6 say. **Later** is fine
         too: the names stay missing and the next check offers it again.
@@ -320,12 +321,9 @@ entirely — a product needs at least one of the two, per `validate_environments
      `environments.md` (one section per environment from the config),
      `rules.md`, `scripts/README.md`, `known-issues/README.md` and
      `data-readiness.md` (the four empty sections). The project
-     skill points to all of them, so none may be missing. Then run
-     `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py
-     init --workdir <workDir>` (the product's and the user's `.env.local`,
-     readable only by the owner) and say which names from `setup.md` the
-     user still has to fill in, and in which file (`env_secrets.py missing
-     --workdir <workDir>`). `setup.md` gets a `project` row for every
+     skill points to all of them, so none may be missing. The two secrets
+     files are created in step 9, once the config is linked (the product's
+     file is named after the config's `product`). `setup.md` gets a `project` row for every
      `emailEnv`, `usernameEnv` and `passwordEnv` from step 4, whose "What
      for" says whose account it is (role and e-mail or username) and the
      config field that uses it. What the user
@@ -336,14 +334,14 @@ entirely — a product needs at least one of the two, per `validate_environments
      directory; another environment file of the same product already has a
      `secrets` block → reuse it and say so). Say in two sentences that the
      product's secrets (every login variable from step 4 and the `project` rows of
-     `setup.md`) live in `<workDir>/.env.local` on each tester's machine, and
+     `setup.md`) live in `<workDir>/.env.project.<product>` on each tester's machine, and
      that the team can keep that file in one 1Password item so a new tester
      gets everything at once. Ask "Skąd nowa osoba w zespole bierze sekrety
      projektu?" (in the user's language):
      - **1Password** (suggested when the product publishes its collection to
        1Password or `op` is installed): one Secure Note item in the team's
-       vault holds the product's `.env.local`; setup pulls it, and changes are
-       pushed back. → `"secrets": {"source": "1password", "onePassword":
+       vault holds the product's secrets file; setup pulls it, and changes are
+       pushed back (that file whole; the user's own tokens never go). → `"secrets": {"source": "1password", "onePassword":
        {"vault": ..., "item": ...}}`.
      - **Ręcznie / manual**: someone hands the values over; `setup.md` says
        who. → `{"source": "manual"}`.
@@ -418,7 +416,7 @@ entirely — a product needs at least one of the two, per `validate_environments
    `passwordEnv` names; `REPLACE_ME` is only for a non-secret value the user
    doesn't know yet. Tell them plainly which fields still need editing and
    which of those names have no value in
-   `<workDir>/.env.local` yet (`env_secrets.py where <NAME>... --workdir <workDir>`).
+   `<workDir>/.env.project.<product>` yet (`env_secrets.py where <NAME>... --workdir <workDir>`).
    The `secrets` block is added in step 7b.
 
 9. **Write the file and link it.** The real file goes to
@@ -432,13 +430,21 @@ entirely — a product needs at least one of the two, per `validate_environments
    - If `~/.claude/environments/<name>.json` is a real file (written before this
      layout), move it into `<workDir>/config/` and replace it with the symlink,
      after showing the user both paths.
-   - If `<workDir>` is inside a git repo, gitignore `config/` and `.env.local`
+   - If `<workDir>` is inside a git repo, gitignore `config/` and `.env.project.*`
      there first (see the rule in SKILL.md), before any secret is written.
+   - **Secrets files** (once the files are linked: the script finds the
+     product, and so the file name, through them): run
+     `python3 -I ~/.claude/skills/configure-project/scripts/env_secrets.py init --workdir <workDir>`.
+     It creates the product's `<workDir>/.env.project.<product>` (e.g.
+     `.env.project.acme`, from the config's `product` in lower case) and
+     your own `~/.claude/environments/.env.local` when missing, readable
+     only by you.
    - **Project secrets** (with `secrets.source` `1password`, once the files
      are linked, since the script finds the product through them):
      - **The item exists** (a teammate set it up): run
        `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py pull --workdir <workDir>`.
-       It writes `.env.local` (mode 600). 1Password is the source of truth:
+       It writes `.env.project.<product>` (mode 600) and skips any personal
+       token it finds in the item (it says which). 1Password is the source of truth:
        a value changed only there is taken; one that also changed here is
        never overwritten: for each name it lists (exit 3), ask which to keep,
        1Password's (suggested) or this machine's, and run it again with

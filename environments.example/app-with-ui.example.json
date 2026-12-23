@@ -9,7 +9,7 @@
       "vault": "Acme QA",
       "item": "QA_AGENT_ACME_ENV_LOCAL"
     },
-    "notes": "Where a tester gets the product's secrets (the values behind every passwordEnv, plus what testing-knowledge/setup.md lists at level project). One block per product: every environment file of the same workDir carries the same one. 'source' is '1password' (one Secure Note item in the team's vault holds the product's .env.local; project_secrets.py pull writes it to <workDir>/.env.local, push updates it), 'manual' (a person hands the values over; setup.md says who) or 'none' (the product has no secrets). The values themselves are never in this file."
+    "notes": "Where a tester gets the product's secrets (the values behind every passwordEnv, plus what testing-knowledge/setup.md lists at level project). One block per product: every environment file of the same workDir carries the same one. 'source' is '1password' (one Secure Note item in the team's vault holds the product's secrets file; project_secrets.py pull writes it to <workDir>/.env.project.<product>, e.g. .env.project.acme, push sends that whole file; your own tokens in ~/.claude/environments/.env.local never go), 'manual' (a person hands the values over; setup.md says who) or 'none' (the product has no secrets). The values themselves are never in this file."
   },
   "sharedRepo": {
     "url": "git@github.com:example-org/qa-knowledge.git",
@@ -29,7 +29,7 @@
   "basicAuth": {
     "usernameEnv": "ACME_STAGING_BASIC_AUTH_USERNAME",
     "passwordEnv": "ACME_STAGING_BASIC_AUTH_PASSWORD",
-    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none. 'usernameEnv' and 'passwordEnv' name the variables in <workDir>/.env.local that hold the username and the password; neither is ever written in this file."
+    "notes": "Server-level gate in front of the whole domain, separate from each surface's own sign-in form — omit this block entirely if the environment has none. 'usernameEnv' and 'passwordEnv' name the variables in <workDir>/.env.project.<product> that hold the username and the password; neither is ever written in this file."
   },
   "surfaces": {
     "app": {
@@ -40,7 +40,7 @@
         "role": "customer",
         "emailEnv": "ACME_STAGING_CUSTOMER_EMAIL",
         "passwordEnv": "ACME_STAGING_CUSTOMER_PASSWORD",
-        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form. 'emailEnv' (or 'usernameEnv' for a username login) and 'passwordEnv' are the names of variables in <workDir>/.env.local (read with env_secrets.py get NAME --workdir <workDir> right before typing them), never the login or the password itself. 'role' (optional) says whose account it is; the variable names come from it: <PRODUCT>_<ENV>_<ROLE>_EMAIL / _PASSWORD, never the surface name."
+        "notes": "Describe anything non-obvious: a pool of valid test IDs instead of one fixed login, a magic-link flow, an OTP step, etc. qa-tester reads this field to know how to fill in the login form. 'emailEnv' (or 'usernameEnv' for a username login) and 'passwordEnv' are the names of variables in <workDir>/.env.project.<product> (read with env_secrets.py get NAME --workdir <workDir> right before typing them), never the login or the password itself. 'role' (optional) says whose account it is; the variable names come from it: <PRODUCT>_<ENV>_<ROLE>_EMAIL / _PASSWORD, never the surface name."
       }
     },
     "backoffice": {

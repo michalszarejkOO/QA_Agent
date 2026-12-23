@@ -20,13 +20,13 @@ request and shows colleagues' pull requests at session start.
 - **Only knowledge is shared**, per product: `domain-knowledge/`,
   `testing-knowledge/`, the project skills listed in `products.json` and
   `project.json`. Never `qa-evidence/`, `api-runs/`, `notes/`, `postman/`,
-  `config/`, `.env.local` or any other file of the working directory.
+  `config/`, `.env.project.<product>` or any other file of the working directory.
 - **No names of products or companies in QA_Agent.** Everything about the
   products comes from the repo's `products.json`.
 - **Secrets never go in.** Every publish checks the files that go out with
   `testing-api/scripts/scan_secrets.py` (plus token patterns in any text
   file), refuses `.env`, `.env.*` and `*.local` files and files over the
-  size limit, and stops on any finding. Secrets live in `.env.local` (see
+  size limit, and stops on any finding. Secrets live in `.env.project.<product>` (see
   [testing-knowledge.md](testing-knowledge.md), "setup.md"); the repo only
   has their names in `setup.md`.
 - **Copy files, never git history.** A project skill's own git history may
@@ -80,7 +80,7 @@ changes nothing for the first.
   to its entry (checking-qa-agent then says it isn't linked yet).
 - `skills`: the project skill folders under `<folder>/skills/` that are
   shared and that joining links into `~/.claude/skills/`.
-- `secrets` (optional): where a tester gets the product's `.env.local`, the
+- `secrets` (optional): where a tester gets the product's `.env.project.<product>`, the
   same block as the product config's `secrets` (names of the vault and item
   only, never a value). Joining writes it into the new product's config
   without asking and, for `1password`, offers to pull the item, so a new
@@ -96,8 +96,8 @@ and goes in with the product's first publish.
 | `domain-knowledge/` | `<folder>/domain-knowledge/` | yes |
 | `testing-knowledge/` | `<folder>/testing-knowledge/` | yes, `known-issues/`, `scripts/`, `sql/`, `files/` included |
 | `skills/<skill>/` | `<folder>/skills/<skill>/` | yes, for the skills in `products.json` |
-| `config/*.json` | `<folder>/project.json` | the shared part: environments, URLs, Jira prefix and site, login variable names (`emailEnv`, `usernameEnv`, `passwordEnv`; the logins and passwords themselves stay in `.env.local`), publish targets, `secrets` (vault and item names), notes. Never: `workDir`, `projectSkill`, `sharedRepo`, `jira.connector`, paths outside the workDir (listed by name in `personalFields`, code repos' remotes in `codeRepos`), any secret-like key |
-| `.env.local`, `.env.*`, `*.local` | none | never |
+| `config/*.json` | `<folder>/project.json` | the shared part: environments, URLs, Jira prefix and site, login variable names (`emailEnv`, `usernameEnv`, `passwordEnv`; the logins and passwords themselves stay in `.env.project.<product>`), publish targets, `secrets` (vault and item names), notes. Never: `workDir`, `projectSkill`, `sharedRepo`, `jira.connector`, paths outside the workDir (listed by name in `personalFields`, code repos' remotes in `codeRepos`), any secret-like key |
+| `.env.project.<product>`, `.env.local`, `.env.*`, `*.local` | none | never |
 | `qa-evidence/`, `api-runs/`, `notes/`, `postman/`, anything else | none | never |
 
 `project.json` is written by the scripts, never by hand: publishing builds it

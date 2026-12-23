@@ -17,8 +17,9 @@ product works as a business. `testing-knowledge/` says how to test it. The
 project skill is only a short map that points to both. Each test run reads
 the parts of both folders that the ticket touches, and at the end proposes
 what it learned, so the next session starts knowing more. Secrets stay in
-two local `.env.local` files (the product's can live in one 1Password item
-for the team). A team shares the two folders, the project skills and the
+two local files: the product's `.env.project.<product>` (it can live in one
+1Password item for the team) and your own `~/.claude/environments/.env.local`
+(never shared). A team shares the two folders, the project skills and the
 product's secret-free config through a git repo, as pull requests; evidence,
 notes, run output and secrets never leave a tester's machine.
 
@@ -32,7 +33,7 @@ notes, run output and secrets never leave a tester's machine.
 3. Secrets: when the product keeps them in 1Password, setup pulls the item
    (`QA_AGENT_<PRODUCT>_ENV_LOCAL`) after your approval; anything still
    missing is listed with where to get it (`testing-knowledge/setup.md`),
-   and Claude offers to add those names to `.env.local` and open the file
+   and Claude offers to add those names to the right file and open it
    for you to type the values (or later).
    Answer the few personal questions (your Atlassian connector, where your
    code repos are).
@@ -193,9 +194,10 @@ The last day each reminder spoke, per product, is kept in
 
 - Two local files, read only through
   `~/.claude/skills/configure-project/scripts/env_secrets.py`:
-  `<workDir>/.env.local` for the product (test-account passwords, API keys)
-  and `~/.claude/environments/.env.local` for the person (their own
-  Bitbucket, GitLab, GitHub, Figma tokens).
+  `<workDir>/.env.project.<product>` for the product (test-account
+  passwords, API keys; e.g. `.env.project.acme`) and
+  `~/.claude/environments/.env.local` for the person (their own
+  Bitbucket, GitLab, GitHub, Figma, Postman tokens, the Jira API token).
 - A product secret's name says whose it is and where:
   `SYSTEM_ENVIRONMENT_WHAT`, e.g. `ACME_STAGE_DB_PASSWORD`,
   `ACME_ALL_SENTRY_TOKEN` (same on every environment). A personal one has no
@@ -210,9 +212,9 @@ The last day each reminder spoke, per product, is kept in
   login and password (`login.emailEnv` or `login.usernameEnv`,
   `login.passwordEnv`, `basicAuth.usernameEnv`, `basicAuth.passwordEnv`),
   never the values; the agent reads each value only when it types it. So a
-  login lives in one place, `.env.local` (and the 1Password item below).
+  login lives in one place, `.env.project.<product>` (and the 1Password item below).
   Migration 023 moved older configs.
-- The product's `.env.local` can be kept in one Secure Note item in the
+- The product's `.env.project.<product>` can be kept in one Secure Note item in the
   team's 1Password vault, named `QA_AGENT_<PRODUCT>_ENV_LOCAL` by default
   (`project_secrets.py`). 1Password is then the source of truth, like the
   published Postman collection:
@@ -223,15 +225,18 @@ The last day each reminder spoke, per product, is kept in
   - a new or changed project secret is pushed back per
     `publishProjectSecrets` (`ask`, `auto`, `never`), after a check that
     nobody changed the item in the meantime;
-  - only names `setup.md` marks `project` go up; the user's own file never
-    does.
+  - that whole file goes up and nothing else; the user's own file never
+    does. A personal token in the project file (setup.md level `user`, or
+    a name like `GITLAB_TOKEN`) stops the push until it moves to the
+    user's file, and pull never writes one into the project file.
 - A missing value is never left as a bare command to run. Whenever names
   have no value (the setup check, the end of an update or of the setup
   wizard, a run stopped at a login, or "uzupełnij sekrety"), Claude lists
   them with what each is for and where to get it, and asks: add the names
   and open the file / later / paste the values here. On a yes,
   `env_secrets.py add-names` writes empty `NAME=` lines into
-  `<workDir>/.env.local` and `env_secrets.py edit` opens it in the text
+  `<workDir>/.env.project.<product>` (or, for a personal token, your own
+  `.env.local`, with `--user`) and `env_secrets.py edit` opens it in the text
   editor; you type the values and save. Claude then checks which are
   filled in (an empty line counts as missing and is never pushed) and,
   for a product kept in 1Password, offers the push per
@@ -249,7 +254,7 @@ The last day each reminder spoke, per product, is kept in
 config without secrets or personal values: environment URLs, the Jira
 prefix and site, the names of the login variables, where the collection is published,
 the 1Password item's name). Never `qa-evidence/`, `api-runs/`, `notes/`,
-`postman/`, `.env.local` or your personal paths and connector names. Jira
+`postman/`, `.env.project.<product>` or your personal paths and connector names. Jira
 already keeps the evidence.
 
 **How it is organised** (contract: `configure-project`
@@ -351,7 +356,7 @@ the same ticket aren't warned about each other.
 - Answer domain questions when reminded, or say "zadaj mi pytania domenowe".
 - Ask "jak działa X" or "co jest powiązane z Y" any time.
 - A missing secret: the agent names it, says where to get it (`setup.md`)
-  and offers to add the name to `.env.local` and open the file; you type
+  and offers to add the name to the right secrets file and open it; you type
   the value, and it goes on to 1Password. Or say "uzupełnij sekrety".
 - Say "udostępnij wiedzę" to publish now, "wyślij paczkę wiedzy" to send
   the knowledge batch, "pobierz wiedzę" to pull now,

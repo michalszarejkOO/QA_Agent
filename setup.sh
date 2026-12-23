@@ -119,7 +119,7 @@ fi
 
 # The 1Password CLI is required once a product publishes its API collection with
 # its environments (which hold tokens) to 1Password (api.publish.target), or keeps
-# its project secrets (.env.local) in a 1Password item (secrets.source).
+# its project secrets (.env.project.<product>) in a 1Password item (secrets.source).
 # configure-project and migrations 006 and 023 install it when that's chosen; this
 # keeps it installed. Setups without such a product (e.g. UI testing only) don't need it.
 needs_op=$(python3 -I - "$ENV_DIR" <<'PY'

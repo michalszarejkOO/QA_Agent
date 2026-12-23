@@ -174,7 +174,7 @@ product-agnostic (see "Generic skills here, project knowledge in the project").
 
 - `environments/` (symlink to `~/.claude/environments/`, in `.gitignore` — never
   commit) — per-product/per-environment config with access details (Basic Auth, test
-  login; passwords only by name, the values sit in the product's `.env.local`, and
+  login; passwords only by name, the values sit in the product's `.env.project.<product>`, and
   the team can share that file through one 1Password item) for pinned staging
   environments, one JSON file per product/env — e.g.
   `acme-staging.json` for tickets with prefix `ACME-*`. Global location = the same
@@ -437,7 +437,7 @@ through its `environments/<product>-<env>.json`:
 
 - **Config** (URLs, repos, collection, Jira connector, and the names of the
   login variables; the logins and passwords themselves are in
-  `<workDir>/.env.local`): the JSON file itself, kept in `<workDir>/config/` and symlinked into `~/.claude/environments/`.
+  `<workDir>/.env.project.<product>`): the JSON file itself, kept in `<workDir>/config/` and symlinked into `~/.claude/environments/`.
 - **Project skill** (`projectSkill`, a folder inside `workDir`, symlinked into
   `~/.claude/skills/<product>`): a short map of the product, where things are,
   the steps before a task and its scripts. It points to the two folders below.

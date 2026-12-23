@@ -3,13 +3,22 @@
 unless asked for one by name.
 
 Two levels, both on this machine only, never in a repo:
-  project  <workDir>/.env.local                          what belongs to one product
+  project  <workDir>/.env.project.<product>              what belongs to one product
                                                          (test account passwords, peppers,
-                                                         environment API keys, DB access)
+                                                         environment API keys, DB access);
+                                                         the only file that goes to the team's
+                                                         1Password item (project_secrets.py)
   user     ~/.claude/environments/.env.local             what belongs to the person and works
            (or under $CLAUDE_CONFIG_DIR)                 in every project (Bitbucket, GitLab,
-                                                         Figma, Postman tokens, the Jira API token
-                                                         jira_assign.py uses)
+                                                         GitHub, Figma, Postman tokens, the Jira
+                                                         API token jira_assign.py uses); never
+                                                         shared, never synced
+
+<product> is the `product` field of the product configs whose workDir is that
+folder, in lower case (Acme -> .env.project.acme), so the file says whose it
+is and doesn't clash with the tested app's own .env.local or .env.<mode>.
+Before migration 033 the project file was <workDir>/.env.local; that old file
+is not read any more (the commands say so when it is still there).
 
 A name is looked up in the project file first, then in the user file, so a
 product can override a personal value (another account for one product).
@@ -33,10 +42,18 @@ Usage:
                                             rows of <workDir>/testing-knowledge/setup.md and the
                                             login variables (emailEnv, usernameEnv, passwordEnv) of
                                             the product configs whose workDir is DIR; exit 1 if any
-  env_secrets.py add-names NAME... --workdir DIR
-                                            appends an empty NAME= line to the project file for each
-                                            name it doesn't have yet (creates the file, mode 600), so
-                                            the user only types the values; never writes a value
+  env_secrets.py add-names NAME... --workdir DIR | --user
+                                            appends an empty NAME= line to the project file (or, with
+                                            --user, to the user file) for each name it doesn't have yet
+                                            (creates the file, mode 600), so the user only types the
+                                            values; never writes a value. `missing` says which file
+                                            each name goes into
+  env_secrets.py move-to-user NAME... --workdir DIR [--replace]
+                                            moves personal names from the project file to the user
+                                            file, values unseen; a name the user file already holds
+                                            with another value is left alone unless --replace
+  env_secrets.py personal --workdir DIR     names in the project file that look personal (setup.md
+                                            level user, or a known personal token name); exit 1 if any
   env_secrets.py edit --workdir DIR | --user    opens the file in the default text editor (macOS
                                             `open -t`, Linux `xdg-open`), creating it when missing
 
@@ -44,9 +61,16 @@ A name with an empty value (NAME=) counts as missing everywhere: get, where
 and missing treat it as absent, and project_secrets.py never pushes it.
 
 Without --workdir only the user file is read: the project level needs the
-product's working directory named explicitly. A .env.local found in the
-current folder or above it is never used, since it can belong to the app
-under test (a Next.js or Vite project keeps its own .env.local).
+product's working directory named explicitly. No env file found in the
+current folder or above it is ever used, since it can belong to the app under
+test (a Next.js or Vite project keeps its own .env.local).
+
+Personal names (`personal`, and project_secrets.py's push guard): a name
+setup.md lists with level `user`, or, without a `project` row, one that
+looks like a personal token: GITHUB_*, GITLAB_*, BITBUCKET_*, FIGMA_*,
+POSTMAN_*, ATLASSIAN_*, JIRA_<SITE>_EMAIL, JIRA_<SITE>_API_TOKEN,
+OP_SERVICE_ACCOUNT_TOKEN. A row with level `project` in setup.md (a shared
+team token on purpose) overrides the pattern.
 
 From Python (a project skill's script):
   sys.path.insert(0, str(Path.home() / ".claude/skills/configure-project/scripts"))
@@ -76,28 +100,101 @@ import subprocess
 import sys
 from pathlib import Path
 
-FILE_NAME = ".env.local"
+USER_FILE_NAME = ".env.local"
+PROJECT_FILE_PREFIX = ".env.project."
+OLD_PROJECT_FILE_NAME = ".env.local"   # the project file's name before migration 033
 SETUP_FILE = Path("testing-knowledge") / "setup.md"
 VALID_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 QUOTES = "\"'"
 
 
+class ProductNotFound(ValueError):
+    """No product config names this working directory, so the project file has no name."""
+
+
 def user_file():
     """The person's own secrets file in the QA_Agent environments folder."""
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
-    return Path(config_dir).expanduser() / "environments" / FILE_NAME
+    return Path(config_dir).expanduser() / "environments" / USER_FILE_NAME
+
+
+def file_part(product):
+    """The product name as it appears in the file name: lower case, letters, digits, '_' and '-' only."""
+    text = re.sub(r"[^a-z0-9_-]+", "-", str(product).strip().lower()).strip("-")
+    return text
+
+
+def project_file_name(product):
+    """.env.project.<product> for one product name (Acme -> .env.project.acme)."""
+    part = file_part(product)
+    if not part:
+        raise ProductNotFound(f"{product!r} can't be used in a file name")
+    return PROJECT_FILE_PREFIX + part
+
+
+def product_of(workdir):
+    """The `product` of the configs whose workDir is this folder; an error when none or several differ."""
+    products = []
+    for _path, data in product_configs(workdir):
+        product = data.get("product")
+        if isinstance(product, str) and product.strip() and product not in products:
+            products.append(product)
+    if not products:
+        raise ProductNotFound(f"no product config in {environments_dir()} has workDir {workdir} and a "
+                              "'product' field, so its secrets file has no name (.env.project.<product>)")
+    if len({file_part(product) for product in products}) > 1:
+        raise ProductNotFound(f"the configs with workDir {workdir} name different products "
+                              f"({', '.join(products)}); one working directory holds one product")
+    return products[0]
 
 
 def project_file(workdir=None):
-    """The product's secrets file, <workdir>/.env.local; None without a workdir.
+    """The product's secrets file, <workdir>/.env.project.<product>; None without a workdir.
 
-    There is no search from the current folder: the nearest .env.local can be
-    the tested app's own file, so the project level is read only when the
-    caller names the product's working directory.
+    There is no search from the current folder: the nearest env file can be
+    the tested app's own, so the project level is read only when the caller
+    names the product's working directory. Raises ProductNotFound when no
+    product config has that workDir.
     """
     if not workdir:
         return None
-    return Path(str(workdir)).expanduser() / FILE_NAME
+    return Path(str(workdir)).expanduser() / project_file_name(product_of(workdir))
+
+
+def old_project_file(workdir):
+    """<workdir>/.env.local, the project file's name before migration 033."""
+    return Path(str(workdir)).expanduser() / OLD_PROJECT_FILE_NAME
+
+
+def old_file_note(workdir):
+    """A note when only the old <workdir>/.env.local exists, or None.
+
+    The old file is never read: it can be the tested app's own file, so only
+    the update (migration 033) decides whether it is QA_Agent's and renames it.
+    """
+    if not workdir:
+        return None
+    old = old_project_file(workdir)
+    new = project_file(workdir)
+    if not old.is_file() or new.exists():
+        return None
+    return (f"note: {old} is not read: the product's secrets file is now {new.name}. If {old.name} holds "
+            f"QA_Agent's secrets, run the update (in Claude: \"update QA_Agent\", migration 033 renames it); "
+            f"if it is the app's own file, create the new one with: env_secrets.py init --workdir {workdir}")
+
+
+NOTE_OLD_FILE = True   # a caller that reports the old file itself (check_setup.py) turns this off
+_NOTED = set()
+
+
+def note_old_file(workdir):
+    """Prints old_file_note on stderr, once per working directory and process."""
+    if not NOTE_OLD_FILE or not workdir or str(workdir) in _NOTED:
+        return
+    _NOTED.add(str(workdir))
+    note = old_file_note(workdir)
+    if note:
+        print(note, file=sys.stderr)
 
 
 def parse_line(raw):
@@ -159,12 +256,15 @@ def replace_values(text, changes):
 
     changes maps NAME to its new value, or to None to remove the name. A name
     already in the file is changed on its own line; a new one is appended.
+    A second line of a changed name is dropped, so the value is unambiguous.
     Comments, blank lines and the order of the other lines stay.
     """
     remaining = dict(changes)
     lines = []
     for raw in text.splitlines():
         parsed = parse_line(raw)
+        if parsed is not None and parsed[0] in changes and parsed[0] not in remaining:
+            continue
         if parsed is None or parsed[0] not in remaining:
             lines.append(raw)
             continue
@@ -192,6 +292,7 @@ def write_private(path, text):
 def levels(workdir=None):
     """The two files in lookup order, as (level, path, values)."""
     project = project_file(workdir)
+    note_old_file(workdir)
     user = user_file()
     return [("project", project, parse(project)), ("user", user, parse(user))]
 
@@ -300,6 +401,21 @@ def login_variables(node, prefix=""):
     return found
 
 
+def product_configs(workdir):
+    """(path, data) of every product config whose workDir is this folder, sorted by file name."""
+    found = []
+    for path in sorted(environments_dir().glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("workDir"), str) or not data["workDir"]:
+            continue
+        if same_folder(data["workDir"], workdir):
+            found.append((path, data))
+    return found
+
+
 def config_login_names(workdir):
     """(name, where it is used) for the login variables of every product config with this workDir.
 
@@ -307,18 +423,94 @@ def config_login_names(workdir):
     One entry per name: a name used by several configs lists each use.
     """
     uses = {}
-    for path in sorted(environments_dir().glob("*.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict) or not data.get("workDir"):
-            continue
-        if not same_folder(data["workDir"], workdir):
-            continue
+    for path, data in product_configs(workdir):
         for field, name in login_variables(data):
             uses.setdefault(name, []).append(f"{path.name} {field}")
     return [(name, ", ".join(places)) for name, places in uses.items()]
+
+
+PERSONAL_PATTERNS = (
+    (re.compile(r"^(GITHUB|GITLAB|BITBUCKET|FIGMA|POSTMAN|ATLASSIAN)_"), "a personal Git host, Figma, Postman or Atlassian token"),
+    (re.compile(r"^JIRA_[A-Z0-9_]+_(EMAIL|API_TOKEN)$"), "your own Jira sign-in (jira_assign.py)"),
+    (re.compile(r"^OP_SERVICE_ACCOUNT_TOKEN$"), "a 1Password service account token"),
+)
+
+
+def setup_levels(workdir):
+    """NAME -> level from setup.md's Secrets table ({} when there is no setup.md)."""
+    return dict(setup_rows(workdir) or [])
+
+
+def personal_reason(name, levels_by_name):
+    """Why a name belongs in the user file, or None when it may sit in the project file.
+
+    setup.md decides first: level user is personal, level project is not (a
+    team token shared on purpose). Without a row, a known personal token name
+    is personal.
+    """
+    level = levels_by_name.get(name)
+    if level == "user":
+        return "setup.md level user"
+    if level == "project":
+        return None
+    for pattern, reason in PERSONAL_PATTERNS:
+        if pattern.match(name):
+            return reason
+    return None
+
+
+def personal_names(names, workdir):
+    """{name: why it is personal} for the names that belong in the user file, never in the project file."""
+    levels_by_name = setup_levels(workdir)
+    found = {}
+    for name in names:
+        reason = personal_reason(name, levels_by_name)
+        if reason:
+            found[name] = reason
+    return found
+
+
+def target_level(name, levels_by_name):
+    """Which file a missing name goes into: user for personal names, project otherwise."""
+    if personal_reason(name, levels_by_name):
+        return "user"
+    return "project"
+
+
+def move_to_user(names, workdir, replace=False):
+    """Moves names from the project file to the user file without showing a value.
+
+    Returns (moved, conflicts, absent): a name the user file already holds
+    with another value is a conflict and stays where it is unless replace is
+    set; a name with the same value there is only removed from the project file.
+    """
+    project = project_file(workdir)
+    project_text = project.read_text(encoding="utf-8") if project.is_file() else ""
+    project_values = parse_text(project_text)
+    user = user_file()
+    user_text = user.read_text(encoding="utf-8") if user.is_file() else HEADER
+    user_values = parse_text(user_text)
+    moved, conflicts, absent = [], [], []
+    to_user = {}
+    from_project = {}
+    for name in names:
+        if name not in project_values:
+            absent.append(name)
+            continue
+        value = project_values[name]
+        current = user_values.get(name)
+        if current and value and current != value and not replace:
+            conflicts.append(name)
+            continue
+        if value and current != value:
+            to_user[name] = value
+        from_project[name] = None
+        moved.append(name)
+    if to_user or not user.is_file():
+        write_private(user, replace_values(user_text, to_user))
+    if from_project:
+        write_private(project, replace_values(project_text, from_project))
+    return moved, conflicts, absent
 
 
 def needed_names(workdir):
@@ -415,7 +607,7 @@ def main(argv):
         if value is None:
             project = project_file(workdir)
             if project is None:
-                project_text = "a project .env.local (pass --workdir DIR to read it)"
+                project_text = "a project .env.project.<product> (pass --workdir DIR to read it)"
             else:
                 project_text = str(project)
             print(f"{names[0]} is in neither {project_text} nor {user_file()}; "
@@ -461,6 +653,10 @@ def main(argv):
             target = user_file()
         elif workdir:
             target = project_file(workdir)
+            reason = personal_names([name], workdir).get(name)
+            if reason:
+                sys.exit(f"{name} is personal ({reason}): it goes into your own file, which is never "
+                         f"shared. Run: env_secrets.py set {name} --user")
         else:
             sys.exit("set needs --workdir DIR (project file) or --user (your own file)")
         value = read_secret_input(name)
@@ -486,14 +682,33 @@ def main(argv):
         if not missing_names:
             print(f"all {len(needed)} name(s) are set")
             return 0
+        levels_by_name = setup_levels(workdir)
+        files = {"project": project_file(workdir), "user": user_file()}
         for name, why in missing_names:
-            print(f"{name}: missing ({why})")
+            level = target_level(name, levels_by_name)
+            print(f"{name}: missing, goes into the {level} file {files[level]} ({why})")
+        project_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "project"]
+        user_names = [name for name, _why in missing_names if target_level(name, levels_by_name) == "user"]
+        if project_names:
+            print(f"add them: env_secrets.py add-names {' '.join(project_names)} --workdir {workdir}")
+        if user_names:
+            print(f"add them: env_secrets.py add-names {' '.join(user_names)} --user")
         return 1
 
     if command == "add-names":
-        if not workdir or not names:
-            sys.exit("usage: env_secrets.py add-names NAME... --workdir DIR")
-        target = project_file(workdir)
+        to_user_file = "--user" in names
+        names = [name for name in names if name != "--user"]
+        if not names or (not workdir and not to_user_file):
+            sys.exit("usage: env_secrets.py add-names NAME... --workdir DIR | add-names NAME... --user")
+        if to_user_file:
+            target = user_file()
+        else:
+            target = project_file(workdir)
+            personal = personal_names(names, workdir)
+            if personal:
+                listed = ", ".join(f"{name} ({why})" for name, why in sorted(personal.items()))
+                sys.exit(f"personal, they go into your own file, not the project's: {listed}. "
+                         f"Run: env_secrets.py add-names {' '.join(sorted(personal))} --user")
         try:
             added, already = add_names(names, target)
         except ValueError as error:
@@ -521,8 +736,44 @@ def main(argv):
         print(f"opened with {opened_with}: {target}")
         return 0
 
-    sys.exit(f"unknown command: {command} (get, where, names, init, set, missing, add-names, edit)")
+    if command == "move-to-user":
+        replace = "--replace" in names
+        names = [name for name in names if name != "--replace"]
+        if not workdir or not names:
+            sys.exit("usage: env_secrets.py move-to-user NAME... --workdir DIR [--replace]")
+        try:
+            moved, conflicts, absent = move_to_user(names, workdir, replace)
+        except ValueError as error:
+            sys.exit(str(error))
+        for name in moved:
+            print(f"moved: {name} (now only in {user_file()})")
+        for name in conflicts:
+            print(f"not moved: {name} (your own file already holds another value; keep yours with "
+                  f"`edit --workdir` and delete the line, or take the project's with --replace)")
+        for name in absent:
+            print(f"not in the project file: {name}")
+        return 1 if conflicts else 0
+
+    if command == "personal":
+        if not workdir:
+            sys.exit("usage: env_secrets.py personal --workdir DIR")
+        project = project_file(workdir)
+        found = personal_names(parse(project), workdir)
+        if not found:
+            print(f"no personal names in {project}")
+            return 0
+        for name, why in sorted(found.items()):
+            print(f"{name}: personal ({why}), belongs in {user_file()}")
+        print(f"move them (values stay unseen): env_secrets.py move-to-user {' '.join(sorted(found))} "
+              f"--workdir {workdir}")
+        return 1
+
+    sys.exit(f"unknown command: {command} (get, where, names, init, set, missing, add-names, "
+             "move-to-user, personal, edit)")
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except ProductNotFound as error:
+        sys.exit(str(error))

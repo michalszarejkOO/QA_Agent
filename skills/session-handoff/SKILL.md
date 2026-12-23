@@ -83,7 +83,8 @@ evidence and notes.
 3. Rules: only what the conversation actually established, never a guess
    written as a fact. Absolute paths and full links. No secrets (tokens,
    passwords, API keys): name the variable (`env_secrets.py` reads it from
-   `.env.local`) or point to the product config instead. Short, about
+   `.env.project.<product>` or your own `.env.local`) or point to the
+   product config instead. Short, about
    80 lines at most; details stay in the files it points to.
 4. In the chat: the file's path on its own line, then the two steps, each on
    its own line: `/clear`, and `kontynuuj ABC-123` (with the real key).

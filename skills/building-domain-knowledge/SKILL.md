@@ -166,16 +166,54 @@ came up. A subagent can't write; it returns the findings and the main
 conversation applies them.
 
 In the main conversation, at the end of the run (after the testing-knowledge lines,
-see `configure-project` `references/preferences.md`, "After a test run"), split
-the findings in two:
+see `configure-project` `references/preferences.md`, "After a test run"), first
+filter the findings by the product config's `domainKnowledge` (the same rules
+as the first build, [references/bootstrap.md](./references/bootstrap.md),
+"Which sources count"; missing block = the defaults), then split what is left
+in two.
+
+**0. Which findings count.** The ticket under test usually hasn't passed QA
+yet, and a test branch can hold untested code, so:
+
+- **The ticket's own AC.** Read the ticket's current status (read-only). It
+  counts as an intended source only when the ticket is in the set `tickets`
+  allows: `passed-qa`, in one of `passedStatuses` or Jira's done category;
+  `done`, in the done category; `all`, any status. Otherwise a finding whose
+  only intended source is this ticket (or another ticket outside the set)
+  writes nothing now. Park all such findings of the run as **one** open
+  question for the ticket, with `- Waits for: ABC-123 (passes QA)`, listing
+  each finding's line and its intended text, so the reminder brings them
+  back once the ticket passes ("Waits for" below). A finding whose intended
+  side the spec or a counted ticket already states isn't parked: the
+  ticket's AC is then only a second mention, not the source.
+- **Observed behaviour** (`observed:` from this run) is the actual side and
+  counts in every mode: it can confirm a counted intended source, and a
+  difference from the notes, the spec or a counted ticket is a question
+  (A below). A difference only from this not-yet-counted ticket's AC is a
+  test result for the ticket, not a domain question: it's already in the
+  run's report.
+- **Code** (`{code: ...}` sources, PR diffs):
+  - `verify` (default): names (entities, statuses, endpoints, routes,
+    roles) are taken as they are. Behaviour read from code is only a second
+    source for a fact the spec or a counted ticket states; code that
+    disagrees with such a fact is a question (A); code alone never makes a
+    fact, so a finding backed only by code is dropped and listed as
+    "code only, not written".
+  - `names-only`: keep names, drop every behaviour finding whose only
+    support is code, and strip `{code: ...}` from the rest.
+  - `off`: strip `{code: ...}` from every finding and drop the ones left
+    with no source.
+
+Say in one line what the filter left out ("3 findings wait for ABC-123 to
+pass QA, 1 code-only finding not written"), then split the rest:
 
 **A. Need a decision** (the list in "Always ask" below): asked always, whatever
 `updateDomainKnowledge` says, one question per finding, before anything else
 from this section is written.
 
 **B. Need no decision**: the actual side agrees with an intended source the
-note or the ticket already has (`confirms`, or a new fact whose `intended`
-line quotes the same), a new "Where in the app" line, a new relation both
+note or a counted ticket already has (`confirms`, or a new fact whose `intended`
+line quotes the same, after step 0), a new "Where in the app" line, a new relation both
 sides already state, a ticket for "Tested in". For these read
 `updateDomainKnowledge`:
 

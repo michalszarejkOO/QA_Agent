@@ -17,7 +17,7 @@ It also rejects login data written into a config: a `password` key anywhere,
 and an `email` or `username` in a `login` or `basicAuth` block (e.g.
 `surfaces.<surface>.login.email`, `basicAuth.username`). The config names the
 variable instead (`passwordEnv`, `emailEnv`, `usernameEnv`), and the value
-lives in the product's <workDir>/.env.local (migration 023 moves old ones). And it checks
+lives in the product's <workDir>/.env.project.<product> (migration 023 moves old ones). And it checks
 the product-level `secrets` block (where the project secrets come from), which
 every config of one working directory must carry the same, and the same for
 the `sharedRepo` block (the product's link to a team knowledge repo).
@@ -229,10 +229,10 @@ def check_product_config(data, connectors):
         has_username = isinstance(ba, dict) and ("usernameEnv" in ba or "username" in ba)
         has_password = isinstance(ba, dict) and ("passwordEnv" in ba or "password" in ba)
         if not has_username or not has_password:
-            errors.append("'basicAuth' needs 'usernameEnv' and 'passwordEnv' (variables in <workDir>/.env.local)")
+            errors.append("'basicAuth' needs 'usernameEnv' and 'passwordEnv' (variables in <workDir>/.env.project.<product>)")
 
     for path, key in plaintext_login_paths(data):
-        errors.append(f"'{path}' holds login data in the config; it belongs in <workDir>/.env.local, "
+        errors.append(f"'{path}' holds login data in the config; it belongs in <workDir>/.env.project.<product>, "
                       f"with '{LOGIN_KEYS[key]}' naming it here. Run 'update QA_Agent' (migration 023)")
     for path, name in login_env_fields(data):
         if not isinstance(name, str) or not VALID_ENV_NAME.match(name):
@@ -399,7 +399,7 @@ def secrets_disagreements(products, field="secrets"):
     """Config files of one working directory whose `field` blocks differ, as error lines per file.
 
     products: (file name, data) pairs. The "secrets" and "sharedRepo" blocks are
-    per product (one .env.local and one team repo link per working directory),
+    per product (one .env.project.<product> and one team repo link per working directory),
     so every environment file of it carries the same one.
     """
     by_workdir = {}

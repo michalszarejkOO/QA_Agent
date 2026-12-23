@@ -1,6 +1,6 @@
 ---
 name: sharing-qa-projects
-description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and the secret-free project.json. A separate clone only sends and fetches; files are copied, the workDir is never the repo. Connects a product to a repo, joins a colleague's product from products.json, creates a team repo, publishes changes as a pull request after the user's yes (secret, name and size check first), one task or a batch, pulls colleagues' changes at session start and before a task, offers their open pull requests for review, merges log.md and open-questions.md by itself and stops on any other file changed on both sides until the user decides. Evidence, notes, personal values, .env.local and local configs never leave the machine.
+description: Shares a product's knowledge with the team through a team knowledge repo on any git host - domain-knowledge, testing-knowledge, the project skills and the secret-free project.json. A separate clone only sends and fetches; files are copied, the workDir is never the repo. Connects a product to a repo, joins a colleague's product from products.json, creates a team repo, publishes changes as a pull request after the user's yes (secret, name and size check first), one task or a batch, pulls colleagues' changes at session start and before a task, offers their open pull requests for review, merges log.md and open-questions.md by itself and stops on any other file changed on both sides until the user decides. Evidence, notes, personal values, secrets files and local configs never leave the machine.
 when_to_use: "Trigger on: 'podłącz repo zespołu', 'connect the team knowledge repo', 'załóż repo wiedzy zespołu', 'create the team knowledge repo', 'dołącz do projektu z repo zespołu', 'udostępnij wiedzę', 'publish the knowledge', 'wyślij paczkę wiedzy', 'send the knowledge batch', 'pobierz wiedzę', 'pull the knowledge', 'przejrzyj PR-y z wiedzą', 'review colleagues knowledge pull requests', the team-repo step of configure-project, a session-start note about the team knowledge repo, the end of a ticket run that changed the knowledge. Do NOT trigger for the QA_Agent repo itself (updating-qa-agent), product code repos, the product's 1Password secrets (configure-project, project_secrets.py) or publishing an API collection (testing-api)."
 ---
 
@@ -19,7 +19,7 @@ workDir (where the agent works)        team repo clone (only to send and fetch)
   testing-knowledge/  <-- copy -->       acme/testing-knowledge/
   skills/acme/        <-- copy -->       acme/skills/acme/
   config/*.json       <- project.json ->  acme/project.json
-  qa-evidence/ notes/ .env.local          (never)
+  qa-evidence/ notes/ .env.project.*      (never)
                                          products.json, README.md, .gitignore
 ```
 
@@ -141,7 +141,7 @@ output:
   where, then write the path into the config.
 - `secrets: 1Password item ...`: offer `project_secrets.py pull --workdir W`
   (configure-project), which brings every project secret at once.
-- `still missing in .env.local`: list the names with where to get each, from
+- `still missing`: list the names with the file each goes into and where to get it, from
   `testing-knowledge/setup.md`.
 - **No `domainKnowledge` in the team's `project.json`** and the product has
   a `jira` block: ask configure-project references/product-config.md step
@@ -183,7 +183,7 @@ batch"):
      yet; pull (and settle conflicts) first.
    - Exit 4: the check found a secrets file, a file over the size limit or
      a possible secret (`file:line`, never the value). Show it; the user
-     fixes the file (a value goes to `.env.local`, `setup.md` names it).
+     fixes the file (a value goes to `.env.project.<product>`, `setup.md` names it).
 2. Ask "Publish these N files as a pull request to BRANCH?" (with a batch:
    "... from ABC-101, ABC-102, ABC-104 ..."). On a yes run it without
    `--dry-run`. Show the pull request link, or the link to open it by hand

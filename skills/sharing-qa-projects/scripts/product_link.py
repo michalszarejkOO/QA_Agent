@@ -61,7 +61,7 @@ MACHINE_KEYS = {"workDir", "projectSkill", "sharedRepo"}
 PERSONAL_PATHS = {"jira.connector"}
 # A key whose value would be a secret (passwordEnv, a variable name, is fine).
 SECRET_KEY = re.compile(r"(password|passwd|secret|token|api_?key|cookie|otp)$", re.IGNORECASE)
-# Login data lives in <workDir>/.env.local; a config names it with these keys.
+# Login data lives in <workDir>/.env.project.<product>; a config names it with these keys.
 LOGIN_ENV_KEYS = ("passwordEnv", "emailEnv", "usernameEnv")
 # A plain e-mail or username in these blocks is login data an old config still
 # holds (migration 023 moves it): never shared, listed as personal.
@@ -592,8 +592,8 @@ def apply_project_json(workdir, project, link, skills):
             if value is not None:
                 set_dotted(new, dotted, value)
             elif old_path is None and is_login_value(dotted):
-                # A colleague's config still holds this login; here it goes to .env.local.
-                asks.append(f"{dotted} (login data: save it in .env.local and name it here with "
+                # A colleague's config still holds this login; here it goes to the project secrets file.
+                asks.append(f"{dotted} (login data: save it in .env.project.<product> and name it here with "
                             f"{dotted.split('.')[-1]}Env)")
             elif old_path is None:
                 set_dotted(new, dotted, REPLACE_ME)

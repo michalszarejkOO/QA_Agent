@@ -1,6 +1,6 @@
 ---
 name: checking-qa-agent
-description: Read-only health check of a QA_Agent install — skills and agent links, git hooks, pending migrations, product configs (paths, working directories, project skills, REPLACE_ME values, passwords left in configs, secret names not set, where project secrets come from), Playwright/playwright-video/maestro MCP registration, required tools (git, python, node, ffmpeg, agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product uses 1Password), product files outside their working directories, product names left in the repo, the auto-compact window against the recommended 350k, the update-check settings, whether its hook is registered and QA_Agent changes not pulled yet, and, live, whether every Jira site in atlassian-connectors.json is reachable through an Atlassian MCP server in this session, and .env.local against the 1Password item. Prints one report with FAIL/WARN/OK/INFO and the exact command to fix each problem; never installs or changes anything. Runs at the end of configure-project and updating-qa-agent ("post setup"), and on request.
+description: Read-only health check of a QA_Agent install — skills and agent links, git hooks, pending migrations, product configs (paths, working directories, project skills, REPLACE_ME values, passwords left in configs, secret names not set, where project secrets come from), Playwright/playwright-video/maestro MCP registration, required tools (git, python, node, ffmpeg, agent-device, Xcode/adb, the agent-device iOS signing vars, the 1Password CLI when a product uses 1Password), product files outside their working directories, product names left in the repo, the auto-compact window against the recommended 350k, the update-check settings, whether its hook is registered and QA_Agent changes not pulled yet, and, live, whether every Jira site in atlassian-connectors.json is reachable through an Atlassian MCP server in this session, and project secrets against 1Password. Prints one report with FAIL/WARN/OK/INFO and the exact command to fix each problem; never installs or changes anything. Runs at the end of configure-project and updating-qa-agent ("post setup"), and on request.
 when_to_use: "Trigger on: 'sprawdź setup', 'sprawdź QA_Agent', 'post setup', 'czy wszystko działa', 'check QA_Agent', 'check my setup', 'doctor', 'is the QA agent set up correctly', as the last step of configure-project or updating-qa-agent, or when a run fails in a way that looks like setup (missing tool, MCP server, Jira site, config path). Do NOT trigger to fix anything — it only reports; fixing is the user's call (or updating-qa-agent / configure-project)."
 ---
 
@@ -41,9 +41,9 @@ fixes it, and the user decides.
    variable names not set). Say first that 1Password may ask for approval, then for each such
    working directory run, in one shell command:
    `python3 -I ~/.claude/skills/configure-project/scripts/project_secrets.py status --workdir <workDir>`
-   It reads the item and compares it with `<workDir>/.env.local`, names only,
+   It reads the item and compares it with `<workDir>/.env.project.<product>`, names only,
    and changes nothing (not even its sync record). Report per product:
-   - **OK** `<product>`: `.env.local` matches the item `<item>`.
+   - **OK** `<product>`: `.env.project.<product>` matches the item `<item>`.
    - **WARN** `<product>`: behind the item (the names after "behind
      1Password"). Fix: `project_secrets.py pull --workdir <workDir>` (asks
      before overwriting a value that differs).
@@ -51,6 +51,12 @@ fixes it, and the user decides.
      1Password yet"), or the item doesn't exist yet. Fix:
      `project_secrets.py push --workdir <workDir>` after a look at
      `--dry-run`.
+   - **WARN** `<product>`: personal names in the item (lines "personal name in
+     the 1Password item"): someone pushed a personal token before this
+     guard. Fix: remove them from the item in the 1Password app; each tester
+     keeps their own in `~/.claude/environments/.env.local`.
+   - **WARN** `<product>`: "push stops: personal names" in the project file.
+     Fix: the `env_secrets.py move-to-user` command it prints.
    - **WARN** the command failed (exit 2): 1Password not reachable; show its
      one-line error.
    Never run pull or push here; this skill only reports.

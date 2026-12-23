@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keeps a product's <workDir>/.env.local in step with one item in the team's
+"""Keeps a product's <workDir>/.env.project.<product> in step with one item in the team's
 1Password vault, so a new tester gets every project secret at once. Never
 prints a value: every report names variables only.
 
@@ -8,27 +8,34 @@ file of the product carries the same block):
 
   "secrets": { "source": "1password", "onePassword": { "vault": "Acme QA", "item": "QA_AGENT_ACME_ENV_LOCAL" } }
 
-  source  1password  one Secure Note item holds the product's .env.local as a file
+  source  1password  one Secure Note item holds the product's secrets as a file
           manual     a person hands the values over; testing-knowledge/setup.md says who
           none       the product has no secrets
 
-Only the product's file ever goes to 1Password, never the user's own
-~/.claude/environments/.env.local. When testing-knowledge/setup.md exists,
-only the names it lists with level `project` are pushed; the others stay on
-this machine and are listed.
+The file inside the item is still called .env.local (its name from before
+migration 033), so testers on an older QA_Agent keep pulling the same item;
+on this machine it lives in <workDir>/.env.project.<product>.
+
+Only the product's file goes to 1Password, whole, never the user's own
+~/.claude/environments/.env.local (sync, push and pull never touch it).
+Guard: a personal name in the project file (setup.md level user, or a known
+personal token name, see env_secrets.py "Personal names") stops the push,
+with the command that moves it to the user file. Pull never writes such a
+name into the project file and says so; status lists the ones already in
+the item.
 
 Usage:
   project_secrets.py source --workdir DIR
       prints the source (and vault and item) from the product config
   project_secrets.py status --workdir DIR
-      compares .env.local with the 1Password item, names only; changes nothing
+      compares .env.project.<product> with the 1Password item, names only; changes nothing
   project_secrets.py pull --workdir DIR [--onepassword NAME]... [--local NAME]...
-      writes the item's values into .env.local (mode 600); 1Password is the
+      writes the item's values into .env.project.<product> (mode 600); 1Password is the
       source of truth: a value changed only in 1Password since the last sync
       is taken, one changed on this machine too is never overwritten without
       a decision
   project_secrets.py push --workdir DIR [--onepassword NAME]... [--local NAME]... [--dry-run]
-      writes this machine's project values into the item (creates it if missing);
+      writes this machine's project file into the item (creates it if missing);
       a name changed in 1Password since this machine last synced needs a decision
   project_secrets.py configure --workdir DIR --source 1password|manual|none [--vault V --item I] [--dry-run]
       writes the "secrets" block into every product config of that working directory
@@ -75,7 +82,7 @@ META_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "pos
 OP_WRAPPER = SCRIPTS.parent.parent / "testing-api" / "scripts" / "op.sh"
 
 SOURCES = ("1password", "manual", "none")
-REMOTE_FILE = ".env.local"
+REMOTE_FILE = ".env.local"   # the file's name inside the item, kept from before migration 033 so older installs still pull
 REMOTE_FILE_ASSIGNMENT = "\\.env\\.local[file]"   # dots escaped, or op reads them as section separators
 
 EXIT_OK = 0
@@ -143,10 +150,14 @@ class SyncBase:
 
 @dataclass
 class NameState:
-    """One variable: how it compares, and what pull and push would do with it."""
+    """One variable: how it compares, and what pull and push would do with it.
+
+    personal holds why the name belongs in the user's own file (empty when it
+    doesn't): pull skips it, push stops on it.
+    """
     name: str
     state: str
-    pushable: bool
+    personal: str
     pull_action: str = ""
     push_action: str = ""
 
@@ -211,23 +222,9 @@ def require_onepassword(settings):
         raise ProjectSecretsError("secrets.onePassword needs 'vault' and 'item'")
 
 
-def pushable_names(settings, local_values):
-    """(names that may go to 1Password, {name: why it stays here}) from setup.md's levels."""
-    rows = env_secrets.setup_rows(settings.workdir)
-    if rows is None:
-        return set(local_values), {}
-    levels = dict(rows)
-    allowed = set()
-    held_back = {}
-    for name in local_values:
-        level = levels.get(name)
-        if level == "project":
-            allowed.add(name)
-        elif level is None:
-            held_back[name] = "no row in testing-knowledge/setup.md; add one (level project) to share it"
-        else:
-            held_back[name] = f"level {level} in setup.md, stays on this machine"
-    return allowed, held_back
+def personal_in(settings, names):
+    """{name: why it is personal} for the names that belong in the user's own file."""
+    return env_secrets.personal_names(names, settings.workdir)
 
 
 # ---------------------------------------------------------------- 1Password
@@ -262,7 +259,7 @@ def item_details(vault, item_id):
 
 
 def download_text(vault_id, item_id, scratch):
-    """The text of the item's .env.local file, read through a private scratch file."""
+    """The text of the item's file (called .env.local in the item), read through a private scratch file."""
     target = scratch / "downloaded.env"
     reference = f"op://{vault_id}/{item_id}/{REMOTE_FILE}"
     run_op(["read", reference, "--out-file", str(target), "--force"], "downloading .env.local")
@@ -297,7 +294,7 @@ def read_remote(settings, scratch):
 def item_notes(settings):
     """The item's notes: what it is and where its file goes, never a value."""
     return (f"QA_Agent project secrets for {settings.product}: the attached .env.local belongs in the "
-            f"product's working directory as .env.local (project_secrets.py pull puts it there). "
+            f"product's working directory as {local_file(settings).name} (project_secrets.py pull puts it there). "
             f"What each name is for and where it comes from: testing-knowledge/setup.md. "
             f"Personal tokens never go here.")
 
@@ -435,17 +432,19 @@ PUSH_ACTIONS = {
 def compare(settings, local_values, remote, base):
     """One NameState per name on either side, sorted by name."""
     remote_values = remote.values if remote is not None else {}
-    allowed, _held_back = pushable_names(settings, local_values)
+    names = set(local_values) | set(remote_values)
+    personal = personal_in(settings, names)
     states = []
-    for name in sorted(set(local_values) | set(remote_values)):
+    for name in sorted(names):
         state = compare_one(name, local_values.get(name), remote_values.get(name), base)
-        pushable = name in allowed or name not in local_values
-        entry = NameState(name=name, state=state, pushable=pushable,
+        entry = NameState(name=name, state=state, personal=personal.get(name, ""),
                           pull_action=PULL_ACTIONS[state], push_action=PUSH_ACTIONS[state])
-        if not pushable:
-            entry.push_action = "stays on this machine"
-            if state == NEW_LOCAL:
-                entry.pull_action = "keep"
+        if entry.personal:
+            entry.pull_action = "skip (personal, not written into the project file)"
+            if name in local_values:
+                entry.push_action = "stops the push (move it to your own file)"
+            else:
+                entry.push_action = "left as it is"
         states.append(entry)
     return states
 
@@ -503,7 +502,26 @@ def describe_base(base, remote):
 # ---------------------------------------------------------------- commands
 
 def local_file(settings):
-    return settings.workdir / env_secrets.FILE_NAME
+    """<workDir>/.env.project.<product>, the only file pull writes and push sends."""
+    env_secrets.note_old_file(settings.workdir)
+    return env_secrets.project_file(settings.workdir)
+
+
+def print_personal_local(found, workdir):
+    """The personal names in the project file and the command that moves them (never a value)."""
+    for name, why in sorted(found.items()):
+        print(f"  personal: {name} ({why})")
+    print(f"They belong in your own {env_secrets.user_file()}, which is never shared. Move them (values "
+          f"stay unseen): python3 -I {SCRIPTS / 'env_secrets.py'} move-to-user {' '.join(sorted(found))} "
+          f"--workdir {workdir}")
+
+
+def print_personal_remote(found, settings):
+    """The personal names found in the 1Password item: they don't belong in the team's item."""
+    for name, why in sorted(found.items()):
+        print(f"personal name in the 1Password item: {name} ({why}); pull doesn't write it here. Remove it "
+              f"from {settings.item!r} in the 1Password app (whoever added it keeps it in their own "
+              f"{env_secrets.user_file().name})")
 
 
 def command_source(settings):
@@ -531,15 +549,19 @@ def command_status(settings, scratch):
     states = compare(settings, local_values, remote, base)
     print(f"\nNames ({local_file(settings)} vs 1Password):")
     print_states(states)
-    behind = [entry.name for entry in states if entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD, CHANGED_ON_BOTH)]
+    behind = [entry.name for entry in states
+              if not entry.personal and entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD, CHANGED_ON_BOTH)]
     ahead = [entry.name for entry in states
-             if entry.pushable and entry.state in (NEW_LOCAL, CHANGED_LOCALLY, CHANGED_ON_BOTH)]
+             if not entry.personal and entry.state in (NEW_LOCAL, CHANGED_LOCALLY, CHANGED_ON_BOTH)]
     print()
     print(f"behind 1Password: {', '.join(behind) if behind else 'no'}")
     print(f"not in 1Password yet: {', '.join(ahead) if ahead else 'nothing'}")
-    _allowed, held_back = pushable_names(settings, local_values)
-    for name, why in sorted(held_back.items()):
-        print(f"not shared: {name} ({why})")
+    local_personal = personal_in(settings, local_values)
+    if local_personal:
+        print(f"\npush stops: personal names in {local_file(settings)}:")
+        print_personal_local(local_personal, settings.workdir)
+    remote_values = remote.values if remote is not None else {}
+    print_personal_remote(personal_in(settings, remote_values), settings)
     return EXIT_OK
 
 
@@ -563,6 +585,11 @@ def command_pull(settings, decided, scratch):
     changes = {}
     report = []
     for entry in states:
+        if entry.personal:
+            if entry.name in remote.values:
+                report.append(f"  {entry.name}: skipped, personal ({entry.personal}); it belongs in your own "
+                              f"{env_secrets.user_file()}, not the project file")
+            continue
         if entry.state in (NEW_IN_1PASSWORD, REMOVED_LOCALLY, CHANGED_IN_1PASSWORD):
             changes[entry.name] = remote.values[entry.name]
             report.append(f"  {entry.name}: {entry.pull_action}")
@@ -583,14 +610,22 @@ def command_pull(settings, decided, scratch):
     save_base(settings, remote.version, base, env_secrets.filled(env_secrets.parse_text(new_text)), remote.values)
     print(f"pulled from {settings.item!r} (version {remote.version}) into {path}")
     print("\n".join(report) if report else "  already the same, nothing changed")
+    remote_personal = personal_in(settings, remote.values)
+    if remote_personal:
+        print(f"note: {', '.join(sorted(remote_personal))} in the 1Password item look personal and were not "
+              f"written; remove them from the item in the 1Password app")
+    local_personal = personal_in(settings, env_secrets.filled(env_secrets.parse_text(new_text)))
+    if local_personal:
+        print(f"note: personal names in {path} (push stops until they move):")
+        print_personal_local(local_personal, settings.workdir)
     return EXIT_OK
 
 
 def merged_remote_text(remote, local_values, states, decided):
-    """The .env.local to upload: 1Password's file with this machine's changes applied, or None when nothing changes."""
+    """The file to upload: 1Password's file with this machine's changes applied, or None when nothing changes."""
     changes = {}
     for entry in states:
-        if not entry.pushable:
+        if entry.personal:
             continue
         local_wins = False
         if entry.state in (NEW_LOCAL, CHANGED_LOCALLY):
@@ -605,10 +640,10 @@ def merged_remote_text(remote, local_values, states, decided):
     return env_secrets.replace_values(remote.text, changes), changes
 
 
-def first_upload_text(local_values, allowed):
-    """The .env.local for a new item: this machine's shareable names only, without local comments."""
+def first_upload_text(local_values):
+    """The file for a new item: every name of this machine's project file, without local comments."""
     lines = ["# Project secrets for QA_Agent, NAME=value per line. Names and their purpose: testing-knowledge/setup.md."]
-    for name in sorted(allowed):
+    for name in sorted(local_values):
         lines.append(env_secrets.format_line(name, local_values[name]))
     return "\n".join(lines) + "\n"
 
@@ -618,10 +653,10 @@ def verify_upload(settings, sent_text, version_before, scratch):
     remote = read_remote(settings, scratch)
     expected_version = 1 if version_before is None else version_before + 1
     if remote is None or not remote.has_file:
-        raise ProjectSecretsError("after the upload the item or its .env.local file is missing; check the "
+        raise ProjectSecretsError("after the upload the item or its file is missing; check the "
                                   "item's History in the 1Password app", EXIT_ONEPASSWORD)
     if hashlib.sha256(remote.text.encode()).digest() != hashlib.sha256(sent_text.encode()).digest():
-        raise ProjectSecretsError("the uploaded .env.local reads back different from what was sent; check "
+        raise ProjectSecretsError("the uploaded file reads back different from what was sent; check "
                                   "the item's History in the 1Password app", EXIT_ONEPASSWORD)
     if remote.version != expected_version:
         print(f"note: the item is at version {remote.version}, expected {expected_version} "
@@ -631,23 +666,27 @@ def verify_upload(settings, sent_text, version_before, scratch):
 
 def command_push(settings, decided, dry_run, scratch):
     require_onepassword(settings)
-    local_values = env_secrets.filled(env_secrets.parse(local_file(settings)))
-    allowed, held_back = pushable_names(settings, local_values)
+    path = local_file(settings)
+    local_values = env_secrets.filled(env_secrets.parse(path))
+    personal = personal_in(settings, local_values)
+    if personal:
+        print(f"push stopped, nothing sent: {path} holds personal names, and this whole file goes to the "
+              f"team's 1Password item:")
+        print_personal_local(personal, settings.workdir)
+        return EXIT_CONFIG
     remote = read_remote(settings, scratch)
     base = load_base(settings)
 
     if remote is None or not remote.has_file:
-        if not allowed:
-            print("nothing to push: no project names in this machine's .env.local")
+        if not local_values:
+            print(f"nothing to push: no names with a value in {path}")
             return EXIT_OK
         where = "create the item" if remote is None else f"add {REMOTE_FILE} to the item"
-        print(f"{where} {settings.item!r} in vault {settings.vault!r} with: {', '.join(sorted(allowed))}")
-        for name, why in sorted(held_back.items()):
-            print(f"  not shared: {name} ({why})")
+        print(f"{where} {settings.item!r} in vault {settings.vault!r} with: {', '.join(sorted(local_values))}")
         if dry_run:
             print("dry run: nothing written")
             return EXIT_OK
-        text = first_upload_text(local_values, allowed)
+        text = first_upload_text(local_values)
         version_before = None if remote is None else remote.version
         upload(settings, remote, text, scratch)
         after = verify_upload(settings, text, version_before, scratch)
@@ -659,16 +698,14 @@ def command_push(settings, decided, dry_run, scratch):
     print(f"1Password item {settings.item!r} in vault {settings.vault!r}: version {remote.version}; "
           f"{describe_base(base, remote)}")
     print_states([entry for entry in states if entry.state != SAME], show_pull=False)
-    for name, why in sorted(held_back.items()):
-        print(f"  not shared: {name} ({why})")
     needed = [entry.name for entry in states
-              if entry.pushable and entry.push_action.startswith("decide") and entry.name not in decided]
+              if not entry.personal and entry.push_action.startswith("decide") and entry.name not in decided]
     if needed:
         print_decisions_needed(needed, "push")
         return EXIT_DECISION
     text, changes = merged_remote_text(remote, local_values, states, decided)
     if text is None:
-        print("nothing to push: 1Password already has this machine's project values")
+        print("nothing to push: 1Password already has this machine's project file")
         save_base(settings, remote.version, base, local_values, remote.values)
         return EXIT_OK
     print(f"would write: {', '.join(sorted(changes))}")
@@ -782,6 +819,9 @@ def main(arguments):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
+    except env_secrets.ProductNotFound as error:
+        print(f"error: {error}", file=sys.stderr)
+        sys.exit(EXIT_CONFIG)
     except ProjectSecretsError as error:
         print(f"error: {error}", file=sys.stderr)
         sys.exit(error.exit_code)

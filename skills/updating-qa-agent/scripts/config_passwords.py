@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Moves test-account logins and passwords out of the product configs into the
-product's <workDir>/.env.local (migration 023), and renames login variables
+product's <workDir>/.env.project.<product> (migration 023; it was <workDir>/.env.local
+before migration 033), and renames login variables
 named after a part of the app to names that say whose account they are
 (migration 028). Never prints a value: values are read, compared and written
 only inside this script.
@@ -20,9 +21,9 @@ Usage:
   config_passwords.py scan [--product NAME]
       every login field holding a value in the product configs: file, field,
       whether it holds a value or a placeholder, the proposed variable name
-      and why (reused from .env.local or setup.md, or the account it is for)
+      and why (reused from the project file or setup.md, or the account it is for)
   config_passwords.py apply --product NAME --confirmed [--name FILE:FIELD=VARIABLE]... [--where TEXT] [--dry-run]
-      for each field of that product: saves the value in <workDir>/.env.local
+      for each field of that product: saves the value in <workDir>/.env.project.<product>
       (unless it is a placeholder or the variable already holds it), checks it
       reads back the same, replaces `email` / `username` / `password` with
       `emailEnv` / `usernameEnv` / `passwordEnv`, and adds a row to
@@ -35,7 +36,7 @@ Usage:
       instead of an account, with the proposed account name and why
   config_passwords.py rename --product NAME --confirmed [--name OLD=NEW]... [--keep-existing OLD]... [--dry-run]
       renames those names (the proposals, or the ones given with --name) in
-      <workDir>/.env.local, every product config of the working directory,
+      <workDir>/.env.project.<product>, every product config of the working directory,
       testing-knowledge/setup.md and every other text file of the working
       directory that mentions them. When the new name already holds a
       different value, nothing changes (exit 3) until the user decides:
@@ -43,7 +44,7 @@ Usage:
 
 Names follow PRODUCT_ENVIRONMENT_ACCOUNT_WHAT, where the account is whose
 login it is, never the part of the app it is used in:
-  1. a name already holding the same value in .env.local is reused;
+  1. a name already holding the same value in the project file is reused;
   2. a setup.md row describing the same account (the same e-mail or username
      in its text, or the same role in its name) is reused;
   3. otherwise the account is the login's role (`login.role`, or "Role
@@ -110,7 +111,7 @@ class Proposal:
 
 @dataclass
 class Account:
-    """Whose login a login block holds, as far as the config and .env.local tell."""
+    """Whose login a login block holds, as far as the config and the project file tell."""
     role: Optional[str]              # e.g. AUDITOR
     role_source: str                 # where the role came from, for the reason text
     identity: Optional[str]          # the e-mail or username (a value: never printed)
@@ -137,7 +138,7 @@ class Finding:
     proposed: str
     reason: str = ""
     account: Optional[Account] = None
-    reuse: Optional[str] = None      # a name in .env.local that already holds this value
+    reuse: Optional[str] = None      # a name in the project file that already holds this value
     same_as: Optional[str] = None    # an earlier finding of this product with the same value
 
     @property
@@ -231,7 +232,7 @@ def login_identity(block, workdir):
             return value.strip()
     if workdir is None:
         return None
-    project_values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+    project_values = env_secrets.parse(env_secrets.project_file(workdir))
     for env_key in ("emailEnv", "usernameEnv"):
         name = block.get(env_key)
         if isinstance(name, str):
@@ -418,7 +419,7 @@ def find_logins(product=None):
         name, environment, workdir = config_identity(path, data)
         project_values = {}
         if workdir is not None:
-            project_values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+            project_values = env_secrets.parse(env_secrets.project_file(workdir))
         rows = setup_table(workdir)
         surface_style = surface_style_names(rows, data)
         for key_path in login_paths(data):
@@ -446,10 +447,10 @@ def find_logins(product=None):
 
 
 def taken_with_other_value(finding, name):
-    """True when the project .env.local already has this name with a different value."""
+    """True when the project file already has this name with a different value."""
     if finding.workdir is None:
         return False
-    current = env_secrets.parse(finding.workdir / env_secrets.FILE_NAME).get(name)
+    current = env_secrets.parse(env_secrets.project_file(finding.workdir)).get(name)
     return current is not None and current != finding.value
 
 
@@ -468,11 +469,11 @@ def command_scan(product):
         name = finding.reuse or finding.proposed
         notes = []
         if finding.reuse:
-            notes.append(f"same value already in .env.local as {finding.reuse}, reused")
+            notes.append(f"same value already in the project file as {finding.reuse}, reused")
         else:
             notes.append(finding.reason)
             if not finding.is_placeholder and taken_with_other_value(finding, name):
-                notes.append(f"{name} already in .env.local with a different value: pick another name")
+                notes.append(f"{name} already in the project file with a different value: pick another name")
         if finding.same_as:
             notes.append(f"same value as {finding.same_as}")
         if finding.workdir is None:
@@ -571,7 +572,7 @@ def add_setup_rows(workdir, rows):
     added = [row for _name, row in new_rows]
     if insert_at is None:
         lines += ["", "## Secrets", "",
-                  "Values go into `<workDir>/.env.local` (project) or",
+                  "Values go into `<workDir>/.env.project.<product>` (project) or",
                   "`~/.claude/environments/.env.local` (user), never here.", "",
                   "| Name | Level | Environment | What for | Where to get it | Also in |",
                   "| --- | --- | --- | --- | --- | --- |"] + added
@@ -629,16 +630,16 @@ def command_apply(product, overrides, where, dry_run, confirmed):
         if finding.is_placeholder:
             action = "no value yet: fill it in later"
         elif finding.workdir is None:
-            conflicts.append(f"{finding.label}: the config has no workDir, so there is no .env.local for it")
+            conflicts.append(f"{finding.label}: the config has no workDir, so there is no project secrets file for it")
             continue
         elif taken_with_other_value(finding, name):
             conflicts.append(f"{finding.label}: {name} already holds a different value in "
-                             f"{finding.workdir / env_secrets.FILE_NAME}; pass another --name")
+                             f"{env_secrets.project_file(finding.workdir)}; pass another --name")
             continue
-        elif env_secrets.parse(finding.workdir / env_secrets.FILE_NAME).get(name) == finding.value:
-            action = "already in .env.local"
+        elif env_secrets.parse(env_secrets.project_file(finding.workdir)).get(name) == finding.value:
+            action = "already in the project file"
         else:
-            action = "value moved to .env.local"
+            action = "value moved to the project file"
         plan.append((finding, name, action))
 
     if conflicts:
@@ -655,12 +656,12 @@ def command_apply(product, overrides, where, dry_run, confirmed):
 
     updated_configs: Dict[Path, dict] = {}
     for finding, name, action in plan:
-        if action == "value moved to .env.local":
-            env_secrets.set_value(name, finding.value, finding.workdir / env_secrets.FILE_NAME)
+        if action == "value moved to the project file":
+            env_secrets.set_value(name, finding.value, env_secrets.project_file(finding.workdir))
         if not finding.is_placeholder:
-            stored = env_secrets.parse(finding.workdir / env_secrets.FILE_NAME).get(name)
+            stored = env_secrets.parse(env_secrets.project_file(finding.workdir)).get(name)
             if stored != finding.value:
-                print(f"{finding.label}: {name} doesn't read back the same from .env.local; the config was "
+                print(f"{finding.label}: {name} doesn't read back the same from the project file; the config was "
                       "left unchanged for this field")
                 continue
         current = updated_configs.get(finding.config, finding.data)
@@ -683,7 +684,7 @@ def command_apply(product, overrides, where, dry_run, confirmed):
         added = add_setup_rows(workdir, unique_rows)
         if added:
             add_log_line(workdir, f"setup.md: {', '.join(added)} added, test-account logins moved "
-                                  "from the product config to .env.local (migration 023)")
+                                  "from the product config to the project file (migration 023)")
             print(f"setup.md: added {', '.join(added)}")
         else:
             print("setup.md: every name already has a row")
@@ -766,13 +767,13 @@ def renaming_plan(found, overrides):
 
 
 def env_local_changes(workdir, renames, keep_existing):
-    """(changes for env_secrets.replace_values, conflicts) for renaming names in .env.local.
+    """(changes for env_secrets.replace_values, conflicts) for renaming names in the project file.
 
     When the new name already holds a different value, the rename needs a
     decision: --keep-existing OLD keeps the new name's value and drops OLD's,
     --name OLD=ANOTHER_NAME picks another name.
     """
-    values = env_secrets.parse(workdir / env_secrets.FILE_NAME)
+    values = env_secrets.parse(env_secrets.project_file(workdir))
     target: Dict[str, Optional[str]] = {}
     conflicts = []
     for old, new in renames.items():
@@ -785,7 +786,7 @@ def env_local_changes(workdir, renames, keep_existing):
                 target[old] = None
                 continue
             conflicts.append(f"{new} already holds a different value than {old} in "
-                             f"{workdir / env_secrets.FILE_NAME}: ask which one works, then pass "
+                             f"{env_secrets.project_file(workdir)}: ask which one works, then pass "
                              f"--keep-existing {old} (keep {new}'s value) or --name {old}=ANOTHER_NAME")
             continue
         target[new] = value
@@ -829,7 +830,7 @@ def without_repeated_setup_rows(text):
 
 
 def text_files(workdir):
-    """Text files of the working directory (no .git, node_modules, .env.local or config/)."""
+    """Text files of the working directory (no .git, node_modules, env files or config/)."""
     for root, folders, files in os.walk(workdir):
         folders[:] = [folder for folder in folders if folder not in SKIPPED_FOLDERS]
         root_path = Path(root)
@@ -838,7 +839,8 @@ def text_files(workdir):
             continue
         for file_name in files:
             path = root_path / file_name
-            if path.name.startswith(env_secrets.FILE_NAME) or path.is_symlink():
+            if path.name.startswith((env_secrets.OLD_PROJECT_FILE_NAME, env_secrets.PROJECT_FILE_PREFIX)) \
+                    or path.is_symlink():
                 continue
             try:
                 if path.stat().st_size > LARGEST_TEXT_FILE:
@@ -882,7 +884,7 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
             print(f"{old} -> {new}")
         renamed_in_env = sorted(name for name, value in env_changes[work_dir].items() if value is None)
         missing = sorted(set(renames) - set(renamed_in_env))
-        print(f"  .env.local: {len(renamed_in_env)} renamed"
+        print(f"  project file: {len(renamed_in_env)} renamed"
               + (f"; not there (no value on this machine): {', '.join(missing)}" if missing else ""))
         for path, data in configs:
             if str(config_identity(path, data)[2]) == work_dir and rename_in_node(data, renames) != data:
@@ -896,7 +898,7 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
 
     for work_dir, renames in plan.items():
         workdir = Path(work_dir)
-        env_file = workdir / env_secrets.FILE_NAME
+        env_file = env_secrets.project_file(workdir)
         if env_changes[work_dir]:
             env_secrets.write_private(env_file, env_secrets.replace_values(env_file.read_text(encoding="utf-8"),
                                                                            env_changes[work_dir]))

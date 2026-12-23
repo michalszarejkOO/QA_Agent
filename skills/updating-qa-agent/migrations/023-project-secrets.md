@@ -1,5 +1,11 @@
 # 023: logins and passwords out of the configs, project secrets shareable through 1Password
 
+> Since migration 033 the product's secrets file is
+> `<workDir>/.env.project.<product>` (e.g. `.env.project.acme`). Where this
+> migration says `<workDir>/.env.local`, the scripts it runs already use the
+> new file; migration 033, later in the same update, renames an old
+> `.env.local`. Your own `~/.claude/environments/.env.local` keeps its name.
+
 ## What changed
 
 Test-account logins and passwords sat in plain text in the product configs

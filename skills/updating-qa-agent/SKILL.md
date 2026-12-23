@@ -78,7 +78,7 @@ skipped.
 5. **Post-update check:** run the `checking-qa-agent` skill and include its report.
 6. **Summarize:** each migration applied or skipped (already matched), every file
    moved, created or deleted (full paths), anything left for the user (e.g.
-   `REPLACE_ME` values, secret names still missing from `.env.local`, for
+   `REPLACE_ME` values, secret names still missing on this machine, for
    which you offer configure-project references/testing-knowledge.md,
    "Filling in missing secrets": add the names, open the file, update
    1Password, or later), and whether Claude Code needs a restart (an MCP server

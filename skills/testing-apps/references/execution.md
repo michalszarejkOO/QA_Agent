@@ -40,7 +40,7 @@ web page.
   attempt it. On a physical mobile device signed into the tester's own real account
   (common there, unlike a throwaway browser session), that boundary extends to
   logout/account-deletion too — see the mobile adapter.
-- **Logins and passwords come from `.env.local`, by name, and never leave the
+- **Logins and passwords come from `.env.project.<product>`, by name, and never leave the
   sign-in field.** A product config holds neither: `surfaces.<surface>.login.emailEnv`
   (or `usernameEnv`), `surfaces.<surface>.login.passwordEnv`,
   `basicAuth.usernameEnv` and `basicAuth.passwordEnv` name variables. Read each
@@ -55,7 +55,7 @@ web page.
   `testing-knowledge/setup.md` (where to get it), and never ask for the value
   in the chat. The main conversation then offers configure-project
   references/testing-knowledge.md, "Filling in missing secrets" (add the
-  name, open `.env.local` for the value, update 1Password, or later) and
+  name, open the secrets file for the value, update 1Password, or later) and
   resumes the run once the value is there. A config that still has a plain `password`, `email` or
   `username` (an install before migration 023) works as before; mention it
   in the report so the user runs "update QA_Agent".

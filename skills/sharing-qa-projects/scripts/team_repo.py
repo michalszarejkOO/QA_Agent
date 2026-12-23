@@ -385,7 +385,7 @@ def command_join(clone, folder, workdir):
 
 
 def print_secrets_next(workdir, entry):
-    """What the new tester still has to fill in .env.local, and how."""
+    """What the new tester still has to fill in, and in which secrets file."""
     secrets = entry.get("secrets") or {}
     if secrets.get("source") == "1password":
         print(f"secrets: 1Password item {secrets.get('onePassword', {}).get('item')} in vault "
@@ -396,9 +396,11 @@ def print_secrets_next(workdir, entry):
     names += [name for name in pl.login_env_names(workdir) if name not in names]
     missing = [name for name in names if env_secrets.where(name, workdir) == "missing"]
     if missing:
-        print("still missing in .env.local (where to get each: testing-knowledge/setup.md):")
+        levels = env_secrets.setup_levels(workdir)
+        files = {"project": env_secrets.project_file(workdir), "user": env_secrets.user_file()}
+        print("still missing (where to get each: testing-knowledge/setup.md):")
         for name in missing:
-            print(f"  {name}")
+            print(f"  {name} (goes into {files[env_secrets.target_level(name, levels)]})")
 
 
 def command_project_json(workdir):
