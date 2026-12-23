@@ -183,7 +183,7 @@ yet, and a test branch can hold untested code, so:
   writes nothing now. Park all such findings of the run as **one** open
   question for the ticket, with `- Waits for: ABC-123 (passes QA)`, listing
   each finding's line and its intended text, so the reminder brings them
-  back once the ticket passes ("Waits for" below). A finding whose intended
+  back once the ticket passes ("Questions that wait for a ticket"). A finding whose intended
   side the spec or a counted ticket already states isn't parked: the
   ticket's AC is then only a second mention, not the source.
 - **Observed behaviour** (`observed:` from this run) is the actual side and
@@ -197,15 +197,16 @@ yet, and a test branch can hold untested code, so:
     roles) are taken as they are. Behaviour read from code is only a second
     source for a fact the spec or a counted ticket states; code that
     disagrees with such a fact is a question (A); code alone never makes a
-    fact, so a finding backed only by code is dropped and listed as
-    "code only, not written".
+    fact. A behaviour finding backed only by this ticket's PR or branch
+    joins the ticket's parked question above (it's the change under test);
+    one backed only by older code is a question (Always ask, 2).
   - `names-only`: keep names, drop every behaviour finding whose only
     support is code, and strip `{code: ...}` from the rest.
   - `off`: strip `{code: ...}` from every finding and drop the ones left
     with no source.
 
 Say in one line what the filter left out ("3 findings wait for ABC-123 to
-pass QA, 1 code-only finding not written"), then split the rest:
+pass QA, 1 finding dropped: code is off"), then split the rest:
 
 **A. Need a decision** (the list in "Always ask" below): asked always, whatever
 `updateDomainKnowledge` says, one question per finding, before anything else
