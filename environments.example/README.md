@@ -106,13 +106,22 @@ a product that has both a UI and an API collection).
   `fileBugs`, `attachEvidence`, `updateProjectSkill` (adds a run's proposed
   lines to the product's `testing-knowledge/`; the name stays for
   compatibility), `updateDomainKnowledge`, `askDomainQuestions`,
-  `updateLocalApp`, `planGates`): `ask` (the default; `updateLocalApp` defaults
-  to `never`), `auto` or `never`, in `actions` for every product and in
+  `updateLocalApp`, `planGates`, `publishProjectSecrets` (after a value is
+  added or changed in `<workDir>/.env.project.<product>`, update the product's
+  1Password item with `project_secrets.py push`; only for a product whose
+  `secrets.source` is `1password`)): `ask` (the default; `updateLocalApp`
+  defaults to `never`), `auto` or `never`, in `actions` for every product and in
   `products.<product>` for one. `assignTicket` has its own values: `link` (the
   default: the ticket link, you assign yourself), `connector`, `api` (assign
   after your yes) or `never`. `remindPoTeamQuestions` too: `weekly` (the
   default), `daily` or `never`, how often a session start lists the domain
-  questions waiting for the PO and the team. `results.saveReportFiles` also saves reports as files (they're always
+  questions waiting for the PO and the team. `mobile.connection` is how
+  `testing-apps` reaches a physical iOS/Android device, in order of
+  preference: `["wifi", "usb"]` (the cable only when no device is ready over
+  Wi-Fi), `["usb", "wifi"]`, or `["wifi"]` / `["usb"]` for only that one; not
+  set, any ready device counts, cable and Wi-Fi equal. Simulators and emulators
+  don't use it (`preferences.py connection` reads or sets it).
+  `results.saveReportFiles` also saves reports as files (they're always
   shown in the chat); test cases and notes for a ticket are always saved to its
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
   `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`),
