@@ -93,8 +93,11 @@ Read when: picking an environment or when one doesn't respond.
 - Deployed from the `develop` branch after every merge (user, 2026-12-18, ABC-140)
 ```
 
-Sources: `(user, DATE, TICKET)` for what the user said, `(observed, TICKET DATE ENV)`
-for what a run saw, `(doc: page or file)` for a document, `(code: repo@branch:path)`
+Sources: `(user: NAME, DATE, TICKET)` for what a tester said, NAME being
+their short name from `domain.py tester` (the first word of `git config
+user.name`, in lower case; in a team repo several testers write here, so
+the name says whom to ask), `(observed, TICKET DATE ENV)` for what a run
+saw, `(doc: page or file)` for a document, `(code: repo@branch:path)`
 for code. One fact in one place: update the existing bullet instead of adding
 a second one, and remove or mark what is no longer true (with the date and
 the source that changed it) rather than leaving two versions side by side.
@@ -414,7 +417,7 @@ differently. Regression and retest runs read the index before they start.
 One line per change, oldest first:
 
 ```markdown
-- 2026-12-22 rules.md: never delete payment records, archive them instead (ABC-530, approved by the user)
+- 2026-12-22 rules.md: never delete payment records, archive them instead (ABC-530, approved by anna)
 ```
 
 ## Hard rules

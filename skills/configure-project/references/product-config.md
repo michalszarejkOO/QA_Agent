@@ -335,7 +335,7 @@ entirely — a product needs at least one of the two, per `validate_environments
      for" says whose account it is (its role, never the e-mail or username)
      and the config field that uses it. What the user
      told the wizard about environments, logins or rules (beyond the config
-     fields) goes into the matching topic file with `(user, DATE)`, never
+     fields) goes into the matching topic file with `(user: NAME, DATE)`, never
      into the project skill; credentials by name only.
    - **7b. Where project secrets come from** (asks once per working
      directory; another environment file of the same product already has a
