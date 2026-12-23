@@ -237,6 +237,7 @@ batch"):
    - Exit 4: the check found a secrets file, a file over the size limit or
      a possible secret (`file:line`, never the value). Show it; the user
      fixes the file (a value goes to `.env.project.<product>`, `setup.md` names it).
+     See "Not a secret: the marker" below for a line that only looks like one.
    - Exit 4 "the team repo would ignore it": a file can't be tracked where
      it would go (checked with `git check-ignore` before anything is
      copied). The line after it says why: the product isn't in
@@ -263,6 +264,27 @@ batch"):
    again after the next task that changes the knowledge (task-end), or at
    the first session of the next day (next-day; the session-start note
    already recorded today's offer). A batch stays as it was.
+
+### Not a secret: the marker
+
+The scan (`testing-api/scripts/scan_secrets.py`) skips a line that holds
+`qa-agent: not-a-secret` in a comment (`# qa-agent: not-a-secret` in code,
+YAML or `.env`, `<!-- qa-agent: not-a-secret -->` in Markdown). It skips
+that one line only, nothing else in the file. It is allowed only when the
+line is certainly not a real secret: an example in the docs, a
+placeholder, a test value that is public on purpose.
+
+The agent never adds the marker by itself, not even when it is sure. For
+each flagged line it reads the file, shows the line with the value masked
+(`password: ****`, `file:line`) and asks the user (in their language):
+
+- **To nie sekret, oznacz** (it's not a secret, mark it): add the marker
+  comment to that line, then run the dry run again;
+- **To sekret, przenieś do pliku z sekretami** (it's a secret, move it):
+  move the value to `.env.project.<product>`, write the variable's name in
+  the file (`setup.md` names it), then run the dry run again.
+
+One answer covers one line; a new finding is asked again.
 
 ### The knowledge batch
 

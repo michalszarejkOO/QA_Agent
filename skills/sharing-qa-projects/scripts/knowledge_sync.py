@@ -111,6 +111,7 @@ except ImportError:          # an install without configure-project: the login c
     env_secrets = None
 
 SCAN_SECRETS = SCRIPTS.parent.parent / "testing-api" / "scripts" / "scan_secrets.py"
+NOT_A_SECRET = "qa-agent: not-a-secret"   # the scanner's marker: that one line is skipped
 PREFERENCES = pl.ENV_DIR / "qa-agent-preferences.json"
 HOOK_STATE = pl.SYNC_DIR / "hook-state.json"
 HOOK_EVERY_SECONDS = 600
@@ -1200,6 +1201,9 @@ def describe_publish(product, outgoing, products_update, problems, branch, batch
         print("stopped by the check (fix the files, then publish again):")
         for line in problems:
             print(f"  {line}")
+        if any("(value not shown)" in line for line in problems):
+            print(f"a line that is certainly not a real secret (doc example, placeholder, public test value): "
+                  f"ask the user; only on their yes add a comment with `{NOT_A_SECRET}` to that line")
 
 
 def copy_out(product, entry):

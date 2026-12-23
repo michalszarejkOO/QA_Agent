@@ -86,7 +86,12 @@ client too. So:
   found possible secrets: stop, show its list (file, line or request, the field
   name; it never prints values), and don't upload unless the user, having seen the
   list, says it's safe. Suggest replacing the literal value with a `{{variable}}`
-  set in the environments.
+  set in the environments. A line that is certainly not a real secret (a doc
+  example, a placeholder, a deliberately public test value) can carry the
+  marker `qa-agent: not-a-secret` in a comment: the scan then skips that one
+  line. Never add it yourself: show the line with the value masked and ask
+  (**To nie sekret, oznacz** / **To sekret, przenieś do pliku z sekretami**);
+  sharing-qa-projects, "Not a secret: the marker", has the rule.
 - Before anything goes to **1Password** or the **local folder**, the scan is not
   needed: the package is expected to hold secrets there.
 - Never print a secret's value in the chat, a report or a page, and never stage a

@@ -293,6 +293,13 @@ With your token (`gh` or `GITHUB_TOKEN`, `BITBUCKET_EMAIL` +
 opens it; without one it gives you the link to open it. The team branch
 itself is never pushed to directly.
 
+When the check flags a line that isn't really a secret (an example, a
+placeholder, a test value that is public on purpose), Claude shows it
+with the value masked and asks: mark it as not a secret (a
+`qa-agent: not-a-secret` comment on that line, so the check skips that
+line only) or move the value to the secrets file. It never marks a line
+without asking.
+
 **The knowledge batch.** You may test several tickets and share what they
 taught once. Answer "Add to the batch, send later" after a task (or set
 `publishWhen` to `batch`, and Claude adds every task without asking). The

@@ -26,7 +26,10 @@ request and shows colleagues' pull requests at session start.
 - **Secrets never go in.** Every publish checks the files that go out with
   `testing-api/scripts/scan_secrets.py` (plus token patterns in any text
   file), refuses `.env`, `.env.*` and `*.local` files and files over the
-  size limit, and stops on any finding. Secrets live in `.env.project.<product>` (see
+  size limit, and stops on any finding. A line that is certainly not a
+  secret is skipped only with the `qa-agent: not-a-secret` marker, which
+  the user approves line by line (sharing-qa-projects, "Not a secret: the
+  marker"). Secrets live in `.env.project.<product>` (see
   [testing-knowledge.md](testing-knowledge.md), "setup.md"); the repo only
   has their names in `setup.md`.
 - **Copy files, never git history.** A project skill's own git history may

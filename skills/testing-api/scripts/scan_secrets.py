@@ -23,8 +23,10 @@ $VAR / ${VAR} / $(...), null, values read from the environment (os.environ,
 getenv, process.env, env_secrets.py), and prose (a value with spaces). In
 code files (.py, .js, .ts, .rb) only a quoted literal counts.
 
-A line that ends with the marker `qa-agent: not-a-secret` (in a comment) is
-skipped: for a value the team decided to share on purpose.
+A line that holds the marker `qa-agent: not-a-secret` (in a comment) is
+skipped, that line only: for a value that is certainly not a real secret (a
+doc example, a placeholder, a deliberately public test value). The agent
+never adds the marker by itself; the user decides line by line.
 
 Binary files are skipped.
 """
@@ -232,8 +234,9 @@ def main():
             seen.add(msg)
             print(msg)
     if seen:
-        print(f"{len(seen)} possible secret(s); values not shown. A value shared on purpose: end its line "
-              f"with a comment holding `{NOT_A_SECRET}`", file=sys.stderr)
+        print(f"{len(seen)} possible secret(s); values not shown. A line that is certainly not a real secret "
+              f"(doc example, placeholder, public test value) can be skipped with a comment holding "
+              f"`{NOT_A_SECRET}` on it, only after the user says so for that line", file=sys.stderr)
         return 1
     print("no secrets found")
     return 0
