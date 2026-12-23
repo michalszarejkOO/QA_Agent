@@ -502,6 +502,18 @@ def describe_source(block):
     return f"unknown source {source!r}"
 
 
+def after_filling_in(block):
+    """What happens after the user filled in the secrets file, by where the product's secrets come from."""
+    source = block.get("source") if isinstance(block, dict) else None
+    if source == "1password":
+        return ", then updates 1Password"
+    if source == "manual":
+        return "; they stay on this machine, a person hands them over (setup.md says who)"
+    if source == "none":
+        return "; they stay on this machine, secrets.source is none"
+    return "; they stay on this machine, secrets.source isn't set"
+
+
 def is_missing(name, work_dir):
     """True when neither secrets file holds a value for the name (only the user file without a product name)."""
     try:
@@ -540,7 +552,7 @@ def secrets_check(r, products):
         if missing:
             r.add("WARN", f"{path.name}: runs can't sign in, not set on this machine: {', '.join(missing)}",
                   "in Claude: \"uzupełnij sekrety\" / \"fill in the secrets\" (after your yes adds the names to "
-                  f"{project_file_shown(work_dir)}, opens it for the values, then updates 1Password); "
+                  f"{project_file_shown(work_dir)}, opens it for the values{after_filling_in(data.get('secrets'))}); "
                   "where to get each: testing-knowledge/setup.md")
     for work_dir, entries in by_workdir.items():
         product = entries[0][1].get("product") or entries[0][0].stem
