@@ -1112,13 +1112,13 @@ def main(argv):
             print(f"file: {target}")
             for name, why in flagged.items():
                 print(f"looks personal: {name} ({why}); move it to your own file and add it to the personal "
-                      f"list? Mine: env_secrets.py add-names {name} --user --confirmed, then "
+                      f"list? My own: env_secrets.py add-names {name} --user --confirmed, then "
                       f"env_secrets.py personal --add {name}. Project: add --project {name}")
             if not confirmed:
                 print("nothing written: ask the user first (each name, what it is for, which file: Add / "
                       "Rename / Don't add), then run again with --confirmed")
             else:
-                print("nothing written: ask Mine / Project for the names that look personal")
+                print("nothing written: ask My own / Project for the names that look personal")
             return 3
         try:
             added, already = add_names(names, target)

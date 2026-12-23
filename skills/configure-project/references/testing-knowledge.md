@@ -165,7 +165,7 @@ by `pull`. A name on no list that still looks like a person's own token or
 e-mail (a tool word such as `SONAR_TOKEN`, or a token or e-mail name without
 the product's prefix) is not decided silently either: `set` and `add-names`
 stop on it, `push` stops, `pull` leaves it out and the setup check warns,
-until the user picks **Mine** (their own file) or **Project** (a
+until the user picks **My own** (their own file) or **Project** (a
 `project` row here, or `--project NAME` for that one command). `env_secrets.py personal --workdir <workDir>` lists them and
 `env_secrets.py move-to-user NAME... --workdir <workDir>` moves them without
 showing a value. A team token shared on purpose gets a `project` row.
@@ -383,7 +383,7 @@ a secrets file or a value: the scripts report names only.
    `env_secrets.py add-names ...` without `--confirmed` prints the list it
    would write and the names that **look personal** (a tool's token, an
    e-mail or key that isn't the product's): for each of those ask in the
-   same question **Mine** (default: `--user`, then
+   same question **My own** (default: `--user`, then
    `env_secrets.py personal --add NAME` so pushes and checks keep it out of
    the project file) / Projektowy (`--project NAME`; add a `project` row to
    `setup.md` when there is one). A name on the personal list never goes to
