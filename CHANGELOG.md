@@ -134,7 +134,11 @@ feature, written before the pull request, not one per commit.
   connect a team repo (not now, connect, or create a new one), how
   colleagues' changes arrive (by themselves, ask, only tell, or on request)
   and when to offer sending yours (after a ticket, the next day, or on
-  request).
+  request). The team repo can follow your organisation's layout: products
+  grouped by team in nested folders (`team-a/acme`) and knowledge folders
+  under your team's own names. Its `.gitignore` is kept in step with the
+  products by every publish, so only each product's knowledge and
+  `project.json` are tracked and notes, evidence or stray files never are.
 - Your product's secrets file (`.env.project.<product>` in the working
   directory) is now kept out of git: setup adds `.env.project.*` to
   `.gitignore` next to `config/` when the working directory is inside a git
