@@ -181,7 +181,7 @@ repo's `skills/` or `agents/`.
    for every action of the chosen option, `ask` included: the seven actions
    must be in the file after this step even when everything stays at the
    default, otherwise migrations `015-preferences` and
-   `037-preferences-main-question` in step 7 see them missing and ask the
+   `035-preferences-main-question` in step 7 see them missing and ask the
    same question again (and `claudePermissions` / `results` by hand, following
    `environments.example/qa-agent-preferences.example.json`), run
    `scripts/preferences.py permissions --apply` if they picked any group, and
@@ -268,7 +268,7 @@ repo's `skills/` or `agents/`.
    | --- | --- |
    | step 2b (any answer, also "no") | `024-project-repository`, when `environments/project-repo.json` (its older test version) doesn't exist: marked even though no product has `sharedRepo` after a "no", because once answered it isn't asked again |
    | step 2b, "The sharing settings" | `031-pull-knowledge-before-task`, `032-knowledge-batch` |
-   | step 5b, the main question | `015-preferences`, `037-preferences-main-question` |
+   | step 5b, the main question | `015-preferences`, `035-preferences-main-question` |
    | step 5b, `askDomainQuestions` | `022-domain-knowledge` |
    | step 5b, `remindPoTeamQuestions` | `030-remind-po-team-questions` |
    | step 5b, `planGates` | `025-plan-gates` |

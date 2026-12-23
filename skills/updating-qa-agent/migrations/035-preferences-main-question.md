@@ -1,4 +1,4 @@
-# 037: ask the main preferences question that a first setup could skip
+# 035: ask the main preferences question that a first setup could skip
 
 ## What changed
 

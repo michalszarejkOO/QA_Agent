@@ -96,6 +96,11 @@ directories"). When the user asks to gather them ("pozbieraj pliki projektów",
 again, whether or not 007 is marked applied: search, then ask before every move,
 never delete anything. Don't mark anything.
 
+The same goes for any other migration the user or a `checking-qa-agent` fix
+names ("follow the steps of migration 022 for Acme"): run that one migration's
+Steps for the product named, even when it is marked applied, asking as its
+Steps say. Don't mark anything and don't run other migrations.
+
 ## Changing update-check settings
 
 When the user wants QA_Agent to check for new versions on other days
