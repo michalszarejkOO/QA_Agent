@@ -363,10 +363,12 @@ batches:
   itself, it hands Claude the keys and the product config's
   `domainKnowledge.passedStatuses`. Claude checks the tickets read-only
   through the product's Atlassian connector with one JQL search,
-  `key in (ABC-505, ABC-441) AND status WAS IN ("Ready for release", "Done")`
-  (the statuses from `passedStatuses`); a ticket counts as passed when it is
-  in, or has passed through, one of `passedStatuses`, that is when the
-  search returns it (none set: ask the user which statuses mean passed QA,
+  `key in (ABC-505, ABC-441) AND status WAS IN ("Ready for release", "Done")
+  AND (status IN ("Ready for release", "Done") OR statusCategory = Done)`
+  (the statuses from `passedStatuses`); a ticket counts as passed when the
+  search returns it: it has passed through one of `passedStatuses` and is
+  still in one of them or done (reopened after QA, it waits until it passes
+  again) (none set: ask the user which statuses mean passed QA,
   and offer to save them, configure-project product-config.md step 3b). For a question
   whose tickets have all passed, say which question can be revisited and
   offer to do it now: check what the ticket changed, then ask it as above;

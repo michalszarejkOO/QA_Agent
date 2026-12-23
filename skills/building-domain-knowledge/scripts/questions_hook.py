@@ -285,9 +285,16 @@ def po_team_context(entries):
 
 
 def passed_jql(keys, statuses):
-    """The JQL that finds which of `keys` are in, or have passed through, one of `statuses`."""
+    """The JQL that finds which of `keys` have passed QA and stay passed.
+
+    Passed through one of `statuses` and now still in one of them or done: a
+    ticket that passed and was then reopened (sent back to development or QA)
+    doesn't count until it passes again. The same rule as the first build
+    (bootstrap.md, "Which sources count").
+    """
     quoted = ", ".join(f'"{status}"' for status in statuses) if statuses else '"<status>", ...'
-    return f"key in ({', '.join(keys)}) AND status WAS IN ({quoted})"
+    return (f"key in ({', '.join(keys)}) AND status WAS IN ({quoted}) "
+            f"AND (status IN ({quoted}) OR statusCategory = Done)")
 
 
 def waiting_context(entries):
@@ -303,8 +310,9 @@ def waiting_context(entries):
     return ("Open domain-knowledge questions parked until a ticket moves:\n" + "\n".join(lines) + "\n"
             "In the same first reply, check the listed tickets read-only through the product's Atlassian "
             "connector (reading-jira-tickets, \"Which connector\"): one JQL search per product with the JQL "
-            "line above (searchJiraIssuesUsingJql, fields key and status). A ticket counts as passed when it is "
-            "in, or has passed through, one of the statuses above, that is when the search returns it. "
+            "line above (searchJiraIssuesUsingJql, fields key and status). A ticket counts as passed when the search "
+            "returns it: it has passed through one of the statuses above and is still in one of them or done; "
+            "a ticket reopened after QA doesn't count until it passes again. "
             "For each question whose tickets have all passed, say which question can now be revisited "
             "and offer to do it (building-domain-knowledge, \"Asking the open questions\", \"Questions that wait "
             "for a ticket\"); remove its \"- Waits for:\" line only after the user's answer. For the rest say at "

@@ -175,10 +175,9 @@ three, in one message (`scripts/questions_hook.py`):
 - **Parked until a ticket moves**: a question with `- Waits for: ABC-123
   (passes QA)` isn't asked. With the reminder of its own kind (and when
   you say "zadaj mi pytania domenowe"), Claude checks the ticket read-only
-  through the Atlassian connector with one JQL search (`status WAS IN`;
-  the hook itself never calls Jira) and, once it is in, or has passed
-  through, one of the product's `domainKnowledge.passedStatuses`, says the
-  question can be revisited. "Czekamy na ABC-123" is one of the answers to
+  through the Atlassian connector with one JQL search (the hook itself never calls Jira) and, once it has passed through one
+  of the product's `domainKnowledge.passedStatuses` and is still there or
+  done (not reopened), says the question can be revisited. "Czekamy na ABC-123" is one of the answers to
   a question, and parks it this way.
 
 A question can be for one tester: `Ask: user (anna)` is shown only to anna
