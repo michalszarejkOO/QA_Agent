@@ -35,6 +35,10 @@ def ours(hook):
 
 
 def main():
+    # --help only prints this text: it must never register anything.
+    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+        print(__doc__.strip())
+        return 0
     path = settings_path()
     try:
         data = json.loads(path.read_text()) if path.exists() else {}
