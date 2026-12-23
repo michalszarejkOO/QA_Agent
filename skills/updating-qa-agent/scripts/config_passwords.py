@@ -71,6 +71,7 @@ from typing import Dict, List, Optional
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / "skills" / "configure-project" / "scripts"))
 import env_secrets  # noqa: E402
+import project_secrets  # noqa: E402
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
 ENV_DIR = CLAUDE_DIR / "environments"
@@ -937,6 +938,9 @@ def command_rename(product, overrides, keep_existing, dry_run, confirmed):
         if env_changes[work_dir]:
             env_secrets.write_private(env_file, env_secrets.replace_values(env_file.read_text(encoding="utf-8"),
                                                                            env_changes[work_dir]))
+            # The old names now live under new ones: the next pull from 1Password asks before adding them back.
+            removed = [name for name, value in env_changes[work_dir].items() if value is None]
+            project_secrets.note_removed_here(workdir, removed)
         for path, data in configs:
             if str(config_identity(path, data)[2]) != work_dir:
                 continue

@@ -140,6 +140,9 @@ class SyncBase:
     synced_at: Optional[str] = None
     salt: str = ""
     hashes: Dict[str, str] = field(default_factory=dict)
+    # Names removed on this machine on purpose (a rename) before it ever synced
+    # them: without a hash the next pull would take them for new in 1Password.
+    removed_here: List[str] = field(default_factory=list)
 
     def hash_of(self, value):
         return hashlib.sha256(f"{self.salt}\0{value}".encode("utf-8")).hexdigest()
@@ -335,7 +338,8 @@ def load_base(settings):
     if data.get("vault") != settings.vault or data.get("item") != settings.item:
         return SyncBase()
     return SyncBase(version=data.get("version"), synced_at=data.get("syncedAt"),
-                    salt=data.get("salt", ""), hashes=data.get("hashes") or {})
+                    salt=data.get("salt", ""), hashes=data.get("hashes") or {},
+                    removed_here=list(data.get("removedHere") or []))
 
 
 def agreed_hashes(previous, local_after, remote_after):
@@ -364,6 +368,9 @@ def save_base(settings, version, previous, local_after, remote_after):
     if not previous.salt:
         previous.salt = random_tokens.token_hex(16)
     hashes = agreed_hashes(previous, local_after, remote_after)
+    # Still worth remembering only while 1Password holds the name and this machine doesn't.
+    removed_here = sorted(name for name in previous.removed_here
+                          if name in remote_after and name not in local_after)
     record = SyncBase(version=version, synced_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                       salt=previous.salt, hashes=hashes)
     data = {
@@ -374,10 +381,42 @@ def save_base(settings, version, previous, local_after, remote_after):
         "syncedAt": record.synced_at,
         "salt": record.salt,
         "hashes": hashes,
+        "removedHere": removed_here,
     }
     SYNC_DIR.mkdir(parents=True, exist_ok=True)
     os.chmod(SYNC_DIR, 0o700)
     env_secrets.write_private(base_path(settings.workdir), json.dumps(data, indent=2) + "\n")
+
+
+def note_removed_here(workdir, names):
+    """Remembers that `names` were removed from this machine's project file on purpose (a rename).
+
+    So the next pull asks before adding them back from 1Password, also on a
+    machine that never synced them. Does nothing for a product whose secrets
+    aren't in 1Password. Never reads or writes a value.
+    """
+    try:
+        settings = read_settings(Path(str(workdir)))
+    except ProjectSecretsError:
+        return
+    if settings.source != "1password" or not settings.vault or not settings.item:
+        return
+    path = base_path(settings.workdir)
+    data = {}
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            data = {}
+    if data and (data.get("vault") != settings.vault or data.get("item") != settings.item):
+        data = {}
+    data.setdefault("workDir", str(settings.workdir))
+    data.setdefault("vault", settings.vault)
+    data.setdefault("item", settings.item)
+    data["removedHere"] = sorted(set(data.get("removedHere") or []) | set(names))
+    SYNC_DIR.mkdir(parents=True, exist_ok=True)
+    os.chmod(SYNC_DIR, 0o700)
+    env_secrets.write_private(path, json.dumps(data, indent=2) + "\n")
 
 
 # ---------------------------------------------------------------- comparing
@@ -401,7 +440,7 @@ def compare_one(name, local, remote, base):
         if base.knows() and in_base:
             return REMOVED_IN_1PASSWORD
         return NEW_LOCAL
-    if base.knows() and in_base:
+    if (base.knows() and in_base) or name in base.removed_here:
         return REMOVED_LOCALLY
     return NEW_IN_1PASSWORD
 
@@ -409,7 +448,7 @@ def compare_one(name, local, remote, base):
 PULL_ACTIONS = {
     SAME: "nothing",
     NEW_IN_1PASSWORD: "add",
-    REMOVED_LOCALLY: "add back",
+    REMOVED_LOCALLY: "decide (removed here on purpose? suggested: keep it removed)",
     NEW_LOCAL: "keep (push shares it)",
     CHANGED_LOCALLY: "keep (push shares it)",
     REMOVED_IN_1PASSWORD: "keep (someone removed it from 1Password)",
@@ -590,13 +629,17 @@ def command_pull(settings, decided, scratch):
                 report.append(f"  {entry.name}: skipped, personal ({entry.personal}); it belongs in your own "
                               f"{env_secrets.user_file()}, not the project file")
             continue
-        if entry.state in (NEW_IN_1PASSWORD, REMOVED_LOCALLY, CHANGED_IN_1PASSWORD):
+        if entry.state in (NEW_IN_1PASSWORD, CHANGED_IN_1PASSWORD):
             changes[entry.name] = remote.values[entry.name]
             report.append(f"  {entry.name}: {entry.pull_action}")
         elif entry.pull_action.startswith("decide"):
             if decided[entry.name] == "onepassword":
                 changes[entry.name] = remote.values[entry.name]
-                report.append(f"  {entry.name}: took 1Password's value")
+                report.append(f"  {entry.name}: took 1Password's value"
+                              + (" (added back)" if entry.state == REMOVED_LOCALLY else ""))
+            elif entry.state == REMOVED_LOCALLY:
+                report.append(f"  {entry.name}: stays removed here; push --local {entry.name} removes it "
+                              f"from 1Password too")
             else:
                 report.append(f"  {entry.name}: kept this machine's value")
         elif entry.state != SAME:

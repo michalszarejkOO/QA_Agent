@@ -108,7 +108,11 @@ moves values itself and prints names only.
    and any other name it asks about gets `--onepassword NAME` / `--local
    NAME` after asking. Not now: say teammates keep the old names until
    someone pushes, and the next `project_secrets.py status` shows the
-   difference.
+   difference. The rename remembers the old names as removed on this
+   machine (also when it never synced with 1Password before), so a later
+   `pull` doesn't add them back by itself: it stops on each with "removed
+   here on purpose?" and needs `--local <OLD>` (keep it removed, suggested)
+   or `--onepassword <OLD>` (add it back).
 7. **Validate and show the result (runs by itself).** Run
    `python3 environments.example/validate_environments.py` from the repo root,
    `config_passwords.py surface-names` and `env_secrets.py missing --workdir
