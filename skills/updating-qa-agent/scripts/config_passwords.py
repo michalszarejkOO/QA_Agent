@@ -672,12 +672,7 @@ def with_env_name(data, path, name):
 
 def write_config(path, data):
     """Rewrites the real file behind a config link, keeping its permissions."""
-    real = path.resolve()
-    mode = real.stat().st_mode & 0o777
-    temporary = real.with_name(real.name + ".tmp")
-    temporary.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.chmod(temporary, mode)
-    os.replace(temporary, real)
+    env_secrets.write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def whose_account(account, surface):

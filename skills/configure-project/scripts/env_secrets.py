@@ -146,8 +146,10 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 USER_FILE_NAME = ".env.local"
@@ -375,13 +377,38 @@ def replace_values(text, changes):
 
 def write_private(path, text):
     """Writes the file readable only by its owner, replacing it in one step."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    descriptor = os.open(str(temporary), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.chmod(temporary, 0o600)
-    os.replace(temporary, path)
+    write_atomic(path, text, 0o600)
+
+
+def write_atomic(path, text, mode=None):
+    """Replaces a file in one step: through a link to its real file, via a temporary file of its own.
+
+    A link stays a link and its target gets the new content. The temporary
+    file has a unique name next to the real file (created readable only by
+    its owner), so two writers never share one. `mode` sets the permissions;
+    without it the file keeps its own (a new one gets the usual ones).
+    """
+    real = Path(os.path.realpath(str(path)))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    if mode is None:
+        if real.exists():
+            mode = stat.S_IMODE(real.stat().st_mode)
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+    descriptor, temporary = tempfile.mkstemp(dir=str(real.parent), prefix=f".{real.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.chmod(temporary, mode)
+        os.replace(temporary, str(real))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def levels(workdir=None):

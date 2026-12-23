@@ -41,7 +41,9 @@ Stdlib only, works on macOS system Python 3.9.
 import json
 import os
 import shutil
+import stat
 import sys
+import tempfile
 from pathlib import Path
 
 CLAUDE_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
@@ -132,10 +134,36 @@ def load(path, default):
 
 
 def save(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, path)
+    write_json(path, data)
+
+
+def write_json(path, data):
+    """Writes the JSON file in one step: through a link to its real file, via a temporary file of its own.
+
+    A settings.json that is a link (kept in a dotfiles repo) stays a link; the
+    temporary file has a unique name next to the real file, so two runs never
+    share one, and the file keeps its permissions.
+    """
+    real = Path(os.path.realpath(str(path)))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    if real.exists():
+        mode = stat.S_IMODE(real.stat().st_mode)
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    descriptor, temporary = tempfile.mkstemp(dir=str(real.parent), prefix=f".{real.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        os.chmod(temporary, mode)
+        os.replace(temporary, str(real))
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
 
 
 def resolve(prefs, action, product=None):
