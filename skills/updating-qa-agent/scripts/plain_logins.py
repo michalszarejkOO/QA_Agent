@@ -12,8 +12,9 @@ team knowledge repo. A password was already only a variable name there, but
 setup.md rows and account lists often kept the e-mail next to it. Now every
 account's login is its own variable in <workDir>/.env.project.<product>, next
 to its own password (ACME_STAGING_REVIEWER_EMAIL with
-ACME_STAGING_REVIEWER_PASSWORD, or _USERNAME for a username login), one pair per account even when two
-accounts share a value, and the text names the variables.
+ACME_STAGING_REVIEWER_PASSWORD, or _USERNAME for a username login), one pair
+per account even when two accounts share a value, and the text names the
+variables.
 
 Searched: testing-knowledge/, domain-knowledge/ and the project skill folder
 (`projectSkill`) of every working directory in the product configs, text
@@ -26,10 +27,15 @@ files only. The scan sorts what it finds into groups:
                     (X_PASSWORD -> X_EMAIL, so the environment is that
                     variable's); when X_EMAIL already belongs to another
                     account the e-mail gets X_2_EMAIL and its own
-                    X_2_PASSWORD, a copy of X_PASSWORD, and a line where it
+                    X_2_PASSWORD, a copy of X_PASSWORD (empty when it
+                    has no value), and a line where it
                     is the only account names the new password (a line with
-                    several accounts keeps X_PASSWORD). Without a password on its lines, the
-                    role its e-mail names and the environment
+                    several accounts keeps X_PASSWORD). A password name
+                    with no value yet is added empty with a setup.md row,
+                    and the scan says so. Without a password on its lines,
+                    the role its e-mail names and the environment. A known
+                    value held by several variables shows which one each
+                    line gets
   needs a decision  e-mails with no proposal: whose account and which
                     environment are asked
   personal          addresses on the domain of your git user.email (yours or
@@ -156,6 +162,7 @@ class Place:
     path: Path
     line: int
     password: Optional[str]              # the first password variable named on that line
+    known_name: Optional[str] = None     # for a known login: the variable apply writes on that line
 
 
 @dataclass
@@ -469,8 +476,13 @@ def environment_in(workdir, lines):
     return None
 
 
-def propose(workdir, login, lines_by_place, taken):
-    """Fills login.pairs, or moves the login to DECIDE with what to ask."""
+def propose(workdir, login, lines_by_place, taken, values):
+    """Fills login.pairs, or moves the login to DECIDE with what to ask.
+
+    Each pair's reason names every variable apply would add for it, so the
+    user decides on all of them before anything is written: a password name
+    the text uses that has no value yet is added empty with a setup.md row.
+    """
     passwords = []
     for place in login.places:
         if place.password and place.password not in passwords:
@@ -478,14 +490,21 @@ def propose(workdir, login, lines_by_place, taken):
     for password in passwords:
         base = password[:-len("_PASSWORD")]
         chosen = free_base(base, taken)
+        has_value = bool((values.get(password) or "").strip())
         if chosen == base:
-            login.pairs[password] = Pair(email=f"{base}_EMAIL", password_from=password,
-                                         reason=f"the password {password} on its lines")
+            reason = f"the password {password} on its lines"
+            if not has_value:
+                reason += f"; {password} has no value: added empty with a setup.md row, for you to fill in"
+            login.pairs[password] = Pair(email=f"{base}_EMAIL", password_from=password, reason=reason)
         else:
+            reason = f"{base}_EMAIL is another account's; its own password {chosen}_PASSWORD, "
+            if has_value:
+                reason += f"a copy of {password}"
+            else:
+                reason += (f"added empty with a setup.md row ({password} has no value to copy), "
+                           "for you to fill in")
             login.pairs[password] = Pair(email=f"{chosen}_EMAIL", password_from=password,
-                                         password_new=f"{chosen}_PASSWORD",
-                                         reason=f"{base}_EMAIL is another account's; its own password "
-                                                f"{chosen}_PASSWORD, a copy of {password}")
+                                         password_new=f"{chosen}_PASSWORD", reason=reason)
     if login.pairs:
         return
     role = cp.role_from_identity(login.value)
@@ -543,7 +562,7 @@ def find(workdir):
                     if known_name_for(workdir, line, names) is None:
                         login.unclear.append((path, number))
                         login.group = DECIDE
-                    login.places.append(Place(path, number, password))
+                    login.places.append(Place(path, number, password, known_name_for(workdir, line, names)))
                     add_context(login, path, number, line, masks)
                     seen_here.add(value)
             for match in EMAIL.finditer(line):
@@ -572,7 +591,7 @@ def find(workdir):
     taken = set(values) | set(login_names(workdir))
     for login in logins.values():
         if login.known is None and login.group == MOVE:
-            propose(workdir, login, lines_of.get(login.value, []), taken)
+            propose(workdir, login, lines_of.get(login.value, []), taken, values)
     # An address that is a login somewhere is moved everywhere, so it isn't also listed as skipped.
     login_ids = {login.id for login in logins.values()}
     skipped = {identifier: entry for identifier, entry in skipped.items() if identifier not in login_ids}
@@ -624,6 +643,18 @@ def place_list(workdir, login):
     return ", ".join(f"{relative(workdir, place.path)}:{place.line}" for place in login.places)
 
 
+def known_names_text(workdir, login):
+    """The variable(s) apply writes for a known login: one name, or each name with its lines."""
+    by_name: Dict[str, List[str]] = {}
+    for place in login.places:
+        name = place.known_name or login.known
+        by_name.setdefault(name, []).append(f"{relative(workdir, place.path)}:{place.line}")
+    if len(by_name) == 1:
+        return f"the value of {next(iter(by_name))}"
+    per_line = "; ".join(f"{name} on {', '.join(places)}" for name, places in by_name.items())
+    return f"the value of {' and '.join(by_name)} (per line: {per_line})"
+
+
 def show_contexts(workdir, login):
     for context in login.contexts[:CONTEXTS_SHOWN]:
         print(f"        | {context}")
@@ -654,7 +685,7 @@ def describe(workdir, found):
         print("  will move (test accounts; the text then names the variables):")
         for login in move:
             if login.known:
-                print(f"    {login.id}  known: the value of {login.known}, {len(login.places)} place(s): "
+                print(f"    {login.id}  known: {known_names_text(workdir, login)}, {len(login.places)} place(s): "
                       f"{place_list(workdir, login)}")
             else:
                 print(f"    {login.id}  e-mail, {len(login.places)} place(s): {place_list(workdir, login)}")

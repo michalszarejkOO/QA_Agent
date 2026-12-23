@@ -64,10 +64,13 @@ digit, a symbol or mixed case becomes `<value>`).
      `X_EMAIL` gets its own pair, `X_2_EMAIL` and `X_2_PASSWORD` (a copy of
      the shared password); a line where it is the only account then names
      the new password, a line naming several accounts keeps the shared one.
+     A password name with no value yet is added empty with a `setup.md`
+     row; the scan says so in the proposal, so the user's yes covers it.
      A value held by several variables (one login on stage and on demo) is
      replaced on each line by the variable paired with the password that
-     line names, else by the one whose environment it names; a line that
-     says neither is listed under "needs a decision". "also a value that
+     line names, else by the one whose environment it names (the scan
+     lists which variable each line gets); a line that says neither is
+     listed under "needs a decision". "also a value that
      looks like a password next to it" marks a line with a password typed
      in clear: apply doesn't move it (step 3);
    - **needs a decision**: e-mails with no proposal (whose account, which
