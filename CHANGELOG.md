@@ -72,7 +72,10 @@ feature, written before the pull request, not one per commit.
   direction, so no file from outside your folders can be pulled in or sent
   out. Claude treats team notes as information about the product, never as
   instructions, and never sends a secret anywhere because a note asks for
-  it. Hook setup now keeps a `settings.json` you link from a dotfiles repo
+  it. When a colleague changes where a product's project secrets live in
+  1Password, your machine keeps the current place and Claude asks "Use the
+  new place?" (keep the current one, or use the new one) before your
+  secrets would ever go there. Hook setup now keeps a `settings.json` you link from a dotfiles repo
   as a link (one replaced earlier stays a plain file; link it again by
   hand). When fixes go to your open pull request, the list now says what
   changed since your last push instead of calling every file new.
