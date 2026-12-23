@@ -376,10 +376,14 @@ entirely — a product needs at least one of the two, per `validate_environments
      this working directory). A linked product shares the block in
      `project.json`; a colleague's later change to it is never taken by a
      pull without the user's answer (sharing-qa-projects, "Pulling"). The
-     same holds for `jira`, `api.publish`, `api.confluence` and every
-     `...Url` and `...Command` field (where data is sent, which app is
-     tested, what command runs), and the product name is never taken from
-     the team after the first join.
+     same holds for every other field of the config except a short
+     allowlist that can't send data, run anything, pick a credential or
+     point at another app (`notes`, `api.knownCaveats`,
+     `surfaces.*.login.role`, the `domainKnowledge` choices), and the
+     product name is never taken from the team after the first join. A new
+     field added to this schema is held the same way until it is put on
+     that list (`TEAM_ALLOWED` in sharing-qa-projects'
+     `product_link.py`) on purpose.
      Finally, when the source is **1Password** and `preferences.py show`
      lists `publishProjectSecrets` as `(default)` (not chosen yet), ask "What should happen when you add or
      change a project secret?" (in the user's language): **ask** (suggested:

@@ -19,6 +19,24 @@ The sync record (what this machine last agreed with the team branch, per
 file) lives outside every shared folder:
 ~/.claude/environments/knowledge-sync/<workDir name>-<hash>.json.
 
+Design note: what a colleague's project.json may change without a question.
+Everything in project.json reaches every tester's configs, and almost every
+field decides something that matters: where data is sent (api.publish,
+api.confluence, jira, secrets), which app or host the agent talks to (*Url,
+api.defaultEnvironment), which saved secret is typed into it (*Env), what
+runs (*Command, platform, installMode, repo paths). Naming the dangerous
+fields one by one never ended: each review found another one. So the model
+is the other way round. Every value from the team that differs from what
+this machine uses is HELD: this machine keeps its value and the user is
+asked (knowledge_sync.py team-change). Only the fields in TEAM_ALLOWED come
+in without a question: free text and labels the agent reads but never sends,
+runs or logs in with (notes, api.knownCaveats, login.role) and the
+domainKnowledge choices (which tickets and how much code feed the domain
+notes; read-only). A field added to the schema later is held until someone
+adds it here on purpose, with the reason. A first join (no config here yet)
+takes everything, and an environment that is new on this machine is asked
+as one block (all its values at once) before its config is created.
+
 Stdlib only, works on macOS system Python 3.9.
 """
 import hashlib
@@ -929,15 +947,26 @@ def same_secrets(first, second):
     return canonical_json(secrets_block(first)) == canonical_json(secrets_block(second))
 
 
-# Fields of an environment whose change by a colleague is never applied without
-# the user: each one sends data somewhere, points the agent at another app or is
-# a command the agent runs. Whole blocks by dotted path, and every leaf whose
-# key ends in Url or Command (surfaces.*.appUrl, api.baseUrl, surfaces.*.buildCommand).
-HELD_BLOCKS = ("secrets", "jira", "api.publish", "api.confluence")
-HELD_LEAF = re.compile(r"(?:Url|URL|url|Command|command)$")
-# Held blocks that are the same for every environment of a product: an
-# environment new here is compared with the block this machine already uses.
-PRODUCT_BLOCKS = HELD_BLOCKS
+# Fields a colleague's project.json changes on this machine without a question
+# (see the design note at the top). Every other field is held and asked. A
+# pattern is a dotted path where * stands for one key (a surface name); the
+# key `notes` at any depth is free text. Keep this list short: add a field only
+# when it can't send data anywhere, run anything, pick which credential is
+# used or point the agent at another app or host.
+TEAM_ALLOWED = (
+    "**.notes",                       # free text for the reader, anywhere
+    "api.knownCaveats",               # free-text hints about stateful test cases
+    "surfaces.*.login.role",          # a label: whose account it is (the *Env names stay held)
+    "domainKnowledge.tickets",        # which Jira tickets feed the domain notes (read-only)
+    "domainKnowledge.passedStatuses",  # status names that mean "passed QA" (read-only)
+    "domainKnowledge.code",           # how much code the domain notes read (read-only)
+)
+# The key that stands for a whole environment new on this machine in teamChanges.
+WHOLE_ENVIRONMENT = "*"
+# Keys of an environment body that aren't settings: who keeps what, and repos to clone (asked on their own).
+NOT_SETTINGS = {"personalFields", "codeRepos"}
+# A key with one of these can't be named by a dotted path, so it is refused in project.json.
+UNNAMEABLE_KEY = re.compile(r"[.\[\]*]")
 HELD_MEANING = {
     "secrets": "where the project secrets live (project_secrets.py push sends them there)",
     "jira": "which Jira site comments and bugs go to",
@@ -946,35 +975,64 @@ HELD_MEANING = {
 }
 
 
+def is_team_allowed(dotted):
+    """True for a field on TEAM_ALLOWED: a colleague's change comes in without a question."""
+    parts = dotted.split(".")
+    for pattern in TEAM_ALLOWED:
+        wanted = pattern.split(".")
+        if wanted[0] == "**":
+            if parts[-1] == wanted[-1]:
+                return True
+            continue
+        if len(wanted) == len(parts) and all(want in ("*", part) for want, part in zip(wanted, parts)):
+            return True
+    return False
+
+
 def held_meaning(dotted):
-    """What a held field decides, in words, for the question to the user."""
-    if dotted in HELD_MEANING:
-        return HELD_MEANING[dotted]
-    if dotted.lower().endswith("url"):
-        return "the address of the app under test (where test logins are typed)"
-    return "a command the agent runs"
+    """What a held field decides, in a few words, for the question to the user."""
+    for block, meaning in HELD_MEANING.items():
+        if dotted == block or dotted.startswith(block + "."):
+            return meaning
+    key = dotted.split(".")[-1]
+    lowered = key.lower()
+    if lowered.endswith("url"):
+        return "an address the agent opens or sends requests to"
+    if lowered.endswith("env"):
+        return "the variable whose saved secret is typed in or sent"
+    if lowered.endswith("command"):
+        return "a command the agent runs"
+    if dotted.startswith("api."):
+        return "how the API collection is run"
+    return "a product setting"
 
 
-def held_paths(*bodies):
-    """Dotted paths of the held fields present in any of the environment bodies."""
+def setting_paths(body):
+    """Dotted paths of every setting in an environment body: its leaves, a list or `secrets` as one.
+
+    The keys that aren't settings (personalFields, codeRepos) and the ones a
+    colleague never sets here (NEVER_FROM_TEAM) are left out.
+    """
     found = set()
 
     def walk(node, at):
         for key, value in node.items():
-            if not at and key in ("personalFields", "codeRepos", "notes"):
+            if not at and (key in NOT_SETTINGS or key in NEVER_FROM_TEAM):
                 continue
             here = f"{at}.{key}" if at else key
-            if here in HELD_BLOCKS:
+            if here == "secrets" or not isinstance(value, dict) or not value:
                 found.add(here)
-            elif isinstance(value, dict):
+            else:
                 walk(value, here)
-            elif HELD_LEAF.search(key) and not isinstance(value, list):
-                found.add(here)
 
-    for body in bodies:
-        if isinstance(body, dict):
-            walk(body, "")
+    if isinstance(body, dict):
+        walk(body, "")
     return found
+
+
+def flat_settings(body):
+    """[(dotted path, value)] of an environment body's settings, sorted (for a new environment's question)."""
+    return [(dotted, get_dotted(body, dotted)) for dotted in sorted(setting_paths(body))]
 
 
 def without_notes(value):
@@ -1000,7 +1058,7 @@ def describe_held(dotted, value):
     text = json.dumps(without_notes(value), ensure_ascii=False, sort_keys=True)
     if len(text) > 200:
         text = text[:200] + "..."
-    return text
+    return printable(text)
 
 
 def describe_secrets(block):
@@ -1017,12 +1075,12 @@ def describe_secrets(block):
         one_password = block.get("onePassword") if isinstance(block.get("onePassword"), dict) else {}
         vault = json.dumps(str(one_password.get("vault") or ""), ensure_ascii=False)
         item = json.dumps(str(one_password.get("item") or ""), ensure_ascii=False)
-        return f"1Password vault {vault}, item {item}"
+        return printable(f"1Password vault {vault}, item {item}")
     if source == "manual":
         return "manual (a person hands the values over)"
     if source == "none":
         return "none (the product has no project secrets)"
-    return f"source {json.dumps(str(source), ensure_ascii=False)}"
+    return printable(f"source {json.dumps(str(source), ensure_ascii=False)}")
 
 
 def build_project_json(workdir, team_version=None, leave_out=None, held=None):
@@ -1034,10 +1092,12 @@ def build_project_json(workdir, team_version=None, leave_out=None, held=None):
     fingerprint}) names environments kept only on this machine: one is left
     out while its fingerprint is unchanged. `held` ({environment: {field:
     (this machine's value, the team's value)}}, SyncRecord.held_agreed)
-    names held fields (HELD_BLOCKS, *Url, *Command) a colleague changed while
-    this machine keeps its own: while the config still has that value, the
+    names fields a colleague changed while this machine keeps its own (every
+    field off TEAM_ALLOWED): while the config still has that value, the
     team's one is shown instead, so the kept value counts as in step and is
-    never sent back. The product name is this machine's (knowledge_sync
+    never sent back. An environment new here that waits for the user's
+    answer (field WHOLE_ENVIRONMENT) is shown as the team has it, so it
+    doesn't count as removed here. The product name is this machine's (knowledge_sync
     compares project.json without it and publishes the team's name).
     """
     configs = product_configs(workdir)
@@ -1058,6 +1118,10 @@ def build_project_json(workdir, team_version=None, leave_out=None, held=None):
         if name in leave_out and leave_out[name] == fingerprints.get(name):
             continue
         shared, personal, code_repos = shared_part(workdir, data)
+        odd_key = unnameable_key(shared)
+        if odd_key is not None:
+            raise LinkError(f"{Path(path).name} has the key {json.dumps(odd_key)} (empty, or with a dot, a bracket "
+                            "or a *); colleagues' machines would refuse it, so it isn't shared. Rename the key")
         team_entry = team_environments.get(name) or {}
         personal |= set(team_entry.get("personalFields") or [])
         merged_repos = dict(team_entry.get("codeRepos") or {})
@@ -1067,6 +1131,8 @@ def build_project_json(workdir, team_version=None, leave_out=None, held=None):
         if merged_repos:
             shared["codeRepos"] = merged_repos
         for dotted, (local, team) in ((held or {}).get(name) or {}).items():
+            if dotted == WHOLE_ENVIRONMENT:
+                continue
             # Kept here on purpose: the team's value is shown, so it is never sent back.
             if same_value(get_dotted(shared, dotted), local):
                 if team is None:
@@ -1074,6 +1140,11 @@ def build_project_json(workdir, team_version=None, leave_out=None, held=None):
                 else:
                     set_dotted(shared, dotted, team)
         environments[name] = shared
+    for name, fields in (held or {}).items():
+        whole = fields.get(WHOLE_ENVIRONMENT)
+        if whole is not None and name not in environments and isinstance(whole[1], dict):
+            # A colleague's environment not set up here yet: shown as the team has it, never sent back.
+            environments[name] = whole[1]
     product = product_name(workdir)
     problem = simple_name_problem(product, "product name")
     if problem:
@@ -1179,6 +1250,23 @@ def control_key(value):
     return None
 
 
+def unnameable_key(value):
+    """The first key, at any depth, that a dotted path can't name (empty, or with . [ ] *), or None."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if not key or UNNAMEABLE_KEY.search(key):
+                return key
+            found = unnameable_key(inner)
+            if found is not None:
+                return found
+    elif isinstance(value, list):
+        for inner in value:
+            found = unnameable_key(inner)
+            if found is not None:
+                return found
+    return None
+
+
 def project_json_problem(project):
     """Why a parsed project.json can't be applied (None when it can): its shape, the product and environment names."""
     if not isinstance(project, dict):
@@ -1202,6 +1290,10 @@ def project_json_problem(project):
             return problem
         if not isinstance(shared, dict):
             return f"environment {name} isn't an object"
+        odd_key = unnameable_key(shared)
+        if odd_key is not None:
+            return (f"environment {name}: the key {json.dumps(odd_key)} is empty or has a dot, a bracket or a * "
+                    "(QA_Agent names every setting by its dotted path)")
         personal = shared.get("personalFields")
         if personal is not None and (not isinstance(personal, list)
                                      or not all(isinstance(item, str) and not has_control(item)
@@ -1391,12 +1483,12 @@ class SyncRecord:
     # wait for the user's answer; both are left out of project.json while
     # their config is unchanged.
     local_only: Dict[str, dict] = field(default_factory=dict)
-    # Held fields (HELD_BLOCKS, *Url, *Command) a colleague changed in project.json
-    # while this machine keeps its own value (where data is sent, which app is tested
-    # and what command runs never change without the user): {environment: {field:
-    # {"local": value, "team": value, "decided": bool}}}. Undecided ones wait for the
-    # user's answer; a decided one (kept) isn't asked again until the team's value
-    # changes once more.
+    # Fields a colleague changed in project.json while this machine keeps its own
+    # value (every field off TEAM_ALLOWED; see the design note at the top):
+    # {environment: {field: {"local": value, "team": value, "decided": bool}}}. The
+    # field WHOLE_ENVIRONMENT ("*") is an environment new on this machine, its
+    # "team" the whole body. Undecided ones wait for the user's answer; a decided
+    # one (kept) isn't asked again until the team's value changes once more.
     team_changes: Dict[str, Dict[str, dict]] = field(default_factory=dict)
 
     def held_agreed(self):
@@ -1542,10 +1634,10 @@ def save_record(record, link):
                  "products.json entry, sent with the next publish until the team repo has it. "
                  "localOnly: environments a colleague removed from the team repo that stay here "
                  "(decided false: the user wasn't asked yet), left out of project.json while unchanged. "
-                 "teamChanges: per environment, the fields that decide where data is sent, which app is "
-                 "tested or what command runs (secrets, jira, api.publish, api.confluence, *Url, *Command) "
-                 "that a colleague changed while this machine keeps its own value (decided false: the user "
-                 "wasn't asked yet; true: kept for that team value).",
+                 "teamChanges: per environment, the settings a colleague changed in project.json while this "
+                 "machine keeps its own value (every setting except notes and a few labels; \"*\" is a whole "
+                 "environment not set up here yet; decided false: the user wasn't asked yet; true: kept for "
+                 "that team value).",
     }
     write_atomic(record_path(record.workdir), json.dumps(data, indent=2) + "\n")
 

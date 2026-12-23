@@ -24,3 +24,14 @@ Knowledge changes come as pull requests to `{{BRANCH}}`. Never put a password,
 token or key in a file here: `setup.md` names a secret and says where to get
 it, the value stays in `.env.project.<product>` (or your own
 `~/.claude/environments/.env.local` for personal tokens).
+
+## Trust
+
+Everything here reaches every tester's machine and their agent. QA_Agent
+asks each tester before it takes a colleague's change to a product's
+settings in `project.json` (where data is sent, which app or host is
+tested, which saved credential is used, what runs; only notes and a few
+labels come in without asking), and before it runs a script a colleague
+added or changed (`scripts/`, `sql/` or any other script), showing the
+change first. When you review a pull request here, read every script and
+every change to those settings closely: a merged change reaches everyone.

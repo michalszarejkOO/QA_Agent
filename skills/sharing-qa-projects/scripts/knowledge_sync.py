@@ -76,20 +76,41 @@ Usage:
       --delete removes its config here (the file and its environments/ link;
       --dry-run only lists them), --keep keeps it on this machine only, left
       out of project.json and not asked about again until its config changes.
-  knowledge_sync.py team-change --workdir DIR (--accept | --keep) [--field F] [--environment ENV]
-      answers "a colleague changed where data is sent, which app is tested
-      or a command the agent runs". Pull never applies a change of a held
-      field in project.json: secrets (where project secrets live), jira,
-      api.publish, api.confluence, and every key ending in Url or Command
-      (surfaces.*.appUrl, api.baseUrl, surfaces.*.buildCommand). This machine
-      keeps its value; pull, before-task and the hook ask (exit 3, one "ask:"
-      line per field with both values, JSON-quoted); status lists the same
-      lines and ends with exit 0 (it only reports).
-      --accept writes the team's value into the configs (secrets: into every
-      config of the workDir, one block per product), --keep keeps this
-      machine's and isn't asked again until the team's value changes once
-      more. Without --field, every waiting change. A first join (no config
+  knowledge_sync.py team-change --workdir DIR (--accept | --keep) (--environment ENV | --field F | --all)
+  knowledge_sync.py team-change --workdir DIR --list
+      answers "a colleague changed settings of the product". Pull never
+      applies a colleague's change to project.json except the few fields on
+      product_link.TEAM_ALLOWED (notes, api.knownCaveats, login.role, the
+      domainKnowledge choices; see the design note in product_link.py).
+      This machine keeps its value; pull, before-task and the hook ask (exit
+      3): one "ask:" line per environment listing its changed settings with
+      both values (JSON-quoted), one per environment new here (all its
+      settings as a block; its config is created only on --accept) and one
+      for the product's secrets block. status lists the same lines and ends
+      with exit 0 (it only reports).
+      --accept writes the team's values into the configs (secrets: into every
+      config of the workDir, one block per product; a new environment: its
+      config is created), --keep keeps this machine's and isn't asked again
+      until the team's value changes once more. --environment answers every
+      change of one environment, --field one setting (with --environment:
+      of that environment only), --all every change that waits. --list
+      prints every waiting change, one line each. A first join (no config
       here yet) takes everything without a question.
+  knowledge_sync.py scripts --workdir DIR [--check FILE | --approve FILE]
+      colleagues' scripts: a shared file with a script suffix (.sh .bash
+      .zsh .py .js .mjs .cjs .ts .sql .rb .pl .ps1 .command) or the
+      executable bit that a pull brought in new or changed is named in the
+      pull report and the session-start hook, and asked before its first
+      run. Without options: the scripts that wait (exit 3 when one does).
+      --check FILE (a key such as testing-knowledge/scripts/db-login.sh or a
+      path): exit 0 when it may run (this machine's own version, already
+      approved, or not from the team), exit 3 with the change since the
+      version this machine last approved or had (logins, secrets and
+      password-like values masked) and an "ask:" line. --approve FILE: the
+      user said yes to this version; asked again when a colleague changes it
+      once more. The record is a hash per file in
+      ~/.claude/environments/knowledge-sync/scripts/, never in the workDir or
+      the team repo.
   knowledge_sync.py secrets-target --workdir DIR (--accept | --keep)
       the same as team-change --field secrets (kept for older notes)
   knowledge_sync.py hook                               SessionStart hook (every linked product, one
@@ -126,6 +147,7 @@ Stdlib only, works on macOS system Python 3.9.
 """
 import argparse
 import difflib
+import hashlib
 import importlib.util
 import json
 import os
@@ -808,6 +830,7 @@ def command_status(workdir, no_fetch, as_json):
                           "gitignore": ignore_state, "notes": product.notes,
                           "removedByColleague": product.record.undecided_environments(),
                           "teamChanges": team_change_lines(product),
+                          "scriptsWaiting": [key for key, _entry in scripts_waiting(product)],
                           "batch": load_batch(workdir).task_names(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
@@ -822,6 +845,9 @@ def command_status(workdir, no_fetch, as_json):
                   "the next publish brings it up to date in its pull request")
         print_removed_environments(product)
         print_team_changes(product)
+        for key, _entry in scripts_waiting(product):
+            print(f"script waiting for review: {key} (a colleague changed it; asked before its first run: scripts "
+                  f"--workdir {product.workdir} --check {key})")
         batch = load_batch(workdir)
         if batch.tasks:
             print(f"{batch.summary(pl.product_name(product.workdir))}, sent on your yes (batch show)")
@@ -891,6 +917,197 @@ def command_diff(workdir, key):
     return EXIT_OK
 
 
+# ---------------------------------------------------------------- colleagues' scripts
+
+# A shared file the agent may run: these suffixes, or the executable bit in the team repo.
+SCRIPT_SUFFIXES = {".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".sql", ".rb", ".pl", ".ps1",
+                   ".command"}
+SCRIPT_NOTE = "script: "
+SCRIPTS_DIR = pl.SYNC_DIR / "scripts"
+
+
+def is_script(key, team_path=None):
+    """True for a shared file the agent may run (a script suffix, or executable in the team repo)."""
+    if Path(key).suffix.lower() in SCRIPT_SUFFIXES:
+        return True
+    try:
+        return team_path is not None and team_path.is_file() and bool(team_path.stat().st_mode & 0o111)
+    except OSError:
+        return False
+
+
+def blob_id(data):
+    """The git blob id of some content (git can show that version when the clone has it)."""
+    header = f"blob {len(data)}\0".encode("ascii")
+    return hashlib.sha1(header + data).hexdigest()
+
+
+def scripts_record_path(workdir):
+    """The local record of colleagues' scripts for one workDir (next to the sync record, never shared)."""
+    return SCRIPTS_DIR / pl.record_path(workdir).name
+
+
+def load_scripts_record(workdir):
+    """{key: {"sha", "before", "approved", "at"}} of the scripts colleagues changed, as last recorded."""
+    try:
+        data = json.loads(scripts_record_path(workdir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    scripts = data.get("scripts") if isinstance(data, dict) else None
+    return scripts if isinstance(scripts, dict) else {}
+
+
+def save_scripts_record(workdir, scripts):
+    data = {
+        "workDir": str(pl.expand(workdir)),
+        "scripts": scripts,
+        "notes": "Scripts a colleague changed in the team knowledge repo (knowledge_sync.py scripts). sha: the "
+                 "sha256 of the version that came in; before: the git blob of the version this machine had "
+                 "before (the diff starts there); approved: the user said yes to running that version. A "
+                 "script edited on this machine afterwards is this machine's own and isn't asked about.",
+    }
+    pl.write_atomic(scripts_record_path(workdir), json.dumps(data, indent=2) + "\n")
+
+
+def note_team_scripts(product, applied):
+    """Records the scripts a pull brought from the team; returns one note per changed or new script."""
+    scripts = load_scripts_record(product.workdir)
+    notes = []
+    for entry in applied:
+        if entry.key == pl.PROJECT_JSON or not is_script(entry.key, entry.repo_path):
+            continue
+        if entry.team.data is None:
+            scripts.pop(entry.key, None)
+            continue
+        sha = pl.sha_of(entry.team.data)
+        known = scripts.get(entry.key) or {}
+        if known.get("sha") == sha:
+            continue
+        before = known.get("before") if known and not known.get("approved") else None
+        if before is None and entry.local.data is not None:
+            before = blob_id(entry.local.data)
+        scripts[entry.key] = {"sha": sha, "before": before, "approved": False, "at": pl.now_text()}
+        verb = "added" if entry.local.data is None else "changed"
+        notes.append(f"{SCRIPT_NOTE}a colleague {verb} {json.dumps(entry.key)}: review it before it runs (the "
+                     "agent shows the change and asks before its first run)")
+    save_scripts_record(product.workdir, scripts)
+    return notes
+
+
+def local_script_path(product, key):
+    """Where a shared file's key lives in the workDir, or None."""
+    for root in pl.shared_roots(product.workdir, product.link, product.skills):
+        if key == root.key or key.startswith(root.key + "/"):
+            return root.local / key[len(root.key) + 1:]
+    return None
+
+
+def scripts_waiting(product):
+    """[(key, entry)] of colleagues' scripts that wait for the user's yes before their first run."""
+    waiting = []
+    for key, entry in sorted(load_scripts_record(product.workdir).items()):
+        if entry.get("approved"):
+            continue
+        path = local_script_path(product, key)
+        if path is None or not path.is_file() or path.is_symlink():
+            continue
+        if pl.sha_of(path.read_bytes()) == entry.get("sha"):
+            waiting.append((key, entry))
+    return waiting
+
+
+def script_key(product, file_name):
+    """The shared key of a file given as a key, a path relative to the workDir or the current folder, or absolute."""
+    candidates = [Path(file_name).expanduser()]
+    if not candidates[0].is_absolute():
+        candidates = [product.workdir / file_name, Path.cwd() / file_name]
+    for root in pl.shared_roots(product.workdir, product.link, product.skills):
+        if file_name == root.key or file_name.startswith(root.key + "/"):
+            return file_name
+        for candidate in candidates:
+            try:
+                relative = candidate.resolve().relative_to(root.local.resolve())
+            except (ValueError, OSError):
+                continue
+            return f"{root.key}/{relative.as_posix()}"
+    return None
+
+
+def masked_lines(product, text):
+    """Lines of a script with every login, project secret and password-like value masked."""
+    try:
+        sys.path.insert(0, str(SCRIPTS.parent.parent / "updating-qa-agent" / "scripts"))
+        import plain_logins  # noqa: E402
+    except ImportError:
+        return None
+    workdir = None
+    for candidate in plain_logins.workdirs():
+        if candidate.path.resolve() == product.workdir.resolve():
+            workdir = candidate
+    masks = plain_logins.login_masks(workdir) if workdir is not None else {}
+    return [plain_logins.code_line_masked(line, masks) for line in text.splitlines()]
+
+
+def script_change(product, key, entry, path):
+    """The change since the version this machine last approved or had, masked; whole file when that is unknown."""
+    now = masked_lines(product, path.read_bytes().decode("utf-8", errors="replace"))
+    if now is None:
+        return ["(the change can't be shown masked here: plain_logins.py is missing; open the file to review it)"]
+    old = None
+    before = entry.get("before")
+    if before:
+        shown = pl.git(product.link.clone, "cat-file", "blob", before)
+        if shown.returncode == 0:
+            old = masked_lines(product, shown.stdout)
+    if old is None:
+        return ["(no earlier version known here: the whole file, every line new)"] + [f"+{line}" for line in now]
+    return [line.rstrip("\n") for line in difflib.unified_diff(old, now, "before", "now", n=3, lineterm="")]
+
+
+def command_scripts(workdir, check=None, approve=None):
+    """scripts: colleagues' scripts that wait for the user's yes before their first run."""
+    try:
+        link = pl.shared_repo_of(workdir)
+    except pl.LinkError:
+        link = None
+    if link is None:
+        if check or approve:
+            print(f"ok to run: {workdir} isn't linked to a team repo, so no colleague changed its scripts")
+        return EXIT_OK
+    product = load_product(workdir)
+    script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'} scripts --workdir {product.workdir}"
+    waiting = dict(scripts_waiting(product))
+    if approve or check:
+        key = script_key(product, approve or check)
+        if key is None:
+            print(f"ok to run: {approve or check} isn't in a shared folder of {product.workdir} (not from the team)")
+            return EXIT_OK
+        if key not in waiting:
+            print(f"ok to run: {key} (this machine's own version, or the user already said yes to this one)")
+            return EXIT_OK
+        if approve:
+            scripts = load_scripts_record(product.workdir)
+            scripts[key]["approved"] = True
+            scripts[key]["approvedAt"] = pl.now_text()
+            save_scripts_record(product.workdir, scripts)
+            print(f"approved: {key} (asked again when a colleague changes it once more)")
+            return EXIT_OK
+        print(f"review: a colleague changed {key} and it hasn't run on this machine since; the change "
+              "(logins, secrets and password-like values masked):")
+        for line in script_change(product, key, waiting[key], local_script_path(product, key)):
+            print(f"  {line}")
+        print(f"ask: show the user this change and ask in their language: \"A colleague changed {key}. Run it?\" "
+              f"(Run it / Not now). Run it: {script} --approve {key}, then run the script; not now: don't run it "
+              "and say what the task can't do without it")
+        return EXIT_DECISION
+    if not waiting:
+        print("no colleague's script waits for review")
+        return EXIT_OK
+    for key in waiting:
+        print(f"review: {key} (a colleague changed it; asked before its first run: {script} --check {key})")
+    return EXIT_DECISION
+
+
 # ---------------------------------------------------------------- pull
 
 def write_local(product, entry):
@@ -937,93 +1154,68 @@ def agreed_project_json(product, repo_path):
 
 
 def hold_team_changes(product, project, agreed=None):
-    """Keeps this machine's value of every held field the team's project.json changes.
+    """Keeps this machine's value of every setting the team's project.json changes (product_link design note).
 
-    Held fields (pl.HELD_BLOCKS: secrets, jira, api.publish, api.confluence;
-    and every *Url and *Command leaf) decide where data is sent, which app is
-    tested and what command the agent runs, so a colleague's change is never
-    applied without the user: the team's project.json (parsed, about to be
-    applied) gets this machine's value back, and the sync record keeps the
-    question (teamChanges) until the user answers with team-change --accept or
-    --keep. A team value the user kept before is not asked about again until
-    it changes once more. With no config here yet (a first join) everything is
-    taken as it is, and so is a `secrets` block when this machine has none
-    yet. A product-wide block (pl.PRODUCT_BLOCKS) the team leaves out keeps
-    this machine's, without a question (nothing would be sent anywhere new);
-    an environment new here is compared with this machine's blocks. A
-    *Url or *Command the team removes is removed here too; in an environment
-    new here they come with it. Personal fields are never compared (they stay
-    this machine's anyway). With `agreed` (the project.json last agreed on),
-    a field the team still has as agreed was changed on this machine: it is
-    kept without a question and goes out with the next publish. Returns
-    notes for the pull report.
+    Every setting off pl.TEAM_ALLOWED (notes, api.knownCaveats, login.role and
+    the domainKnowledge choices) is held: the team's project.json (parsed,
+    about to be applied) gets this machine's value back, and the sync record
+    keeps the question (teamChanges) until the user answers with team-change
+    --accept or --keep. A removed setting counts as a change too. A team value
+    the user kept before is not asked about again until it changes once more.
+    An environment the team has and this machine doesn't is left out of what
+    is applied and asked as one block (field pl.WHOLE_ENVIRONMENT); its config
+    is created only on --accept. With no config here yet (a first join)
+    everything is taken as it is.
+
+    `secrets` is one block per product: an environment without it here
+    compares with the product's block, a team environment without it keeps
+    this machine's, and with none here yet the team's comes in. Personal
+    fields and paths pointing outside the workDir are never compared (they
+    stay this machine's anyway). With `agreed` (the project.json last agreed
+    on), a setting the team still has as agreed was changed on this machine:
+    it is kept without a question and goes out with the next publish.
+    Returns notes for the pull report.
     """
     configs = pl.product_configs(product.workdir)
     if not configs:
         return []
+    workdir_text = pl.home_form(product.workdir)
     local_bodies = {}
     personal_fields = {}
-    product_values = {}
+    product_secrets = None
     for path, data in configs:
         name = pl.environment_name(path, data)
         shared, personal, _repos = pl.shared_part(product.workdir, data)
         local_bodies[name] = shared
         personal_fields[name] = personal
-        for dotted in pl.PRODUCT_BLOCKS:
-            value = pl.get_dotted(shared, dotted)
-            if value is not None and dotted not in product_values:
-                product_values[dotted] = value
+        if product_secrets is None and shared.get("secrets") is not None:
+            product_secrets = shared["secrets"]
     notes = []
     changes = product.record.team_changes
     agreed_environments = (agreed or {}).get("environments") or {}
-    for name, team_body in (project.get("environments") or {}).items():
+    team_environments = project.get("environments") or {}
+    for name in [name for name in changes if name not in team_environments]:
+        # The team no longer has it (a removed environment is asked on its own): nothing of it waits any more.
+        del changes[name]
+    for name, team_body in list(team_environments.items()):
         if not isinstance(team_body, dict):
             continue
-        local_body = local_bodies.get(name)
-        agreed_body = agreed_environments.get(name)
-        skipped = personal_fields.get(name, set()) | set(team_body.get("personalFields") or [])
-        fields = pl.held_paths(team_body, local_body or {}) | set(product_values)
         pending = changes.get(name) or {}
-        for dotted in sorted(fields - skipped):
-            product_wide = dotted in pl.PRODUCT_BLOCKS
-            if local_body is None and not product_wide:
-                continue
-            local = pl.get_dotted(local_body or {}, dotted)
-            if local is None and product_wide and (dotted == "secrets" or local_body is None):
-                # One secrets block per product; an environment new here starts from this machine's blocks.
-                local = product_values.get(dotted)
-            team = pl.get_dotted(team_body, dotted)
-            if team is None and product_wide:
-                pending.pop(dotted, None)
-                if local is not None:
-                    pl.set_dotted(team_body, dotted, local)
-                continue
-            if pl.same_value(team, local) or (local is None and dotted == "secrets"):
-                pending.pop(dotted, None)
-                continue
-            if (isinstance(agreed_body, dict) and local_body is not None and dotted not in pending
-                    and pl.same_value(team, pl.get_dotted(agreed_body, dotted))):
-                # Changed on this machine, not by the team: kept, and it goes out with the next publish.
-                if local is None:
-                    pl.delete_dotted(team_body, dotted)
-                else:
-                    pl.set_dotted(team_body, dotted, local)
-                continue
-            if team is None:
-                pending.pop(dotted, None)
-                continue
-            known = pending.get(dotted) or {}
-            kept_before = (known.get("decided") and pl.same_value(known.get("team"), team)
-                           and pl.same_value(known.get("local"), local))
-            if not kept_before:
-                pending[dotted] = {"local": local, "team": team, "decided": False}
-                notes.append(f"{dotted} of {name} not changed: the team's {pl.PROJECT_JSON} has "
-                             f"{pl.describe_held(dotted, team)}, this machine keeps "
-                             f"{pl.describe_held(dotted, local)} until the user answers")
-            if local is None:
-                pl.delete_dotted(team_body, dotted)
-            else:
-                pl.set_dotted(team_body, dotted, local)
+        if name in local_bodies:
+            pending.pop(pl.WHOLE_ENVIRONMENT, None)
+            changed = hold_settings(team_body, local_bodies[name], agreed_environments.get(name),
+                                    personal_fields[name], pending, product_secrets, workdir_text)
+            if changed:
+                named = ", ".join(changed[:MOST_LISTED])
+                if len(changed) > MOST_LISTED:
+                    named += f" and {len(changed) - MOST_LISTED} more"
+                notes.append(f"{name}: {len(changed)} setting(s) a colleague changed not taken, this machine "
+                             f"keeps its values until the user answers: {named}")
+        else:
+            if hold_new_environment(team_body, pending, product_secrets):
+                notes.append(f"{name}: a colleague added this environment; not set up here until the user answers")
+            # Not created here until the user says yes.
+            del team_environments[name]
         if pending:
             changes[name] = pending
         else:
@@ -1031,53 +1223,182 @@ def hold_team_changes(product, project, agreed=None):
     return notes
 
 
-def team_change_groups(product):
-    """[(field, old value, new value, environments)] of the colleagues' changes that wait for the user's answer."""
-    grouped = {}
-    for name, dotted in product.record.undecided_changes():
-        entry = product.record.team_changes[name][dotted]
-        key = (dotted, pl.describe_held(dotted, entry.get("local")), pl.describe_held(dotted, entry.get("team")))
-        grouped.setdefault(key, []).append(name)
-    return [(dotted, old, new, names) for (dotted, old, new), names in sorted(grouped.items())]
+def hold_settings(team_body, local_body, agreed_body, local_personal, pending, product_secrets, workdir_text):
+    """hold_team_changes for one environment this machine has; returns the newly held settings."""
+    left_out = set()
+    cleaned = pl.team_paths_left_out(json.loads(json.dumps(team_body)), workdir_text, "", left_out)
+    skipped = set(local_personal) | {dotted for dotted in left_out if "[]" not in dotted}
+    for dotted in team_body.get("personalFields") or []:
+        if pl.get_dotted(cleaned, dotted) is None:
+            skipped.add(dotted)   # personal there and not in the file: apply keeps this machine's value
+    changed = []
+    for dotted in sorted(pl.setting_paths(cleaned) | pl.setting_paths(local_body)):
+        if dotted in skipped or pl.is_team_allowed(dotted):
+            continue
+        local = pl.get_dotted(local_body, dotted)
+        team = pl.get_dotted(cleaned, dotted)
+        if dotted == "secrets":
+            if local is None:
+                local = product_secrets
+            if team is None or local is None:
+                # One block per product: kept when the team leaves it out, taken when this machine has none yet.
+                pending.pop(dotted, None)
+                if team is None and local is not None:
+                    pl.set_dotted(team_body, dotted, local)
+                continue
+        if pl.same_value(team, local):
+            pending.pop(dotted, None)
+            continue
+        if (isinstance(agreed_body, dict) and dotted not in pending
+                and pl.same_value(team, pl.get_dotted(agreed_body, dotted))):
+            # Changed on this machine, not by the team: kept, and it goes out with the next publish.
+            put_back(team_body, dotted, local)
+            continue
+        known = pending.get(dotted) or {}
+        kept_before = (known.get("decided") and pl.same_value(known.get("team"), team)
+                       and pl.same_value(known.get("local"), local))
+        if not kept_before:
+            if not (pl.same_value(known.get("team"), team) and pl.same_value(known.get("local"), local)):
+                changed.append(dotted)
+            pending[dotted] = {"local": local, "team": team, "decided": False}
+        put_back(team_body, dotted, local)
+    return changed
+
+
+def put_back(team_body, dotted, local):
+    """Writes this machine's value (or its absence) back into the team's body before it is applied."""
+    if local is None:
+        pl.delete_dotted(team_body, dotted)
+    else:
+        pl.set_dotted(team_body, dotted, local)
+
+
+def hold_new_environment(team_body, pending, product_secrets):
+    """hold_team_changes for an environment only the team has; True when its question is new."""
+    body = json.loads(json.dumps(team_body))
+    known = pending.get(pl.WHOLE_ENVIRONMENT) or {}
+    new_question = not pl.same_value(known.get("team"), body)
+    if new_question or not known.get("decided"):
+        pending[pl.WHOLE_ENVIRONMENT] = {"local": None, "team": body,
+                                         "decided": bool(known.get("decided")) and not new_question}
+    team_secrets = body.get("secrets")
+    if product_secrets is None or team_secrets is None or pl.same_value(team_secrets, product_secrets):
+        pending.pop("secrets", None)
+    else:
+        # One block per product: the new environment gets this machine's; the team's other place is asked.
+        secrets = pending.get("secrets") or {}
+        if not (secrets.get("decided") and pl.same_value(secrets.get("team"), team_secrets)
+                and pl.same_value(secrets.get("local"), product_secrets)):
+            pending["secrets"] = {"local": product_secrets, "team": team_secrets, "decided": False}
+    return new_question
+
+
+# The most settings one question lists; the rest are named by count (team-change --list shows all).
+MOST_LISTED = 15
 
 
 def team_change_lines(product):
-    """One line per changed field and its old and new value that waits for the user's answer."""
-    return [f"{dotted} of {', '.join(names)}: from {old} to {new}"
-            for dotted, old, new, names in team_change_groups(product)]
+    """One line per setting (or new environment) that waits for the user's answer: status --json, check_setup."""
+    lines = []
+    for name, dotted in product.record.undecided_changes():
+        entry = product.record.team_changes[name][dotted]
+        if dotted == pl.WHOLE_ENVIRONMENT:
+            lines.append(f"environment {name} (new here, not set up): {new_environment_summary(entry.get('team'))}")
+        else:
+            lines.append(f"{dotted} of {name}: from {pl.describe_held(dotted, entry.get('local'))} to "
+                         f"{pl.describe_held(dotted, entry.get('team'))}")
+    return lines
+
+
+def new_environment_summary(body, most=MOST_LISTED):
+    """A new environment's settings in one line (notes and allowed labels aside)."""
+    shown = [(dotted, value) for dotted, value in pl.flat_settings(body or {}) if not pl.is_team_allowed(dotted)]
+    parts = [f"{dotted} = {pl.describe_held(dotted, value)}" for dotted, value in shown[:most]]
+    if len(shown) > most:
+        parts.append(f"and {len(shown) - most} more")
+    return "; ".join(parts) if parts else "no settings"
 
 
 def team_change_questions(product):
-    """One ask: line per changed held field that waits for the user's answer (empty when none)."""
+    """The ask: lines about colleagues' changes waiting for the user (empty when none).
+
+    One question per environment for its changed settings, one per environment
+    new here (all its settings as one block) and one for the product's
+    `secrets` block (the same for every environment).
+    """
     name = pl.product_name(product.workdir)
     script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'} team-change --workdir {product.workdir}"
+    changes = product.record.team_changes
+    by_environment = {}
+    secrets = {}
+    for environment, dotted in product.record.undecided_changes():
+        entry = changes[environment][dotted]
+        if dotted == "secrets":
+            key = (pl.describe_held(dotted, entry.get("local")), pl.describe_held(dotted, entry.get("team")))
+            secrets.setdefault(key, []).append(environment)
+        else:
+            by_environment.setdefault(environment, []).append((dotted, entry))
     questions = []
-    for dotted, old, new, names in team_change_groups(product):
+    for (old, new), names in sorted(secrets.items()):
         environments = ", ".join(names)
         questions.append(
-            f"ask: a colleague changed {dotted} of {name} (environments {environments}; it decides "
-            f"{pl.held_meaning(dotted)}) from {old} to {new}; this machine still uses the current value, nothing "
-            f"was changed. Ask the user in their language: \"A colleague changed {pl.held_meaning(dotted)} for "
-            f"{name} ({environments}), from {old} to {new}. Use the new value?\" (Keep the current one / Use the "
-            f"new one). Keep: {script} --field {dotted} --keep (not asked again until the team changes it once "
-            f"more); use the new one: {script} --field {dotted} --accept")
+            f"ask: a colleague changed secrets of {name} (environments {environments}; it decides "
+            f"{pl.held_meaning('secrets')}) from {old} to {new}; this machine still uses the current place, nothing "
+            f"was changed. Ask the user in their language: \"A colleague changed where the project secrets of "
+            f"{name} live, from {old} to {new}. Use the new place?\" (Keep the current one / Use the new one). "
+            f"Keep: {script} --field secrets --keep (not asked again until the team changes it once more); use "
+            f"the new one: {script} --field secrets --accept")
+    for environment, fields in sorted(by_environment.items()):
+        whole = [entry for dotted, entry in fields if dotted == pl.WHOLE_ENVIRONMENT]
+        if whole:
+            questions.append(
+                f"ask: a colleague added environment {environment} to {name} in the team repo; nothing was set up "
+                f"here. Its settings: {new_environment_summary(whole[0].get('team'))}. Ask the user in their "
+                f"language, showing these settings: \"A colleague added environment {environment} for {name}. Set "
+                f"it up here with these settings?\" (Set it up / Not now). Set it up: {script} --environment "
+                f"{environment} --accept (creates its config; personal values are asked then); not now: {script} "
+                f"--environment {environment} --keep (not asked again until the team changes it)")
+            continue
+        listed = [f"{dotted} ({pl.held_meaning(dotted)}): from {pl.describe_held(dotted, entry.get('local'))} to "
+                  f"{pl.describe_held(dotted, entry.get('team'))}" for dotted, entry in fields[:MOST_LISTED]]
+        if len(fields) > MOST_LISTED:
+            listed.append(f"and {len(fields) - MOST_LISTED} more ({script} --list shows all)")
+        questions.append(
+            f"ask: a colleague changed {len(fields)} setting(s) of {name} environment {environment} in the team "
+            f"repo; this machine still uses its current values, nothing was changed: " + "; ".join(listed)
+            + f". Ask the user in their language, showing these lines: \"A colleague changed these settings of "
+            f"{name} ({environment}). Use the new values?\" (Keep all / Use all / Choose per setting). Keep all: "
+            f"{script} --environment {environment} --keep (not asked again until the team changes them once "
+            f"more); use all: {script} --environment {environment} --accept; one setting: the same with --field "
+            "NAME added")
     return questions
 
 
 def print_team_changes(product):
-    """Prints the questions about colleagues' changes to held fields; True when there is one."""
+    """Prints the questions about colleagues' changes; True when there is one."""
     questions = team_change_questions(product)
     for question in questions:
         print(question)
     return bool(questions)
 
 
-def command_team_change(workdir, accept, keep, only_field=None, only_environment=None):
-    """team-change: the user's answer to "a colleague changed where data goes, the app or a command"."""
-    if accept == keep:
-        raise SyncError("pass --accept or --keep")
+def command_team_change(workdir, accept, keep, only_field=None, only_environment=None, everything=False,
+                        list_only=False):
+    """team-change: the user's answer to "a colleague changed settings of the product"."""
     product = load_product(workdir)
     changes = product.record.team_changes
+    if list_only:
+        lines = team_change_lines(product)
+        for line in lines:
+            print(line)
+        if not lines:
+            print("no colleague's change waits for an answer")
+        return EXIT_OK
+    if accept == keep:
+        raise SyncError("pass --accept or --keep")
+    if not (everything or only_field or only_environment):
+        raise SyncError("name what the answer is for: --environment ENV, --field NAME (both for one setting of one "
+                        "environment) or --all for every change that waits")
 
     def wanted(name, dotted):
         return ((only_field is None or dotted == only_field)
@@ -1095,8 +1416,11 @@ def command_team_change(workdir, accept, keep, only_field=None, only_environment
         for name, dotted in selected:
             entry = changes[name][dotted]
             entry["decided"] = True
-            print(f"kept: {dotted} of {name} stays {pl.describe_held(dotted, entry.get('local'))} (not asked "
-                  "again until the team changes it once more)")
+            if dotted == pl.WHOLE_ENVIRONMENT:
+                print(f"not set up: environment {name} (not asked again until the team changes it)")
+            else:
+                print(f"kept: {dotted} of {name} stays {pl.describe_held(dotted, entry.get('local'))} (not asked "
+                      "again until the team changes it once more)")
         pl.save_record(product.record, product.link)
         return EXIT_OK
     secrets_values = [changes[name][dotted].get("team") for name, dotted in selected if dotted == "secrets"]
@@ -1105,14 +1429,16 @@ def command_team_change(workdir, accept, keep, only_field=None, only_environment
         raise SyncError(f"the team's environments name different places for the project secrets ({places}); "
                         "every environment of a product needs the same one. Nothing was changed: keep the current "
                         "place (--keep) and ask the colleague to make them the same")
+    create_new_environments(product, [name for name, dotted in selected if dotted == pl.WHOLE_ENVIRONMENT])
     workdir_text = pl.home_form(product.workdir)
     by_environment = {}
     for name, dotted in selected:
-        by_environment.setdefault(name, []).append(dotted)
+        if dotted not in (pl.WHOLE_ENVIRONMENT, "secrets"):
+            by_environment.setdefault(name, []).append(dotted)
     accepted_secrets = secrets_values[0] if secrets_values else None
     for path, data in pl.product_configs(product.workdir):
         name = pl.environment_name(path, data)
-        fields = [dotted for dotted in by_environment.get(name, []) if dotted != "secrets"]
+        fields = by_environment.get(name, [])
         if not fields and accepted_secrets is None:
             continue
         updated = json.loads(json.dumps(data))
@@ -1142,6 +1468,33 @@ def command_team_change(workdir, accept, keep, only_field=None, only_environment
         print(f"next: python3 -I {SCRIPTS.parent.parent / 'configure-project' / 'scripts' / 'project_secrets.py'} "
               f"status --workdir {product.workdir} (compares the project secrets with the new place)")
     return EXIT_OK
+
+
+def create_new_environments(product, names):
+    """Creates the configs of colleagues' environments the user said yes to, with this product's secrets block."""
+    if not names:
+        return
+    product_secrets = None
+    for _path, data in pl.product_configs(product.workdir):
+        if data.get("secrets") is not None:
+            product_secrets = data["secrets"]
+            break
+    environments = {}
+    for name in names:
+        body = json.loads(json.dumps(product.record.team_changes[name][pl.WHOLE_ENVIRONMENT].get("team") or {}))
+        if product_secrets is not None:
+            body["secrets"] = product_secrets
+        environments[name] = body
+    project = {"product": pl.product_name(product.workdir), "environments": environments}
+    for applied in pl.apply_project_json(product.workdir, project, product.link, product.skills):
+        verb = "created" if applied.created else "updated"
+        print(f"config {verb}: {applied.path} (environment {applied.environment})")
+        for note in applied.notes:
+            print(note)
+        for dotted in applied.asks:
+            print(f"ask: {applied.path.name} {dotted} (personal, REPLACE_ME until the user gives it)")
+        for dotted, url in applied.clones.items():
+            print(f"clone: {dotted} from {url} (ask whether to clone it, then set the path)")
 
 
 def current_local_sha(product, entry):
@@ -1365,6 +1718,7 @@ def pull(product, decided_team, decided_mine):
                 if named:
                     notes.append(f"{entry.key}: the team's version names {', '.join(named)}, renumbered to "
                                  f"{', '.join(mapping[old] for old in named)}; use the new number when combining")
+    notes += note_team_scripts(product, applied)
     head = pl.clone_head(product.link.clone)
     # project.json taken with --team: what still differs is this machine's own (kept fields show the team's
     # values), so it counts as changed here and goes out with the next publish, not as a conflict again.
@@ -2512,6 +2866,8 @@ def hook_one(product, pull_mode, publish_when, user, context, budget=None):
             for note in notes:
                 if note.startswith(RENUMBERED):
                     user.append(f"{name}: {note[len(RENUMBERED):]}")
+                elif note.startswith(SCRIPT_NOTE):
+                    user.append(f"{name}: {note[len(SCRIPT_NOTE):]}")
             if notes:
                 context.append(f"{name}: pulling the team's knowledge also did: " + "; ".join(notes))
             conflicts = unresolved
@@ -2531,9 +2887,15 @@ def hook_one(product, pull_mode, publish_when, user, context, budget=None):
                            "the same with --keep (kept only here, not asked again).")
         questions = team_change_questions(product)
         if questions:
-            user.append(f"{name}: a colleague changed where data is sent, which app is tested or a command the "
-                        "agent runs; this machine keeps the current values until you answer")
+            user.append(f"{name}: a colleague changed the product's settings in the team repo; this machine "
+                        "keeps its current values until you answer")
             context += [f"{name}: {question}" for question in questions]
+        waiting = [key for key, _entry in scripts_waiting(product)]
+        if waiting:
+            context.append(f"{name}: colleagues changed these scripts and they haven't run here since: "
+                           f"{', '.join(waiting)}. Before running one, run {script} scripts --workdir "
+                           f"{product.workdir} --check FILE: exit 3 shows the change; show it and run the script "
+                           "only after the user's yes (then --approve FILE).")
         conflicts = [entry for entry in conflicts if entry.key not in mergeable or pull_mode == "auto"]
         if conflicts:
             keys = ", ".join(entry.key for entry in conflicts)
@@ -2913,10 +3275,17 @@ def parse_arguments(argv):
     team_change.add_argument("--keep", action="store_true")
     team_change.add_argument("--field")
     team_change.add_argument("--environment")
+    team_change.add_argument("--all", action="store_true", dest="everything")
+    team_change.add_argument("--list", action="store_true", dest="list_only")
     secrets_target = commands.add_parser("secrets-target")
     secrets_target.add_argument("--workdir", required=True)
     secrets_target.add_argument("--accept", action="store_true")
     secrets_target.add_argument("--keep", action="store_true")
+    scripts_command = commands.add_parser("scripts")
+    scripts_command.add_argument("--workdir", required=True)
+    scripts_which = scripts_command.add_mutually_exclusive_group()
+    scripts_which.add_argument("--check")
+    scripts_which.add_argument("--approve")
     before_task = commands.add_parser("before-task")
     before_task.add_argument("--workdir", required=True)
     before_task.add_argument("--mode", choices=PULL_BEFORE_TASK)
@@ -2970,9 +3339,11 @@ def run(arguments):
                                    arguments.dry_run)
     if arguments.command == "team-change":
         return command_team_change(arguments.workdir, arguments.accept, arguments.keep, arguments.field,
-                                   arguments.environment)
+                                   arguments.environment, arguments.everything, arguments.list_only)
     if arguments.command == "secrets-target":
         return command_team_change(arguments.workdir, arguments.accept, arguments.keep, "secrets")
+    if arguments.command == "scripts":
+        return command_scripts(arguments.workdir, arguments.check, arguments.approve)
     if arguments.command == "offered":
         return command_offered(arguments.workdir)
     if arguments.command == "batch":

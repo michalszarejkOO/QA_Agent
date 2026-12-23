@@ -666,6 +666,7 @@ def secrets_check(r, products):
 SHARING = REPO / "skills" / "sharing-qa-projects" / "scripts"
 sys.path.insert(0, str(SHARING))
 import git_hosts  # noqa: E402  (token names a team repo's host needs)
+from product_link import printable  # noqa: E402  (team values escaped to one printable line)
 
 
 def assign_ticket_setting(prefs, product):
@@ -837,9 +838,15 @@ def shared_repo_check(r, products):
                   "from the team repo, still here",
                   "in Claude: \"pobierz wiedzę\" (asks whether to delete them here or keep them only here)")
         for line in status.get("teamChanges") or []:
-            r.add("WARN", f"team knowledge: {label}: a colleague changed where data is sent, which app is tested "
-                  f"or a command the agent runs ({line}); this machine still uses the current value",
-                  "in Claude: \"pobierz wiedzę\" (asks whether to keep the current value or use the new one)")
+            r.add("WARN", f"team knowledge: {label}: a colleague changed the product's settings in the team repo "
+                  f"({printable(line)}); this machine still uses its current values",
+                  "in Claude: \"pobierz wiedzę\" (asks whether to keep the current values or use the new ones)")
+        scripts = status.get("scriptsWaiting") or []
+        if scripts:
+            r.add("INFO", f"team knowledge: {label}: colleagues changed {len(scripts)} script(s) that haven't run "
+                  f"here since ({printable(', '.join(scripts))}); Claude shows each change and asks before its "
+                  "first run",
+                  f"python3 -I {SHARING / 'knowledge_sync.py'} scripts --workdir {work_dir}")
         gitignore = str(status.get("gitignore") or "current")
         if gitignore.startswith("problem"):
             r.add("WARN", f"team knowledge: {label}: the team repo's .gitignore can't be generated "
