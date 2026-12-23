@@ -15,6 +15,7 @@ These apply on top of the "Non-negotiable rules" in SKILL.md and "Rules for the 
 | MUST | Test on the environment the user named for this run, else on `api.ticketEnvironment` per the `confirmTicketEnvironment` preference (`auto`: no question; `ask`: propose it and ask to confirm, the change may be deployed somewhere else); without `ticketEnvironment`, ask which environment to use. Offer the collection's environment names and, if known, where the ticket's PR was merged. Never assume `demo`, never fall back to `api.defaultEnvironment` silently, never pick a `local`-type one unless the user names it. See Step 4 below. |
 | MUST | Before doing anything else, read the ticket's acceptance criteria and its linked PR's diff (or the merged feature branch found by the repo's ticket-key naming convention, if no PR is linked) so the scenarios generated actually target what changed. |
 | MUST | Treat the published collection (per `api.publish.target`: the 1Password item, the package in `apiCollectionsFolder`, or the Confluence zip) as the latest version, not whatever's in the local repo checkout — diff the two and flag any divergence to the user rather than silently picking one. Download it into `<run folder>/published-collection/` and work only from there: new cases, the run and the export all use that folder. |
+| MUST | One ticket = its own cases: run and report only the folders of the ticket's endpoint(s), never the whole collection. Widening to other folders or a full regression is asked first (T3). |
 | MUST | Generate full scenario coverage for the ticket's endpoint(s) before executing anything, if the resolved collection doesn't already have it: happy path(s), validation/boundary cases, auth cases (missing/invalid/wrong-role token), and business-logic edge cases — not just the happy path. Follow the resolved adapter's existing naming/`docs:`/assertion conventions. |
 | MUST | After the report, always prepare the Jira comment and show it in full; post it only per `postJiraComment` (`auto` posts, `ask` asks, `never` leaves the draft). |
 | MUST | If any bug, scope mismatch, or discrepancy is found, draft a bug report (Title / Steps to reproduce / Expected / Actual) for each and show it in full; file it only per `fileBugs` (`auto` files unless it may be a duplicate, `ask` asks, `never` leaves the draft). |
@@ -53,6 +54,12 @@ T2. **Check coverage for the ticket's endpoint(s)** against that resolved
 T3. **Run run.md steps 1 and 3–6** (load adapter, export, check
     reachability, run the suite, investigate failures) — but the environment is
     the one the user named or confirmed for this run (Step 4 below), never a `local`-type one unless the user names it.
+    run.md step 2, which sets the folder scope, is skipped, so set the scope
+    here: run (and report) only the folders of the ticket's endpoint(s), where
+    T2 put their cases, never the whole collection or tests collection. A
+    wider run (the rest of the collection, as a regression) only after the
+    user asks for it or says yes to it; offer it in one line when the change
+    could affect other endpoints, and say which folders it would add.
 
 T4. **Write the report** (run.md step 7), then **prepare the Jira comment**
     with the `writing-jira-comments` skill (the product's format from its
@@ -91,7 +98,9 @@ conversation passes the answers back:
    - uncommitted local collection changes (Step 2, item 5): copy them into
      `published-collection/` or not;
    - any divergence between the published and the local collection (Step 2,
-     item 2), as information.
+     item 2), as information;
+   - the folders the run will cover (the ticket's endpoints) and, when the
+     change could affect other endpoints, whether to run more (T3).
    Nothing to ask (environment in the brief, no local changes)? Don't stop.
 2. **After Step 3** (coverage generated), when `planGates` isn't `never`
    (the brief says which): stop and return the scenario list with each

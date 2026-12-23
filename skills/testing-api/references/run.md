@@ -12,7 +12,7 @@ says which of these steps it runs.
 | Severity | Rule |
 | --- | --- |
 | MUST | In generic mode, test the staging-like branch's environment (step 2, [target-branch.md](../../testing-apps/references/target-branch.md)) unless the user names another one. Fall back to `api.defaultEnvironment` only when no branch can be resolved. A `local`-type environment requires the app running locally — check reachability first and say clearly if it's down, rather than letting the run fail with a confusing connection error. |
-| MUST | Run the resolved adapter's CLI scoped to the folder implied by the request — the whole collection by default, or a specific subfolder when the user names an endpoint or area. With `api.testsCollection`, the collection a run executes is the tests collection; the main one only when the user asks ([config-fields.md](./config-fields.md), "The tests collection"). |
+| MUST | Run the resolved adapter's CLI scoped to the folder implied by the request — the whole collection by default, or a specific subfolder when the user names an endpoint or area. Ticket mode never runs the whole collection: only the ticket's endpoint folders, and wider after the user's yes ([ticket-driven-testing.md](./ticket-driven-testing.md), T3). With `api.testsCollection`, the collection a run executes is the tests collection; the main one only when the user asks ([config-fields.md](./config-fields.md), "The tests collection"). |
 | MUST | Before writing the report, check the resolved adapter's per-case caveat convention for any test case that looks order- or state-dependent, including any product-specific caveats listed in that product's config (`api.knownCaveats`), and surface real caveats in the report's Notes — a clean pass/fail count that hides a non-representative test is misleading evidence. |
 | MUST | In generic (non-ticket) mode, when an executed folder/endpoint has only happy-path cases — no validation/boundary, auth, or business-logic cases — flag that gap in the report's Notes. This is an observation only: never generate cases to fill it in generic mode, that stays scoped to ticket mode's step T2. A clean "N/N PASS" next to thin coverage is misleading on its own. |
 | MUST | Use the report template in [report-template.md](./report-template.md) verbatim in structure — same headers, same table shape — so reports stay consistent across runs, products, and tools. Fill it from the actual CLI output, never from memory of a previous run. |
@@ -97,7 +97,8 @@ End every run with a point-list summary, after the report and drafts:
    there is a real signal, not an environment problem.
 
 5. **Run the suite** with the adapter's CLI invocation, scoped to the full
-   collection or the folder from step 2: the tests collection when the config
+   collection or the folder from step 2 (in ticket mode, the ticket's endpoint
+   folders from ticket-driven-testing.md, T3): the tests collection when the config
    has `testsCollection`, otherwise the main collection (with several main
    files, config-fields.md, "Several main collection files"). Capture the per-request/assertion results
    and the summary the CLI prints.
