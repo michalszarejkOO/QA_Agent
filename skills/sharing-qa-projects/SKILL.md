@@ -435,7 +435,8 @@ environments is published), `api.confluence`, and every key ending in
 of them by itself: this machine keeps its value (publish doesn't send it
 back either), and pull, before-task and the session-start hook print one
 `ask:` line per field with the old and the new value (JSON-quoted) and end
-with exit 3; status lists them too. Everything else in `project.json` is
+with exit 3; status lists the same lines but ends with exit 0 (it only
+reports). Everything else in `project.json` is
 taken as before. Ask (in the user's language, no default) the question
 the `ask:` line gives, e.g. "A colleague changed where the API collection
 is published for PRODUCT (staging), from X to Y. Use the new value?":

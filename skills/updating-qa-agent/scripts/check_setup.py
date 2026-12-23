@@ -808,7 +808,8 @@ def shared_repo_check(r, products):
         return
     r.add("INFO", f"team knowledge: {sharing_settings_line()}",
           "python3 -I " + str(REPO / "skills/configure-project/scripts/preferences.py")
-          + " sharing --pull MODE --publish-when WHEN --pull-before-task MODE --batch-remind-every N")
+          + " sharing --pull MODE --publish-when WHEN --pull-before-task MODE --batch-remind-every N"
+          + " --update-open-request MODE")
     clones = set()
     for work_dir, block in sorted(linked.items()):
         clone = Path(os.path.expanduser(str(block.get("clone", ""))))
@@ -839,7 +840,7 @@ def shared_repo_check(r, products):
             r.add("WARN", f"team knowledge: {label}: a colleague changed where data is sent, which app is tested "
                   f"or a command the agent runs ({line}); this machine still uses the current value",
                   "in Claude: \"pobierz wiedzę\" (asks whether to keep the current value or use the new one)")
-        gitignore =str(status.get("gitignore") or "current")
+        gitignore = str(status.get("gitignore") or "current")
         if gitignore.startswith("problem"):
             r.add("WARN", f"team knowledge: {label}: the team repo's .gitignore can't be generated "
                   f"({gitignore[len('problem: '):]})",

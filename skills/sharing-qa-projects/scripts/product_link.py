@@ -378,6 +378,8 @@ def linked_products():
 def read_products(clone):
     """The clone's products.json as a dict ({"version": 1, "products": []} when missing)."""
     path = Path(clone) / PRODUCTS_JSON
+    if path.is_symlink():
+        raise LinkError(f"{path} is a symbolic link in the team repo; QA_Agent never reads through one")
     if not path.is_file():
         return {"version": 1, "products": []}
     try:
@@ -386,8 +388,6 @@ def read_products(clone):
         raise LinkError(f"{path} is not valid JSON: {error}") from error
     if not isinstance(data, dict) or not isinstance(data.get("products"), list):
         raise LinkError(f"{path} has no 'products' list")
-    if path.is_symlink():
-        raise LinkError(f"{path} is a symbolic link in the team repo; QA_Agent never reads through one")
     data["products"] = [entry for entry in data["products"] if isinstance(entry, dict)]
     return data
 

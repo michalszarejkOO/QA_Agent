@@ -23,7 +23,8 @@ the files that came with it follow).
 Usage:
   knowledge_sync.py status  --workdir DIR [--no-fetch] [--json]
       read-only: never writes the sync record or the batch (--no-fetch also
-      leaves the clone alone)
+      leaves the clone alone). It only reports, so it ends with exit 0 even
+      when it lists a conflict or an "ask:" line (pull and the hook ask)
   knowledge_sync.py diff    --workdir DIR FILE          both versions of one file (and the base)
   knowledge_sync.py pull    --workdir DIR [--team FILE]... [--mine FILE]...
       brings the team branch into the clone and copies what came in to the
@@ -82,7 +83,8 @@ Usage:
       api.publish, api.confluence, and every key ending in Url or Command
       (surfaces.*.appUrl, api.baseUrl, surfaces.*.buildCommand). This machine
       keeps its value; pull, before-task and the hook ask (exit 3, one "ask:"
-      line per field with both values, JSON-quoted), status lists them.
+      line per field with both values, JSON-quoted); status lists the same
+      lines and ends with exit 0 (it only reports).
       --accept writes the team's value into the configs (secrets: into every
       config of the workDir, one block per product), --keep keeps this
       machine's and isn't asked again until the team's value changes once
@@ -118,7 +120,8 @@ The batch lives in ~/.claude/environments/knowledge-sync/batches/, never in
 the workDir or the team repo.
 Exit codes: 0 done, 1 usage or
 config problem, 2 git or host failed, 3 a decision is needed (conflict, or
-pull first, or a batch reminder), 4 the secret, name or size check stopped a publish.
+pull first, or a batch reminder; never from status, which only reports), 4 the
+secret, name or size check stopped a publish.
 Stdlib only, works on macOS system Python 3.9.
 """
 import argparse
