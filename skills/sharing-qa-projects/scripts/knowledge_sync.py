@@ -20,6 +20,8 @@ the files that came with it follow).
 
 Usage:
   knowledge_sync.py status  --workdir DIR [--no-fetch] [--json]
+      read-only: never writes the sync record or the batch (--no-fetch also
+      leaves the clone alone)
   knowledge_sync.py diff    --workdir DIR FILE          both versions of one file (and the base)
   knowledge_sync.py pull    --workdir DIR [--team FILE]... [--mine FILE]...
       brings the team branch into the clone and copies what came in to the
@@ -55,7 +57,10 @@ Usage:
       --dry-run only lists them), --keep keeps it on this machine only, left
       out of project.json and not asked about again until its config changes.
   knowledge_sync.py hook                               SessionStart hook (every linked product)
-  knowledge_sync.py offered --workdir DIR              records that publishing was offered today
+  knowledge_sync.py offered --workdir DIR              records that publishing was offered today, so the
+      next-day offer (publishWhen next-day) waits until tomorrow; with task-end
+      nothing needs recording: what wasn't sent is offered again after the next
+      task that changes the knowledge
   knowledge_sync.py batch add --workdir DIR --task ABC-101 [--note TEXT]
       adds a finished task to the product's knowledge batch: the files this
       machine changed since the batch last looked, under that task. Nothing
@@ -341,7 +346,7 @@ def compare_one(local_sha, team_sha, base_sha, sent_sha):
     return CONFLICT
 
 
-def note_removed_environments(product):
+def note_removed_environments(product, save=True):
     """Finds environments a colleague removed from the team's project.json that this machine still has.
 
     One that is unchanged here since the base becomes local-only and
@@ -349,7 +354,7 @@ def note_removed_environments(product):
     until the user answers. One changed here stays in project.json (the
     change goes out as usual). An environment the team has again, or one
     whose config changed here, stops being local-only. Saves the record when
-    anything changed.
+    anything changed, unless save is False (status only reports).
     """
     team, _team_bytes = team_project_json(product)
     if not isinstance(team, dict):
@@ -383,7 +388,7 @@ def note_removed_environments(product):
                     continue
                 product.record.local_only[name] = {"fingerprint": fingerprints.get(name), "decided": False}
                 changed = True
-    if changed:
+    if changed and save:
         pl.save_record(product.record, product.link)
 
 
@@ -396,9 +401,13 @@ def removed_environment_lines(product):
     return lines
 
 
-def compare(product):
-    """One FileState per shared file that exists on either side, sorted by key."""
-    note_removed_environments(product)
+def compare(product, save=True):
+    """One FileState per shared file that exists on either side, sorted by key.
+
+    save False keeps it read-only: what it learns about removed environments
+    stays in memory and the sync record isn't written.
+    """
+    note_removed_environments(product, save)
     states = []
     for key, (local, team, repo_path) in sorted(collect_sides(product).items()):
         state = compare_one(local.sha(), team.sha(), product.record.base_sha(key),
@@ -449,7 +458,7 @@ def command_status(workdir, no_fetch, as_json):
     if not no_fetch:
         require_clean_clone(product.link)
         fetch(product.link)
-    states = compare(product)
+    states = compare(product, save=False)
     ignore = check_gitignore(product)
     if ignore.problem:
         ignore_state = f"problem: {ignore.problem}"
@@ -702,6 +711,7 @@ def pull(product, decided_team, decided_mine):
     unresolved = []
     merged, mapping, notes = auto_merges(product, states, set(decided_team) | set(decided_mine))
     kept_mine = set(decided_mine)
+    written_by_merge = {}   # key -> this machine's hash before the pull, for files the pull rewrote
     for entry in states:
         if entry.state in INCOMING:
             before = as_text(entry.local.data) or ""
@@ -714,6 +724,7 @@ def pull(product, decided_team, decided_mine):
                     if rewritten != team_text:
                         entry.local.path.write_text(rewritten, encoding="utf-8")
                         kept_mine.add(entry.key)
+                        written_by_merge[entry.key] = entry.local.sha() or DELETED
         elif entry.state == CONFLICT:
             if entry.key in decided_team:
                 notes += write_local(product, entry)
@@ -724,6 +735,7 @@ def pull(product, decided_team, decided_mine):
                 applied.append(entry)
                 if merged[entry.key] != entry.team.data:
                     kept_mine.add(entry.key)
+                    written_by_merge[entry.key] = entry.local.sha() or DELETED
             elif entry.key not in decided_mine:
                 unresolved.append(entry)
                 team_text = as_text(entry.team.data) or ""
@@ -738,6 +750,7 @@ def pull(product, decided_team, decided_mine):
     prune_published(product.record)
     drop_arrived_entry(product)
     pl.save_record(product.record, product.link)
+    keep_batch_attribution(product, states, written_by_merge)
     for entry in applied:
         if entry.key.startswith(f"{product.link.folder_name(pl.SKILLS_FOLDER)}/"):
             skill = entry.key.split("/")[1]
@@ -745,6 +758,40 @@ def pull(product, decided_team, decided_mine):
             if folder.is_dir() and pl.link_skill(folder):
                 notes.append(f"skill linked: {pl.SKILLS_DIR / skill} -> {folder}")
     return applied, notes, unresolved
+
+
+def keep_batch_attribution(product, states, written_by_merge):
+    """Files a pull rewrote (merged log.md / open-questions.md, renumbered notes) aren't a task's change.
+
+    Such a file differs from the team's afterwards, so it goes out with the
+    next publish, but what is new in it came from the team. The batch only
+    gives a task what this machine changed: when this machine's version before
+    the pull was the agreed base (nothing of its own) or one the batch already
+    gave a task, the batch now counts the merged version as seen. A file with
+    a change of this machine nobody was given yet is left alone: the next
+    batch add still gives it to its task.
+    """
+    if not written_by_merge:
+        return
+    batch = load_batch(product.workdir)
+    by_key = {entry.key: entry for entry in states}
+    changed = False
+    for key, before in written_by_merge.items():
+        entry = by_key.get(key)
+        if entry is None:
+            continue
+        # Incoming: unchanged here before the pull. Otherwise this machine's own
+        # change, already given to a task only when the batch saw that version.
+        had_own_change = entry.state not in INCOMING
+        own_change_given = batch.seen.get(key) == before
+        if had_own_change and not own_change_given:
+            continue
+        now = current_local_sha(product, entry) or DELETED
+        if batch.seen.get(key) != now:
+            batch.seen[key] = now
+            changed = True
+    if changed:
+        save_batch(batch)
 
 
 def command_pull(workdir, decided_team, decided_mine):
@@ -959,12 +1006,29 @@ def gate(outgoing, max_bytes, logins=None):
 
 # ---------------------------------------------------------------- publish
 
-def branch_name(product):
-    """knowledge/<folder>-<date>-<time>, unique enough for one tester."""
-    folder = product.link.path.replace("/", "-")
+BRANCH_TIME_FORMAT = "%Y%m%d-%H%M%S"
+BRANCH_TIME_PATTERN = r"[0-9]{8}-[0-9]{6}"
+
+
+def branch_folder(product):
+    """The product's part of a knowledge branch name: its folder with / as -, or its name for folder "."."""
+    folder = product.link.path.strip("/").replace("/", "-")
     if folder in ("", "."):
         folder = pl.product_name(product.workdir)
-    return f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{folder}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    return folder
+
+
+def branch_name(product):
+    """knowledge/<folder>-<date>-<time>, unique enough for one tester."""
+    stamp = datetime.now().strftime(BRANCH_TIME_FORMAT)
+    return f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{branch_folder(product)}-{stamp}"
+
+
+def is_product_branch(product, branch):
+    """True for a knowledge branch of exactly this product (knowledge/acme-... is not knowledge/acme-mobile-...)."""
+    pattern = (re.escape(git_hosts.KNOWLEDGE_BRANCH_PREFIX) + re.escape(branch_folder(product))
+               + "-" + BRANCH_TIME_PATTERN)
+    return re.fullmatch(pattern, branch) is not None
 
 
 def products_after_publish(product):
@@ -1111,7 +1175,7 @@ def describe_publish(product, outgoing, products_update, problems, branch, batch
     kind = git_hosts.host_kind(product.link.url, product.link.host)
     print(f"publish {product.workdir} to {product.link.url}")
     print(f"branch {branch} -> pull request into {product.link.branch}")
-    print(f"pull request: {git_hosts.describe_access(kind)}")
+    print(f"pull request: {git_hosts.describe_access(kind, product.link.url)}")
     for entry in outgoing:
         print(f"  {entry.key}: {entry.state}")
     if products_update is not None:
@@ -1283,12 +1347,11 @@ def colleagues_requests(product):
     kind = git_hosts.host_kind(product.link.url, product.link.host)
     requests, how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone, product.link.branch)
     mine = {request.get("branch") for request in product.record.published}
-    folder_prefix = f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{product.link.path.replace('/', '-')}-"
     found = []
     for request in requests:
         if request.source in mine:
             continue
-        if not request.source.startswith(folder_prefix):
+        if not is_product_branch(product, request.source):
             continue
         found.append(request)
     return found, how
@@ -1560,12 +1623,13 @@ def save_batch(batch):
 
 
 def clear_batch(workdir):
-    """Removes the product's batch file; True when there was one."""
+    """Removes the product's batch file; True when it held tasks (a file with only `seen` hashes counts as none)."""
     path = batch_path(workdir)
-    if path.is_file():
-        path.unlink()
-        return True
-    return False
+    if not path.is_file():
+        return False
+    had_tasks = bool(load_batch(workdir).tasks)
+    path.unlink()
+    return had_tasks
 
 
 def any_batch_waiting():

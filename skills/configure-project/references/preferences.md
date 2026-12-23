@@ -326,8 +326,8 @@ check sees this task's changes.
      (the ticket key, or a short label for a task without one) and say its
      line, e.g. "Knowledge batch for acme: 2 tasks (ABC-101, ABC-123), sent
      on your yes". For testing several tickets and sharing once.
-   - **Don't send**: `knowledge_sync.py offered --workdir <workDir>`, so the
-     next-day reminder doesn't repeat it today.
+   - **Don't send**: nothing to run; the files stay unpublished and are
+     offered again after the next task that changes the knowledge.
 4. **`batch`:** no question. Run the same `batch add` and say its line.
 5. **The count reminder** (both 3 and 4): when `batch add` ends with exit 3
    and an `ask:` line, ask "Send the knowledge batch (N tasks) as a pull

@@ -247,9 +247,10 @@ batch"):
    waits for a merge. The pull request lists the batch's tasks and the files
    each changed, and the batch is cleared (`knowledge batch sent and
    cleared`).
-3. On no, nothing changes. When the user said no to a task-end offer, run
-   `knowledge_sync.py offered --workdir W` so next-day doesn't ask again today.
-   A batch stays as it was.
+3. On no, nothing changes: the files stay unpublished and are offered
+   again after the next task that changes the knowledge (task-end), or at
+   the first session of the next day (next-day; the session-start note
+   already recorded today's offer). A batch stays as it was.
 
 ### The knowledge batch
 

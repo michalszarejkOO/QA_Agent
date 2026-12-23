@@ -106,7 +106,7 @@ def command_branches(url):
     print(f"host: {kind}")
     print(f"default branch: {default or 'none (empty repo)'}")
     print(f"branches: {', '.join(branches) or 'none'}")
-    print(f"pull requests: {git_hosts.describe_access(kind)}")
+    print(f"pull requests: {git_hosts.describe_access(kind, url)}")
     return EXIT_OK
 
 

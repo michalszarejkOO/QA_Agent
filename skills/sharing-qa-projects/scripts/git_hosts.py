@@ -258,12 +258,26 @@ def missing_token_names(kind):
     return [name for name in names if not user_token(name)]
 
 
-def gh_ready():
-    """True when the gh CLI is installed and signed in."""
+def gh_ready(url):
+    """True when the gh CLI is installed and signed in to the repo's host (github.com or a GitHub Enterprise one)."""
     if not shutil.which("gh"):
         return False
-    result = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True, timeout=20)
+    host, _path = host_and_path(url)
+    result = subprocess.run(["gh", "auth", "status", "--hostname", host], capture_output=True, text=True,
+                            timeout=20)
     return result.returncode == 0
+
+
+def gh_repo(url):
+    """The --repo value for gh: OWNER/REPO on github.com, HOST/OWNER/REPO on GitHub Enterprise.
+
+    Without the host, gh would look for the repo on its default host
+    (github.com or GH_HOST), not on the one the team repo lives on.
+    """
+    host, path = host_and_path(url)
+    if host == "github.com":
+        return path
+    return f"{host}/{path}"
 
 
 def http_json(method, url, headers, body=None):
@@ -320,9 +334,8 @@ def open_pull_request(url, kind, source, target, title, description):
     """
     if kind == LOCAL:
         return None, "branch"
-    if kind == GITHUB and gh_ready():
-        _host, path = host_and_path(url)
-        result = subprocess.run(["gh", "pr", "create", "--repo", path, "--base", target, "--head", source,
+    if kind == GITHUB and gh_ready(url):
+        result = subprocess.run(["gh", "pr", "create", "--repo", gh_repo(url), "--base", target, "--head", source,
                                  "--title", title, "--body", description],
                                 capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
@@ -376,8 +389,8 @@ def list_pull_requests(url, kind, clone, target):
     branches, when there is no API or no token).
     """
     host, path = host_and_path(url) if kind != LOCAL else ("", "")
-    if kind == GITHUB and gh_ready():
-        result = subprocess.run(["gh", "pr", "list", "--repo", path, "--base", target, "--state", "open",
+    if kind == GITHUB and gh_ready(url):
+        result = subprocess.run(["gh", "pr", "list", "--repo", gh_repo(url), "--base", target, "--state", "open",
                                  "--json", "number,title,author,headRefName,url"],
                                 capture_output=True, text=True, timeout=30)
         if result.returncode != 0:
@@ -427,8 +440,8 @@ def list_pull_requests(url, kind, clone, target):
 def merge_pull_request(url, kind, number):
     """Merges one pull request through the host. Raises HostError when it can't."""
     host, path = host_and_path(url)
-    if kind == GITHUB and gh_ready():
-        result = subprocess.run(["gh", "pr", "merge", number, "--repo", path, "--merge", "--delete-branch"],
+    if kind == GITHUB and gh_ready(url):
+        result = subprocess.run(["gh", "pr", "merge", number, "--repo", gh_repo(url), "--merge", "--delete-branch"],
                                 capture_output=True, text=True, timeout=60)
         if result.returncode != 0:
             raise HostError(f"gh pr merge failed: {result.stderr.strip()}")
@@ -447,20 +460,20 @@ def merge_pull_request(url, kind, number):
                   {"PRIVATE-TOKEN": user_token("GITLAB_TOKEN")}, {"should_remove_source_branch": True})
 
 
-def pull_requests_supported(kind):
-    """'api', 'link' or 'git': how pull requests work for this host kind on this machine."""
+def pull_requests_supported(kind, url):
+    """'api', 'link' or 'git': how pull requests work for this repo on this machine."""
     if kind == LOCAL:
         return "git"
-    if kind == GITHUB and gh_ready():
+    if kind == GITHUB and gh_ready(url):
         return "api"
     if kind in TOKEN_NAMES and not missing_token_names(kind):
         return "api"
     return "link"
 
 
-def describe_access(kind) -> str:
-    """One line on how pull requests will be opened for this host on this machine."""
-    support = pull_requests_supported(kind)
+def describe_access(kind, url) -> str:
+    """One line on how pull requests will be opened for this repo on this machine."""
+    support = pull_requests_supported(kind, url)
     if support == "git":
         return "local repo: a pushed knowledge branch is the request; merging is a git merge"
     if support == "api":
