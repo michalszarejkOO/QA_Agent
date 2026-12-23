@@ -665,6 +665,14 @@ def shared_repo_check(r, products):
             r.add("INFO", f"team knowledge: {label}: a colleague removed environment(s) {', '.join(removed)} "
                   "from the team repo, still here",
                   "in Claude: \"pobierz wiedzę\" (asks whether to delete them here or keep them only here)")
+        gitignore = str(status.get("gitignore") or "current")
+        if gitignore.startswith("problem"):
+            r.add("WARN", f"team knowledge: {label}: the team repo's .gitignore can't be generated "
+                  f"({gitignore[len('problem: '):]})",
+                  "fix products.json in the team repo (a product folder inside another, or a name with * ? [ ])")
+        elif gitignore == "out of date":
+            r.add("INFO", f"team knowledge: {label}: the team repo's .gitignore is out of date for products.json",
+                  "the next knowledge publish brings it up to date in its pull request")
         batch = status.get("batch") or []
         if batch:
             r.add("INFO", f"team knowledge: {label}: the knowledge batch waits to be published: {len(batch)} "

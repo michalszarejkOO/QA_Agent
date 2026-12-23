@@ -29,8 +29,12 @@ Usage:
   team_repo.py link --workdir DIR --clone DIR --folder FOLDER
       links a product already configured here to its folder in the repo
   team_repo.py add-product --workdir DIR --clone DIR --folder FOLDER [--skills a,b] [--name NAME]
+                           [--folders testing-knowledge=testing,...]
       links a product the repo doesn't have yet and prepares its products.json
-      entry; knowledge_sync.py publish then sends both as a pull request
+      entry; knowledge_sync.py publish then sends it, the .gitignore lines that
+      let its knowledge in and the knowledge as a pull request. FOLDER may be
+      nested (team/acme); --folders when the repo names a shared folder
+      differently (written into the entry, so colleagues get the same names)
   team_repo.py unlink --workdir DIR
       removes the link (the knowledge stays in the workDir and in the repo)
   team_repo.py project-json --workdir DIR
@@ -208,10 +212,11 @@ def command_create(clone, branch, products_text):
         readme.write_text(fill_template((TEMPLATES / "README.md").read_text(encoding="utf-8"), values),
                           encoding="utf-8")
         written.append("README.md")
-    ignore = clone / ".gitignore"
+    ignore = clone / pl.GITIGNORE
     if not ignore.exists():
-        ignore.write_text((TEMPLATES / "gitignore.template").read_text(encoding="utf-8"), encoding="utf-8")
-        written.append(".gitignore")
+        template = (TEMPLATES / "gitignore.template").read_text(encoding="utf-8")
+        ignore.write_text(pl.updated_gitignore(template, pl.read_products(clone)["products"]), encoding="utf-8")
+        written.append(pl.GITIGNORE)
     products = clone / pl.PRODUCTS_JSON
     if not products.exists():
         products.write_bytes(pl.canonical_json({"version": 1, "products": []}))
@@ -243,12 +248,38 @@ def command_push_branch(clone, branch):
 
 # ---------------------------------------------------------------- linking products
 
-def link_for(clone, folder):
-    """A SharedRepo for a folder of a clone, on the clone's current branch."""
+def link_for(clone, folder, folders=None):
+    """A SharedRepo for a folder of a clone, on the clone's current branch.
+
+    The folder names come from `folders` when given, else from the product's
+    products.json entry, so every tester of a product uses the repo's names.
+    """
     clone = pl.expand(clone)
     if not (clone / ".git").exists():
         raise TeamRepoError(f"{clone} isn't a clone of the team repo")
-    return pl.SharedRepo(url=origin_url(clone), clone=clone, branch=current_branch(clone), path=folder)
+    problem = pl.repo_path_problem(folder, "--folder")
+    if problem:
+        raise TeamRepoError(problem)
+    if folders is None:
+        folders = pl.entry_folders(pl.product_entry(clone, folder))
+    return pl.SharedRepo(url=origin_url(clone), clone=clone, branch=current_branch(clone), path=folder,
+                         folders=dict(folders))
+
+
+def parse_folders(text):
+    """{"testing-knowledge": "testing"} from "testing-knowledge=testing" (comma separated); {} for "standard"."""
+    folders = {}
+    if text.strip().lower() in ("", "standard", "default"):
+        return folders
+    for part in text.split(","):
+        local_name, equals, repo_name = part.partition("=")
+        local_name, repo_name = local_name.strip(), repo_name.strip()
+        if not equals or local_name not in pl.SHARED_FOLDER_NAMES or not repo_name:
+            raise TeamRepoError(f"--folders takes NAME=REPO_NAME pairs, NAME one of "
+                                f"{', '.join(pl.SHARED_FOLDER_NAMES)} (got {part.strip()!r})")
+        if repo_name != local_name:
+            folders[local_name] = repo_name
+    return folders
 
 
 def require_configs(workdir):
@@ -301,14 +332,28 @@ def default_skills(workdir):
     return []
 
 
-def command_add_product(workdir, clone, folder, skills_text, name):
+def command_add_product(workdir, clone, folder, skills_text, name, folders_text):
     require_configs(workdir)
-    link = link_for(clone, folder)
+    folders = None
+    if folders_text is not None:
+        folders = parse_folders(folders_text)
+    elif pl.product_entry(pl.expand(clone), folder) is None:
+        current = pl.shared_repo_of(workdir)
+        if current is not None and current.path == folder:
+            folders = current.folders
+    link = link_for(clone, folder, folders)
     skills = default_skills(workdir)
     if skills_text:
         skills = [skill.strip() for skill in skills_text.split(",") if skill.strip()]
     existing = pl.product_entry(link.clone, folder)
     entry = entry_from_configs(workdir, folder, name, skills)
+    if link.folders:
+        entry["folders"] = dict(link.folders)
+    others = [item for item in pl.read_products(link.clone)["products"] if item.get("folder") != folder]
+    try:
+        pl.gitignore_block(others + [entry])
+    except pl.LinkError as error:
+        raise TeamRepoError(f"this folder can't go into the team repo: {error}") from error
     pl.set_shared_repo(workdir, link)
     record = pl.load_record(workdir, link)
     if existing == entry:
@@ -317,7 +362,9 @@ def command_add_product(workdir, clone, folder, skills_text, name):
         record.pending_entry = entry
     pl.save_record(record, link)
     print(f"linked: {workdir} <-> {link.url} ({link.branch}), folder {folder}")
-    print("products.json entry (sent with the next publish):")
+    if link.folders:
+        print(f"folder names in the repo: {json.dumps(link.folders)}")
+    print("products.json entry and the .gitignore lines for it (sent with the next publish):")
     print(json.dumps(entry, indent=2, ensure_ascii=False))
     print(f"next: knowledge_sync.py publish --workdir {workdir} --dry-run, then publish after the user's yes")
     return EXIT_OK
@@ -341,7 +388,7 @@ def command_unlink(workdir):
 def team_project(link):
     """The repo's project.json for the folder, parsed; stops when it's missing."""
     path = link.product_root() / pl.PROJECT_JSON
-    if not path.is_file():
+    if not path.is_file() or not pl.is_tracked(link.clone, path):
         raise TeamRepoError(f"{path} doesn't exist: the product has no shared config yet. Configure it with "
                             "configure-project, then team_repo.py link")
     return json.loads(path.read_text(encoding="utf-8"))
@@ -442,6 +489,7 @@ def parse_arguments(argv):
     add.add_argument("--folder", required=True)
     add.add_argument("--skills")
     add.add_argument("--name")
+    add.add_argument("--folders", help="the repo's names for the shared folders, e.g. testing-knowledge=testing")
     unlink = commands.add_parser("unlink")
     unlink.add_argument("--workdir", required=True)
     preview = commands.add_parser("project-json")
@@ -467,7 +515,7 @@ def run(arguments):
         return command_link(arguments.workdir, arguments.clone, arguments.folder)
     if command == "add-product":
         return command_add_product(arguments.workdir, arguments.clone, arguments.folder, arguments.skills,
-                                   arguments.name)
+                                   arguments.name, arguments.folders)
     if command == "unlink":
         return command_unlink(arguments.workdir)
     return command_project_json(arguments.workdir)

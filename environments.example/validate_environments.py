@@ -367,6 +367,16 @@ def check_domain_knowledge_block(block):
     return errors
 
 
+def is_repo_path(text):
+    """A relative path in the team repo that its generated .gitignore can name (no wildcards, no '..')."""
+    if not text or text.startswith("/") or text.endswith("/"):
+        return False
+    for part in text.split("/"):
+        if part in ("", ".", "..") or part != part.strip() or re.search(r"[*?\[\]\\!#\"]", part):
+            return False
+    return True
+
+
 def check_shared_repo_block(block):
     """The product's "sharedRepo" block: where its knowledge is shared (sharing-qa-projects)."""
     if not isinstance(block, dict):
@@ -379,9 +389,13 @@ def check_shared_repo_block(block):
     if isinstance(clone, str) and clone.strip() and not (Path(clone).expanduser() / ".git").exists():
         errors.append(f"'sharedRepo.clone' {clone} is not a clone of the team repo "
                       "(team_repo.py clone, or fix the path)")
+    path = block.get("path")
+    if isinstance(path, str) and path.strip() and path != "." and not is_repo_path(path):
+        errors.append(f"'sharedRepo.path' {path!r} must be a relative folder in the repo such as acme or "
+                      "team/acme (no leading or trailing '/', no '..', no * ? [ ] \\ ! #)")
     folders = block.get("folders", {})
     if not isinstance(folders, dict) or any(key not in SHARED_FOLDERS or not isinstance(value, str)
-                                            for key, value in folders.items()):
+                                            or not is_repo_path(value) for key, value in folders.items()):
         errors.append(f"'sharedRepo.folders' maps {sorted(SHARED_FOLDERS)} to folder names in the repo")
     if "host" in block and block["host"] not in VALID_HOSTS:
         errors.append(f"'sharedRepo.host' must be one of {sorted(VALID_HOSTS)}, got {block['host']!r}")

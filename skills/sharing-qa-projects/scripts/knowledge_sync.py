@@ -39,6 +39,11 @@ Usage:
       in the clone, checks names, sizes and secrets, commits, pushes that
       branch and opens a pull request to the team branch (or prints its link).
       Never pushes the team branch. Run it only after the user's yes.
+      The repo's .gitignore is brought up to date for products.json in the
+      same pull request (product_link.updated_gitignore), and every file is
+      checked with git check-ignore before anything is copied (exit 4 when
+      the repo would ignore one). A publish that fails puts the clone back
+      and removes the copies it made, ignored ones too.
   knowledge_sync.py requests --workdir DIR [--json]   colleagues' open knowledge pull requests
   knowledge_sync.py merge   --workdir DIR --request ID [--via-git]
       merges one pull request (after the user's yes), then pulls.
@@ -81,6 +86,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -270,7 +276,7 @@ def read_bytes(path):
 def team_project_json(product):
     """(parsed project.json from the clone or None, its canonical bytes or None)."""
     path = product.link.product_root() / pl.PROJECT_JSON
-    if not path.is_file():
+    if not path.is_file() or not pl.is_tracked(product.link.clone, path):
         return None, None
     try:
         parsed = json.loads(path.read_text(encoding="utf-8"))
@@ -284,12 +290,13 @@ def collect_sides(product):
     sides = {}
     for root in pl.shared_roots(product.workdir, product.link, product.skills):
         local_files = pl.files_under(root.local)
-        team_files = pl.files_under(root.repo)
+        team_files = pl.tracked_files(product.link.clone, root.repo)
         for relative in sorted(set(local_files) | set(team_files)):
             key = f"{root.key}/{relative}"
             local_path = local_files.get(relative, root.local / relative)
             team_path = team_files.get(relative, root.repo / relative)
-            sides[key] = (Side(read_bytes(local_path), local_path), Side(read_bytes(team_path), team_path), team_path)
+            team_data = read_bytes(team_path) if relative in team_files else None
+            sides[key] = (Side(read_bytes(local_path), local_path), Side(team_data, team_path), team_path)
     parsed, team_bytes = team_project_json(product)
     local_bytes = pl.canonical_json(pl.build_project_json(product.workdir, parsed, product.record.leave_out()))
     team_path = product.link.product_root() / pl.PROJECT_JSON
@@ -437,14 +444,27 @@ def command_status(workdir, no_fetch, as_json):
         require_clean_clone(product.link)
         fetch(product.link)
     states = compare(product)
+    ignore = check_gitignore(product)
+    if ignore.problem:
+        ignore_state = f"problem: {ignore.problem}"
+    elif ignore.needs_update():
+        ignore_state = "out of date"
+    else:
+        ignore_state = "current"
     if as_json:
         print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
+                          "gitignore": ignore_state,
                           "removedByColleague": product.record.undecided_environments(),
                           "batch": load_batch(workdir).task_names(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
     else:
         print_states(states, product)
+        if ignore.problem:
+            print(f"{pl.GITIGNORE} of the team repo can't be generated: {ignore.problem}")
+        elif ignore.needs_update():
+            print(f"{pl.GITIGNORE} of the team repo: out of date for the products in {pl.PRODUCTS_JSON}; "
+                  "the next publish brings it up to date in its pull request")
         print_removed_environments(product)
         batch = load_batch(workdir)
         if batch.tasks:
@@ -896,17 +916,15 @@ def branch_name(product):
     return f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{folder}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
 
 
-def products_json_with_entry(product):
-    """The team's products.json with this machine's pending entry in it, or None when nothing changes."""
+def products_after_publish(product):
+    """The team's products.json as it will be after this machine's publish (its pending entry in it)."""
+    data = pl.read_products(product.link.clone)
     wanted = product.record.pending_entry
     if wanted is None:
-        return None
-    data = pl.read_products(product.link.clone)
+        return data
     replaced = False
     for position, entry in enumerate(data["products"]):
         if entry.get("folder") == wanted.get("folder"):
-            if entry == wanted:
-                return None
             data["products"][position] = wanted
             replaced = True
     if not replaced:
@@ -914,7 +932,130 @@ def products_json_with_entry(product):
     return data
 
 
-def describe_publish(product, outgoing, products_update, problems, branch, batch):
+def products_json_with_entry(product):
+    """The team's products.json with this machine's pending entry in it, or None when nothing changes."""
+    if product.record.pending_entry is None:
+        return None
+    data = products_after_publish(product)
+    if data == pl.read_products(product.link.clone):
+        return None
+    return data
+
+
+@dataclass
+class GitignoreCheck:
+    """The team repo's .gitignore against the products: the text it should have and whether it differs."""
+    wanted: Optional[str]
+    current: Optional[str]
+    problem: Optional[str]
+
+    def needs_update(self):
+        return self.problem is None and self.wanted != self.current
+
+
+def check_gitignore(product):
+    """Compares the clone's .gitignore with the one generated from products.json (and the pending entry)."""
+    path = product.link.clone / pl.GITIGNORE
+    current = path.read_text(encoding="utf-8") if path.is_file() else None
+    try:
+        wanted = pl.updated_gitignore(current, products_after_publish(product)["products"])
+    except pl.LinkError as error:
+        return GitignoreCheck(wanted=None, current=current, problem=str(error))
+    return GitignoreCheck(wanted=wanted, current=current, problem=None)
+
+
+def ignored_paths(clone, gitignore_text, paths, nested=None):
+    """[(path, the rule that ignores it)] of the paths the clone would ignore with this .gitignore.
+
+    Runs `git check-ignore` in a throwaway repo that has the same .gitignore, the
+    .gitignore files deeper in the clone (or in `nested`, {path: content}, the
+    ones this publish sends) and the clone's .git/info/exclude (the user's
+    global excludes apply there too), so nothing in the clone changes, also
+    for a dry run.
+    """
+    if not paths:
+        return []
+    deeper = {}
+    listed = pl.git(clone, "ls-files", "-z", "--", ":(glob)**/" + pl.GITIGNORE)
+    for name in (item for item in listed.stdout.split("\0") if item):
+        if name != pl.GITIGNORE and (Path(clone) / name).is_file():
+            deeper[name] = (Path(clone) / name).read_bytes()
+    deeper.update(nested or {})
+    with tempfile.TemporaryDirectory(prefix="qa-agent-ignore-") as folder:
+        scratch = Path(folder)
+        pl.git_ok(scratch, "init", "--quiet")
+        (scratch / pl.GITIGNORE).write_text(gitignore_text or "", encoding="utf-8")
+        for name, data in deeper.items():
+            if data is None:
+                continue
+            (scratch / name).parent.mkdir(parents=True, exist_ok=True)
+            (scratch / name).write_bytes(data)
+        exclude = Path(clone) / ".git" / "info" / "exclude"
+        if exclude.is_file():
+            (scratch / ".git" / "info").mkdir(parents=True, exist_ok=True)
+            (scratch / ".git" / "info" / "exclude").write_bytes(exclude.read_bytes())
+        result = subprocess.run(["git", "-C", str(scratch), "check-ignore", "-v", "-n", "-z", "--no-index",
+                                 "--stdin"], input="\0".join(paths) + "\0", capture_output=True, text=True,
+                                timeout=60)
+        if result.returncode not in (0, 1):
+            raise SyncError(f"git check-ignore failed: {result.stderr.strip()}", EXIT_GIT)
+    fields = result.stdout.split("\0")
+    found = []
+    for start in range(0, len(fields) - 3, 4):
+        source, number, pattern, path = fields[start:start + 4]
+        if not source or pattern.startswith("!"):
+            continue
+        source = source.replace(str(scratch) + "/", "")
+        found.append((path, f"{source}:{number}:{pattern}"))
+    return found
+
+
+def untrackable(product, outgoing, products_update, gitignore_text):
+    """Problems for the files a publish would add that the team repo's .gitignore would ignore (checked before copying)."""
+    clone = product.link.clone
+    paths = [entry.repo_path.relative_to(clone).as_posix() for entry in outgoing if entry.local.data is not None]
+    if products_update is not None:
+        paths.append(pl.PRODUCTS_JSON)
+    paths.append(pl.GITIGNORE)
+    nested = {entry.repo_path.relative_to(clone).as_posix(): entry.local.data for entry in outgoing
+              if entry.repo_path.name == pl.GITIGNORE}
+    problems = []
+    for path, rule in ignored_paths(clone, gitignore_text, paths, nested):
+        problems.append(f"{path}: the team repo would ignore it ({rule}), so it can't be shared")
+    if problems:
+        entry = pl.product_entry(clone, product.link.path) or product.record.pending_entry
+        listed = pl.entry_folders(entry)
+        if entry is None:
+            problems.append(f"products.json has no product with folder {product.link.path}: add it with "
+                            f"team_repo.py add-product --folder {product.link.path}")
+        elif listed != product.link.folders:
+            problems.append(f"this machine's sharedRepo.folders {product.link.folders or '{}'} differ from "
+                            f"products.json's {listed or '{}'} for {product.link.path}: make them the same "
+                            "(team_repo.py link takes them from products.json)")
+        else:
+            problems.append("a .gitignore line the team wrote (outside the QA_Agent block, or in a .gitignore "
+                            "deeper in the repo), .git/info/exclude or your global git excludes ignores it; "
+                            "change that line")
+    return problems
+
+
+def remove_leftovers(clone, relative):
+    """After a failed publish: removes the copies that aren't tracked on the team branch (ignored ones too).
+
+    `git reset --hard` leaves untracked and ignored files where they are; left
+    in the clone they would look like the team's files, so they go, but only
+    the paths this publish wrote, never anything else in the clone.
+    """
+    if relative:
+        pl.git(clone, "clean", "--quiet", "-f", "-x", "--", *relative)
+    for path in relative:
+        folder = (Path(clone) / path).parent
+        while folder != Path(clone) and folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+
+
+def describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update=None):
     """What a publish would do, for the user's yes."""
     kind = git_hosts.host_kind(product.link.url, product.link.host)
     print(f"publish {product.workdir} to {product.link.url}")
@@ -924,6 +1065,9 @@ def describe_publish(product, outgoing, products_update, problems, branch, batch
         print(f"  {entry.key}: {entry.state}")
     if products_update is not None:
         print(f"  {pl.PRODUCTS_JSON}: this product's entry")
+    if gitignore_update is not None:
+        print(f"  {pl.GITIGNORE}: brought up to date for the products in {pl.PRODUCTS_JSON} "
+              "(lets in only their knowledge folders and project.json)")
     for folder in (root.local for root in pl.shared_roots(product.workdir, product.link, product.skills)):
         for name in pl.secrets_files_under(folder):
             print(f"  kept local: {folder.name}/{name} (secrets file)")
@@ -953,16 +1097,20 @@ def copy_out(product, entry):
     return target
 
 
-def commit_message(product, outgoing, products_update, batch):
+def commit_message(product, outgoing, products_update, batch, gitignore_update=None):
     """Title and body of the commit and the pull request; the batch's tasks, when there are any, come first."""
     name = pl.product_name(product.workdir)
     folders = sorted({entry.key.split("/")[0] for entry in outgoing})
     if products_update is not None:
         folders.append(pl.PRODUCTS_JSON)
+    if gitignore_update is not None:
+        folders.append(pl.GITIGNORE)
     title = f"{name}: knowledge update ({', '.join(folders)})"
     lines = [f"- {entry.key}: {entry.state}" for entry in outgoing]
     if products_update is not None:
         lines.append(f"- {pl.PRODUCTS_JSON}: {name} entry")
+    if gitignore_update is not None:
+        lines.append(f"- {pl.GITIGNORE}: generated block brought up to date for the products in {pl.PRODUCTS_JSON}")
     body = "Knowledge shared from QA_Agent (knowledge_sync.py publish).\n\n"
     if batch.tasks:
         body += "Tasks in this update and the files each changed:\n" + "\n".join(batch_lines(batch)) + "\n\n"
@@ -1004,7 +1152,12 @@ def command_publish(workdir, dry_run, title_override, max_kb):
         return EXIT_DECISION
     outgoing = [entry for entry in states if entry.state in OUTGOING]
     products_update = products_json_with_entry(product)
-    if not outgoing and products_update is None:
+    ignore = check_gitignore(product)
+    if ignore.problem:
+        print(f"stopped: the team repo's {pl.GITIGNORE} can't be generated for products.json: {ignore.problem}")
+        print("nothing was copied; fix products.json or the folder (team_repo.py add-product) and publish again")
+        return EXIT_GATE
+    if not outgoing and products_update is None and not ignore.needs_update():
         waiting = [entry for entry in states if entry.state == WAITING]
         if waiting:
             print(f"nothing new to publish; {len(waiting)} file(s) wait in your open pull request")
@@ -1015,30 +1168,40 @@ def command_publish(workdir, dry_run, title_override, max_kb):
         return EXIT_OK
     branch = branch_name(product)
     batch = load_batch(workdir)
+    gitignore_update = ignore.wanted if ignore.needs_update() else None
     problems = gate(outgoing, max_kb * 1024)
-    describe_publish(product, outgoing, products_update, problems, branch, batch)
+    problems += untrackable(product, outgoing, products_update, ignore.wanted)
+    describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update)
     if problems:
         return EXIT_GATE
     if dry_run:
         print("dry run: nothing copied, committed or pushed")
         return EXIT_OK
-    title, body = commit_message(product, outgoing, products_update, batch)
+    title, body = commit_message(product, outgoing, products_update, batch, gitignore_update)
     if title_override:
         title = title_override
-    pl.git_ok(product.link.clone, "switch", "--quiet", "-c", branch)
+    clone = product.link.clone
+    written = [entry.repo_path for entry in outgoing]
+    if products_update is not None:
+        written.append(clone / pl.PRODUCTS_JSON)
+    if gitignore_update is not None:
+        written.append(clone / pl.GITIGNORE)
+    relative = [path.relative_to(clone).as_posix() for path in written]
+    pl.git_ok(clone, "switch", "--quiet", "-c", branch)
     try:
-        paths = [copy_out(product, entry) for entry in outgoing]
+        if gitignore_update is not None:
+            (clone / pl.GITIGNORE).write_text(gitignore_update, encoding="utf-8")
+        for entry in outgoing:
+            copy_out(product, entry)
         if products_update is not None:
-            products_path = product.link.clone / pl.PRODUCTS_JSON
-            products_path.write_bytes(pl.canonical_json(products_update))
-            paths.append(products_path)
-        relative = [path.relative_to(product.link.clone).as_posix() for path in paths]
-        pl.git_ok(product.link.clone, "add", "--all", "--", *relative)
-        pl.git_ok(product.link.clone, "commit", "--quiet", "-m", title, "-m", body)
+            (clone / pl.PRODUCTS_JSON).write_bytes(pl.canonical_json(products_update))
+        pl.git_ok(clone, "add", "--all", "--", *relative)
+        pl.git_ok(clone, "commit", "--quiet", "-m", title, "-m", body)
         link, how = push_and_open(product, branch, title, body)
-    except (SyncError, pl.LinkError):
-        pl.git(product.link.clone, "reset", "--quiet", "--hard")
+    except Exception:
+        pl.git(clone, "reset", "--quiet", "--hard")
         back_to_team_branch(product.link, branch)
+        remove_leftovers(clone, relative)
         raise
     back_to_team_branch(product.link, branch)
     files = {}

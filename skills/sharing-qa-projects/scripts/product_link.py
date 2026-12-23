@@ -305,6 +305,228 @@ def entry_skills(entry):
     return [str(name) for name in entry.get("skills") or []]
 
 
+def entry_folders(entry):
+    """The repo's own names for the shared folders of a products.json entry ({} when it uses the standard ones)."""
+    if not entry or not isinstance(entry.get("folders"), dict):
+        return {}
+    return {str(key): str(value) for key, value in entry["folders"].items()}
+
+
+# ---------------------------------------------------------------- the team repo's layout and .gitignore
+#
+# The team repo's .gitignore is an allowlist: everything is ignored except the
+# repo's own files and, per product in products.json, its knowledge folders and
+# project.json. Products may sit at any depth (`acme`, `team/acme`) and may name
+# their folders differently (`folders`), so the product part is generated from
+# products.json between two marker lines; lines outside the markers are the
+# team's own and are kept. Git can't re-include a file whose parent folder is
+# ignored, so every folder on the way to a product is re-included level by
+# level: !/team/  /team/*  !/team/acme/  /team/acme/*  then the folders.
+
+GITIGNORE = ".gitignore"
+GITIGNORE_BEGIN = "# >>> QA_Agent product folders"
+GITIGNORE_END = "# <<< QA_Agent product folders"
+GITIGNORE_NOTE = ("# Generated from products.json by QA_Agent (knowledge_sync.py publish); "
+                  "change products.json, not these lines.")
+GITIGNORE_HEAD = ["/*", "!/.gitignore", "!/README.md", "!/" + PRODUCTS_JSON]
+GITIGNORE_TAIL = [".env*", "*.local", ".DS_Store"]
+# The first template's product lines (one folder on the first level, fixed folder names), replaced by the block.
+OLD_TEMPLATE_LINES = ["!/*/", "/*/*", "!/*/domain-knowledge/", "!/*/testing-knowledge/", "!/*/skills/",
+                      "!/*/project.json"]
+SHARED_FOLDER_NAMES = KNOWLEDGE_FOLDERS + (SKILLS_FOLDER,)
+# Characters a .gitignore pattern would read as wildcards or syntax; a repo path may not use them.
+UNSAFE_PATH_CHARACTERS = re.compile(r"[*?\[\]\\!#\"]")
+
+
+def repo_path_problem(text, what):
+    """Why `text` can't be a path in the team repo (None when it can): relative, no '..', no wildcards."""
+    if not isinstance(text, str) or not text.strip():
+        return f"{what} is empty"
+    if text.startswith("/") or text.endswith("/"):
+        return f"{what} {text!r} must be a relative path without a leading or trailing '/'"
+    for part in text.split("/"):
+        if part in ("", ".", ".."):
+            return f"{what} {text!r} may not contain empty, '.' or '..' parts"
+        if part != part.strip():
+            return f"{what} {text!r} may not have spaces at the start or end of a part"
+        if UNSAFE_PATH_CHARACTERS.search(part):
+            return f"{what} {text!r} may not contain * ? [ ] \\ ! # or quotes"
+    return None
+
+
+@dataclass
+class TrackedPath:
+    """One path the team repo tracks for a product: a folder (its whole content) or a file."""
+    path: str
+    is_folder: bool
+
+
+def product_tracked_paths(entry):
+    """The paths of one products.json entry that the team repo tracks, relative to the repo root."""
+    folder = str(entry.get("folder") or "")
+    problem = repo_path_problem(folder, f"product folder of {entry.get('name') or '?'}")
+    if problem:
+        raise LinkError(problem)
+    names = entry_folders(entry)
+    tracked = []
+    for local_name in SHARED_FOLDER_NAMES:
+        repo_name = names.get(local_name, local_name)
+        problem = repo_path_problem(repo_name, f"folders.{local_name} of {folder}")
+        if problem:
+            raise LinkError(problem)
+        tracked.append(TrackedPath(path=f"{folder}/{repo_name}", is_folder=True))
+    unknown = sorted(set(names) - set(SHARED_FOLDER_NAMES))
+    if unknown:
+        raise LinkError(f"folders of {folder} names {', '.join(unknown)}; only {', '.join(SHARED_FOLDER_NAMES)} "
+                        "can have another name")
+    tracked.append(TrackedPath(path=f"{folder}/{PROJECT_JSON}", is_folder=False))
+    paths = [item.path for item in tracked]
+    for first in paths:
+        for second in paths:
+            if first != second and (first + "/").startswith(second + "/"):
+                raise LinkError(f"{folder}: {second} and {first} overlap; give each shared folder its own name")
+    if len(set(paths)) != len(paths):
+        raise LinkError(f"{folder}: two shared folders have the same name")
+    return tracked
+
+
+def layout_problems(products):
+    """Why the products' folders can't live in one repo together: the same folder twice, or one inside another."""
+    problems = []
+    folders = [str(entry.get("folder") or "") for entry in products]
+    for position, first in enumerate(folders):
+        for second in folders[position + 1:]:
+            if first == second:
+                problems.append(f"two products use the folder {first}")
+            elif (first + "/").startswith(second + "/") or (second + "/").startswith(first + "/"):
+                problems.append(f"product folders {first} and {second} are inside each other; "
+                                "a product folder can't hold another product")
+    for root_file in (PRODUCTS_JSON, "README.md", GITIGNORE):
+        if root_file in folders:
+            problems.append(f"{root_file} can't be a product folder")
+    return problems
+
+
+def gitignore_block(products):
+    """The generated lines (markers included) that let in exactly the products' knowledge and project.json."""
+    problems = layout_problems(products)
+    if problems:
+        raise LinkError("; ".join(problems))
+    lines = [GITIGNORE_BEGIN, GITIGNORE_NOTE]
+    opened = set()
+    for entry in sorted(products, key=lambda item: str(item.get("folder") or "")):
+        tracked = product_tracked_paths(entry)
+        lines.append(f"# {entry.get('name') or entry.get('folder')}")
+        folders_on_the_way = set()
+        for item in tracked:
+            parts = item.path.split("/")
+            for depth in range(1, len(parts)):
+                folders_on_the_way.add("/".join(parts[:depth]))
+        for folder in sorted(folders_on_the_way, key=lambda text: (text.count("/"), text)):
+            if folder in opened:
+                continue
+            opened.add(folder)
+            lines.append(f"!/{folder}/")
+            lines.append(f"/{folder}/*")
+        for item in tracked:
+            if item.is_folder:
+                lines.append(f"!/{item.path}/")
+            else:
+                lines.append(f"!/{item.path}")
+    lines.append(GITIGNORE_END)
+    return lines
+
+
+def updated_gitignore(current, products):
+    """The team repo's .gitignore with the generated block for `products`; the team's own lines are kept.
+
+    A file with the markers gets the part between them replaced. An older file
+    without them (the first fixed template) loses that template's product lines
+    and gets the block in their place. The generic lines (ignore everything at
+    the top level except the repo's own files; never .env*, *.local, .DS_Store)
+    are added when missing.
+    """
+    block = gitignore_block(products)
+    lines = (current or "").splitlines()
+    begins = [number for number, line in enumerate(lines) if line.strip() == GITIGNORE_BEGIN]
+    ends = [number for number, line in enumerate(lines) if line.strip() == GITIGNORE_END]
+    if begins or ends:
+        if len(begins) != 1 or len(ends) != 1 or ends[0] < begins[0]:
+            raise LinkError(f"{GITIGNORE} has broken QA_Agent marker lines ({GITIGNORE_BEGIN!r} ... "
+                            f"{GITIGNORE_END!r}); keep exactly one pair, the generated lines between them")
+        lines = lines[:begins[0]] + block + lines[ends[0] + 1:]
+    else:
+        position = None
+        kept = []
+        for line in lines:
+            if line.strip() in OLD_TEMPLATE_LINES:
+                if position is None:
+                    position = len(kept)
+                continue
+            kept.append(line)
+        lines = kept
+        if position is None:
+            stripped = [line.strip() for line in lines]
+            if "!/" + PRODUCTS_JSON in stripped:
+                position = stripped.index("!/" + PRODUCTS_JSON) + 1
+            else:
+                position = len(lines)
+        lines = lines[:position] + block + lines[position:]
+    stripped = [line.strip() for line in lines]
+    if "/*" in stripped:
+        missing = [line for line in GITIGNORE_HEAD[1:] if line not in stripped]
+        at = stripped.index("/*") + 1
+        lines = lines[:at] + missing + lines[at:]
+    else:
+        at = 0
+        while at < len(lines) and lines[at].startswith("#") and lines[at].strip() != GITIGNORE_BEGIN:
+            at += 1
+        missing = [line for line in GITIGNORE_HEAD if line not in stripped]
+        lines = lines[:at] + missing + lines[at:]
+    stripped = [line.strip() for line in lines]
+    lines += [line for line in GITIGNORE_TAIL if line not in stripped]
+    return "\n".join(lines) + "\n"
+
+
+def tracked_files(clone, folder):
+    """{relative path: absolute path} of the files git tracks under one folder of the clone (skipped ones left out).
+
+    The team's side of a shared file is what the team branch has, so a file that
+    lies in the clone without being tracked (an ignored leftover, a copy by hand)
+    never counts as the team's.
+    """
+    found = {}
+    clone = Path(clone)
+    try:
+        relative_folder = Path(folder).relative_to(clone).as_posix()
+    except ValueError:
+        return found
+    if not Path(folder).is_dir():
+        return found
+    result = git(clone, "ls-files", "-z", "--", relative_folder if relative_folder != "." else ".")
+    if result.returncode != 0:
+        raise LinkError(f"git ls-files failed in {clone}: {result.stderr.strip()}")
+    prefix = "" if relative_folder == "." else relative_folder + "/"
+    for name in sorted(item for item in result.stdout.split("\0") if item):
+        if not name.startswith(prefix):
+            continue
+        relative = name[len(prefix):]
+        path = clone / name
+        if is_skipped(relative) or not path.is_file():
+            continue
+        found[relative] = path
+    return found
+
+
+def is_tracked(clone, path):
+    """True when git tracks this file of the clone."""
+    try:
+        relative = Path(path).relative_to(Path(clone)).as_posix()
+    except ValueError:
+        return False
+    return git(clone, "ls-files", "--error-unmatch", "--", relative).returncode == 0
+
+
 # ---------------------------------------------------------------- the shared files
 
 @dataclass

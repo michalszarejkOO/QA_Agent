@@ -51,7 +51,69 @@ request and shows colleagues' pull requests at session start.
 ```
 
 A product always has its own folder, so adding a second product later
-changes nothing for the first.
+changes nothing for the first. The folder may sit at any depth, so a repo
+shared by several teams can group them:
+
+```
+org-knowledge/
+  products.json  README.md  .gitignore
+  team-a/
+    acme/        domain-knowledge/ testing-knowledge/ skills/ project.json
+    beta/        domain-knowledge/ testing/ skills/ project.json   ("folders": {"testing-knowledge": "testing"})
+  team-b/
+    gamma/       ...
+```
+
+A product folder can't be inside another product's folder, and a path may
+not use `..` or the characters `* ? [ ] \ ! #`.
+
+### .gitignore
+
+Everything is ignored except `.gitignore`, `README.md`, `products.json`
+and, per product in `products.json`, its three knowledge folders (under
+the names in its `folders`) and its `project.json`. Notes, evidence,
+`.env*`, `*.local` and any stray file stay untracked, also next to the
+products inside a team folder (`team-a/notes.md`). Git can't let in a file
+whose parent folder is ignored, so the product lines re-include every
+folder on the way, level by level:
+
+```
+/*
+!/.gitignore
+!/README.md
+!/products.json
+# >>> QA_Agent product folders
+# Generated from products.json by QA_Agent (knowledge_sync.py publish); change products.json, not these lines.
+# Acme
+!/team-a/
+/team-a/*
+!/team-a/acme/
+/team-a/acme/*
+!/team-a/acme/domain-knowledge/
+!/team-a/acme/testing-knowledge/
+!/team-a/acme/skills/
+!/team-a/acme/project.json
+# Beta
+!/team-a/beta/
+/team-a/beta/*
+...
+# <<< QA_Agent product folders
+.env*
+*.local
+.DS_Store
+```
+
+The part between the marker lines is generated from `products.json` (the
+template in `assets/team-repo/gitignore.template` has it empty) by
+`team_repo.py create` and by every `knowledge_sync.py publish` whose
+`products.json` differs from what the block was made for: a new product, a
+changed `folder` or `folders`, or a repo made with the first, fixed
+template (`!/*/` and `/*/*` with fixed folder names), whose product lines
+are replaced by the block. The corrected `.gitignore` goes in the same
+pull request as the knowledge. Lines the team writes outside the markers
+are kept. `knowledge_sync.py status` says when the file is out of date, and
+publish checks every file it sends with `git check-ignore` before copying
+anything.
 
 ## products.json
 
@@ -75,7 +137,12 @@ changes nothing for the first.
 
 - `name`: the product as people say it; setup asks "which of these do you
   work on" with these names.
-- `folder`: the product's folder in the repo.
+- `folder`: the product's folder in the repo, nested when the repo groups
+  products (`team-a/acme`).
+- `folders` (optional): the repo's names for the shared folders when they
+  differ (`{"testing-knowledge": "testing"}`; keys `domain-knowledge`,
+  `testing-knowledge`, `skills`). Linking and joining take them into the
+  tester's `sharedRepo.folders`, and the `.gitignore` lets in these names.
 - `jira`: the ticket prefix and site, so a configured product can be matched
   to its entry (checking-qa-agent then says it isn't linked yet).
 - `skills`: the project skill folders under `<folder>/skills/` that are
@@ -87,7 +154,9 @@ changes nothing for the first.
   tester gets every variable the agent needs in one step.
 
 The entry is written by `team_repo.py add-product` from the product's config
-and goes in with the product's first publish.
+(`--folder` and `--folders` give the layout) and goes in with the product's
+first publish, together with the `.gitignore` lines that let its knowledge
+in.
 
 ## What a working directory maps to
 

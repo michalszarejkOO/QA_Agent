@@ -263,7 +263,11 @@ Optional, per product: the git repo where the team shares the product's
 (the config without secrets and personal values). `url` is any git remote,
 `clone` this machine's clone of it (one per repo, next to the working
 directories, never the `workDir` itself), `branch` the team branch, `path`
-the product's folder in the repo; `folders` and `host` are optional. Every
+the product's folder in the repo (nested when the repo groups products by
+team, e.g. `team-a/acme`); `folders` and `host` are optional. `folders`
+gives the repo's names for the shared folders when they differ
+(`{"testing-knowledge": "testing"}`); it comes from the product's entry in
+the repo's `products.json`, so every tester of a product has the same one. Every
 config of one working directory carries the same block. What this machine
 last agreed with the team (one hash per file, the team commit, pull requests
 still waiting) is kept in `~/.claude/environments/knowledge-sync/`, never in

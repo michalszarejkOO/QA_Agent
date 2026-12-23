@@ -5,12 +5,8 @@
 !/.gitignore
 !/README.md
 !/products.json
-!/*/
-/*/*
-!/*/domain-knowledge/
-!/*/testing-knowledge/
-!/*/skills/
-!/*/project.json
+# >>> QA_Agent product folders
+# <<< QA_Agent product folders
 .env*
 *.local
 .DS_Store

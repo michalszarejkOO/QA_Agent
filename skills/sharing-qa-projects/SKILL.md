@@ -90,7 +90,14 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
    with the team?" (**later** / now). On now: `team_repo.py add-product
    --workdir W --clone DIR --folder FOLDER` (folder suggested: the product
    name in lower case; skills: the product's project skill), then
-   "Publishing".
+   "Publishing". Follow the repo's layout, don't impose one: look at the
+   folders already in `products.json` and suggest the same shape. In a
+   repo grouped by team (`ucp/acme`, `ucp/beta`, `other-team/gamma`) the
+   folder is nested the same way (`--folder ucp/delta`); when the repo
+   names a shared folder differently, pass `--folders
+   testing-knowledge=testing` (written into the products.json entry, so
+   every colleague gets the same names). A folder inside another
+   product's folder, `..` or `* ? [ ] ! #` are refused.
 7. **The sharing settings**, the ones not set yet (`preferences.py sharing`
    prints the current values; a value the file doesn't hold is only the
    default). One question each, tappable, in the user's language, each
@@ -160,6 +167,11 @@ output:
 2. `team_repo.py clone`, then `team_repo.py create --clone DIR --branch
    main --products "Acme, Beta"` writes README.md, the allowlist .gitignore
    and an empty products.json and commits them locally. Show the files.
+   The .gitignore lets in only the repo's own files; the lines for each
+   product (its knowledge folders and project.json, at whatever depth it
+   sits) are generated from products.json between two `QA_Agent product
+   folders` marker lines, by every publish that adds or changes a product.
+   The team's own lines outside the markers stay as they are.
 3. Ask "Push the new team branch?" and on a yes `team_repo.py push-branch`.
 4. Add the products with `add-product` and publish them ("Publishing").
    Until a colleague reviews, the first tester may merge their own pull
@@ -184,6 +196,20 @@ batch"):
    - Exit 4: the check found a secrets file, a file over the size limit or
      a possible secret (`file:line`, never the value). Show it; the user
      fixes the file (a value goes to `.env.project.<product>`, `setup.md` names it).
+   - Exit 4 "the team repo would ignore it": a file can't be tracked where
+     it would go (checked with `git check-ignore` before anything is
+     copied). The line after it says why: the product isn't in
+     products.json (`add-product`), this machine's `sharedRepo.folders`
+     differ from the entry's (`team_repo.py link` takes the entry's), or a
+     line the team wrote ignores it. Nothing was copied; fix that, then
+     publish again.
+   - `.gitignore: brought up to date`: the repo's .gitignore didn't match
+     products.json (a new product, a repo made with the older fixed
+     template); the corrected file goes in the same pull request.
+   A publish that fails half way (push refused, host down) puts the clone
+   back on the team branch and removes every copy it made, ignored ones
+   too, so nothing left in the clone looks like the team's file. The
+   team's side of a file is always what git tracks in the clone.
 2. Ask "Publish these N files as a pull request to BRANCH?" (with a batch:
    "... from ABC-101, ABC-102, ABC-104 ..."). On a yes run it without
    `--dry-run`. Show the pull request link, or the link to open it by hand
