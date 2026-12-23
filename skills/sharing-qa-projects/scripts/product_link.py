@@ -60,8 +60,11 @@ MACHINE_KEYS = {"workDir", "projectSkill", "sharedRepo"}
 # Config values that differ per person although they aren't paths: the name of
 # this machine's Atlassian connector.
 PERSONAL_PATHS = {"jira.connector"}
-# A key whose value would be a secret (passwordEnv, a variable name, is fine).
-SECRET_KEY = re.compile(r"(password|passwd|secret|token|api_?key|cookie|otp)$", re.IGNORECASE)
+# A key whose value would be a secret (passwordEnv, a variable name, is fine). The same
+# names as testing-api's scan_secrets.py SECRET_NAME (plus otp), so a value the publish
+# check would stop on never gets into project.json.
+SECRET_KEY = re.compile(r"(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|"
+                        r"authorization|cookie|session[_-]?id|otp)$", re.IGNORECASE)
 # Login data lives in <workDir>/.env.project.<product>; a config names it with these keys.
 LOGIN_ENV_KEYS = ("passwordEnv", "emailEnv", "usernameEnv")
 # A plain e-mail or username in these blocks is login data an old config still
@@ -933,6 +936,45 @@ def load_record(workdir, link):
                       files=data.get("files") or {}, published=data.get("published") or [],
                       offered_on=data.get("offeredOn"), pending_entry=data.get("pendingEntry"),
                       local_only=data.get("localOnly") or {})
+
+
+def move_record(workdir, old, new):
+    """Keeps the sync record when a product moves to another folder of the same repo (a renamed folder).
+
+    The files keep their agreed hashes under the new folder's names, so a
+    folder a colleague only renamed compares as in step, and nothing of this
+    machine counts as removed. Pull requests sent to the old folder are
+    forgotten. Returns True when a record was moved.
+    """
+    if old is None or not same_remote(old.url, new.url) or old.path == new.path:
+        return False
+    record = load_record(workdir, old)
+    if not record.knows():
+        return False
+    names = {old.folder_name(name): new.folder_name(name) for name in SHARED_FOLDER_NAMES}
+    head = clone_head(new.clone)
+    files = {}
+    for key, entry in record.files.items():
+        first, slash, rest = key.partition("/")
+        if slash and first in names:
+            key = f"{names[first]}/{rest}"
+        entry = dict(entry)
+        team_file = new.product_root() / key
+        if team_file.is_file():
+            data = team_file.read_bytes()
+            if key == PROJECT_JSON:
+                try:
+                    data = canonical_json(json.loads(data.decode("utf-8")))
+                except ValueError:
+                    pass
+            if sha_of(data) == entry.get("sha"):
+                entry["commit"] = head   # the agreed version is now found under the new folder
+        files[key] = entry
+    record.files = files
+    record.published = []
+    record.pending_entry = None
+    save_record(record, new)
+    return True
 
 
 def save_record(record, link):

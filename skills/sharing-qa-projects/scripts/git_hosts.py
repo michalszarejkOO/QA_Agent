@@ -116,10 +116,24 @@ def network_timeout():
     return NETWORK_TIMEOUT_DEFAULT
 
 
-def timeout_message(what, seconds):
-    """The one message every network timeout stops with."""
-    return (f"{what}: the server didn't answer in {seconds} s: check the VPN and your access to the repo, "
-            f"then try again (on a slow network set {NETWORK_TIMEOUT_ENV} to more seconds, e.g. 300)")
+def timeout_message(what, seconds, hint=True):
+    """The one message every network timeout stops with.
+
+    hint False leaves out QA_AGENT_NETWORK_TIMEOUT: the session-start hook has
+    its own shorter limit that the variable can't raise.
+    """
+    message = f"{what}: the server didn't answer in {seconds} s: check the VPN and your access to the repo"
+    if not hint:
+        return message + "; the next session tries again"
+    return message + f", then try again (on a slow network set {NETWORK_TIMEOUT_ENV} to more seconds, e.g. 300)"
+
+
+def capped_timeout(timeout=None):
+    """The network timeout, or `timeout` when that is shorter (a caller with its own budget)."""
+    seconds = network_timeout()
+    if timeout is not None:
+        seconds = max(1, min(seconds, int(timeout)))
+    return seconds
 
 
 def user_ssh_command(cwd=None):
@@ -155,9 +169,7 @@ def run_network(command, what, cwd=None, timeout=None):
     clone whose core.sshCommand counts; `timeout` caps the wait below the
     network timeout (the session-start hook), never above it.
     """
-    seconds = network_timeout()
-    if timeout is not None:
-        seconds = min(seconds, timeout)
+    seconds = capped_timeout(timeout)
     # Its own process group, so a timeout also stops what git started (ssh, a
     # credential helper), and no terminal, so nothing can ask for a password.
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -344,12 +356,13 @@ def missing_token_names(kind):
     return [name for name in names if not user_token(name)]
 
 
-def gh_ready(url):
+def gh_ready(url, timeout=None):
     """True when the gh CLI is installed and signed in to the repo's host (github.com or a GitHub Enterprise one)."""
     if not shutil.which("gh"):
         return False
     host, _path = host_and_path(url)
-    result = run_network(["gh", "auth", "status", "--hostname", host], f"gh auth status for {host}")
+    result = run_network(["gh", "auth", "status", "--hostname", host], f"gh auth status for {host}",
+                         timeout=timeout)
     return result.returncode == 0
 
 
@@ -365,8 +378,12 @@ def gh_repo(url):
     return f"{host}/{path}"
 
 
-def http_json(method, url, headers, body=None):
-    """Calls a JSON API and returns the parsed answer; errors name the status, never the token."""
+def http_json(method, url, headers, body=None, timeout=None):
+    """Calls a JSON API and returns the parsed answer; errors name the status, never the token.
+
+    Waits at most the network timeout, or `timeout` when that is shorter.
+    """
+    seconds = capped_timeout(timeout)
     data = None
     if body is not None:
         data = json.dumps(body).encode("utf-8")
@@ -377,16 +394,16 @@ def http_json(method, url, headers, body=None):
     if data is not None:
         request.add_header("Content-Type", "application/json")
     try:
-        with urllib.request.urlopen(request, timeout=network_timeout()) as response:
+        with urllib.request.urlopen(request, timeout=seconds) as response:
             text = response.read().decode("utf-8")
     except (socket.timeout, TimeoutError) as error:
-        raise NetworkTimeout(f"{method} {url.split('?')[0]}", network_timeout()) from error
+        raise NetworkTimeout(f"{method} {url.split('?')[0]}", seconds) from error
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", "replace")[:300]
         raise HostError(f"{method} {url.split('?')[0]} answered {error.code}: {detail}") from error
     except urllib.error.URLError as error:
         if isinstance(error.reason, (socket.timeout, TimeoutError)):
-            raise NetworkTimeout(f"{method} {url.split('?')[0]}", network_timeout()) from error
+            raise NetworkTimeout(f"{method} {url.split('?')[0]}", seconds) from error
         raise HostError(f"{method} {url.split('?')[0]} failed: {error.reason}") from error
     if not text:
         return {}
@@ -470,16 +487,17 @@ def unmerged_knowledge_branches(clone, target):
     return found
 
 
-def list_pull_requests(url, kind, clone, target):
+def list_pull_requests(url, kind, clone, target, timeout=None):
     """Open pull requests into the team branch whose source is a knowledge branch.
 
     Returns (requests, how): how is "api", "gh" or "git" (unmerged knowledge
-    branches, when there is no API or no token).
+    branches, when there is no API or no token). `timeout` caps every host
+    call below the network timeout (the session-start hook's budget).
     """
     host, path = host_and_path(url) if kind != LOCAL else ("", "")
-    if kind == GITHUB and gh_ready(url):
+    if kind == GITHUB and gh_ready(url, timeout):
         result = run_network(["gh", "pr", "list", "--repo", gh_repo(url), "--base", target, "--state", "open",
-                              "--json", "number,title,author,headRefName,url"], "gh pr list")
+                              "--json", "number,title,author,headRefName,url"], "gh pr list", timeout=timeout)
         if result.returncode != 0:
             raise HostError(f"gh pr list failed: {result.stderr.strip()}")
         requests = []
@@ -495,7 +513,7 @@ def list_pull_requests(url, kind, clone, target):
     if kind == GITHUB:
         query = urllib.parse.urlencode({"state": "open", "base": target, "per_page": 50})
         answer = http_json("GET", f"{github_api_base(host)}/repos/{path}/pulls?{query}",
-                           {"Authorization": f"Bearer {user_token('GITHUB_TOKEN')}"})
+                           {"Authorization": f"Bearer {user_token('GITHUB_TOKEN')}"}, timeout=timeout)
         for entry in answer:
             source = entry["head"]["ref"]
             if source.startswith(KNOWLEDGE_BRANCH_PREFIX):
@@ -504,7 +522,7 @@ def list_pull_requests(url, kind, clone, target):
     elif kind == BITBUCKET_CLOUD:
         query = urllib.parse.urlencode({"state": "OPEN", "pagelen": 50})
         answer = http_json("GET", f"https://api.bitbucket.org/2.0/repositories/{path}/pullrequests?{query}",
-                           bitbucket_headers())
+                           bitbucket_headers(), timeout=timeout)
         for entry in answer.get("values", []):
             source = entry["source"]["branch"]["name"]
             if entry["destination"]["branch"]["name"] == target and source.startswith(KNOWLEDGE_BRANCH_PREFIX):
@@ -514,7 +532,7 @@ def list_pull_requests(url, kind, clone, target):
     else:
         query = urllib.parse.urlencode({"state": "opened", "target_branch": target, "per_page": 50})
         answer = http_json("GET", f"{gitlab_project_api(url)}/merge_requests?{query}",
-                           {"PRIVATE-TOKEN": user_token("GITLAB_TOKEN")})
+                           {"PRIVATE-TOKEN": user_token("GITLAB_TOKEN")}, timeout=timeout)
         for entry in answer:
             source = entry["source_branch"]
             if source.startswith(KNOWLEDGE_BRANCH_PREFIX):

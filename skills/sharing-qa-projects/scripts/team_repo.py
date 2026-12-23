@@ -29,7 +29,9 @@ Usage:
       link, then the knowledge copied in (knowledge_sync.py pull) and the
       project skills linked into ~/.claude/skills
   team_repo.py link --workdir DIR --clone DIR --folder FOLDER
-      links a product already configured here to its folder in the repo
+      links a product already configured here to its folder in the repo; a
+      product linked to another folder of the same repo (a folder the team
+      renamed) keeps its sync record, so nothing counts as removed
   team_repo.py add-product --workdir DIR --clone DIR --folder FOLDER [--skills a,b] [--name NAME]
                            [--folders testing-knowledge=testing,...]
       links a product the repo doesn't have yet and prepares its products.json
@@ -42,7 +44,12 @@ Usage:
   team_repo.py project-json --workdir DIR
       the product's project.json as it would be shared (preview)
 
-Exit codes: 0 done, 1 usage or config problem, 2 git failed.
+products, join, link and add-product fetch the team repo first, so they read
+the team's current products.json and project.json (products only warns when
+the fetch fails). A clone stopped by the network timeout leaves nothing
+behind, also in an empty folder that existed before.
+
+Exit codes: 0 done, 1 usage or config problem, 2 git or the server failed.
 Stdlib only, works on macOS system Python 3.9.
 """
 import argparse
@@ -145,9 +152,9 @@ def command_clone(url, folder, branch):
         try:
             result = git_hosts.run_network(command + [url, str(target)], f"clone of {url}")
         except git_hosts.NetworkTimeout as error:
-            # A clone stopped by the timeout leaves a half-made folder; a failed one cleans up by itself.
-            if not existed and target.exists():
-                shutil.rmtree(target, ignore_errors=True)
+            # A clone stopped by the timeout leaves a half-made folder (or a half-made .git in the
+            # empty folder it was given); a failed one cleans up by itself.
+            remove_half_clone(target, existed)
             raise TeamRepoError(f"{error}\nnothing was cloned", EXIT_GIT) from error
         if result.returncode != 0:
             kind = git_hosts.host_kind(url)
@@ -155,7 +162,32 @@ def command_clone(url, folder, branch):
                                 EXIT_GIT)
         print(f"cloned: {url} -> {target}")
     print(f"branch: {current_branch(target)}")
-    return command_products(target, False)
+    return command_products(target, False, fetch=False)
+
+
+def remove_half_clone(target, existed):
+    """Removes what a stopped clone left: the folder it made, or everything inside the empty folder it was given."""
+    if not target.exists():
+        return
+    if not existed:
+        shutil.rmtree(target, ignore_errors=True)
+        return
+    for child in target.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            child.unlink()
+
+
+def refresh_clone(clone):
+    """Fetches the team repo into the clone and fast-forwards its team branch, so products.json and
+    project.json are the team's current ones (join, link, add-product, products)."""
+    clone = pl.expand(clone)
+    if not (clone / ".git").exists():
+        raise TeamRepoError(f"{clone} isn't a clone of the team repo")
+    link = pl.SharedRepo(url=origin_url(clone), clone=clone, branch=current_branch(clone), path=".")
+    knowledge_sync.require_clean_clone(link)
+    knowledge_sync.fetch(link)
 
 
 # ---------------------------------------------------------------- products
@@ -175,8 +207,14 @@ def local_match(entry):
     return "none", None
 
 
-def command_products(clone, as_json):
+def command_products(clone, as_json, fetch=True):
     clone = pl.expand(clone)
+    if fetch:
+        try:
+            refresh_clone(clone)
+        except knowledge_sync.SyncError as error:
+            # The list still helps; say it may be old.
+            print(f"couldn't fetch the team repo, the list may be old: {error}", file=sys.stderr)
     data = pl.read_products(clone)
     rows = []
     for entry in data["products"]:
@@ -261,7 +299,10 @@ def command_create(clone, branch, products_text):
 def command_push_branch(clone, branch):
     clone = pl.expand(clone)
     url = origin_url(clone)
-    _default, branches = git_hosts.remote_branches(url)
+    try:
+        _default, branches = git_hosts.remote_branches(url)
+    except git_hosts.HostError as error:
+        raise TeamRepoError(f"{error}\nthe branch wasn't pushed; it is still committed in {clone}", EXIT_GIT) from error
     if branch in branches:
         raise TeamRepoError(f"{branch} is already on the team repo; changes go through pull requests "
                             "(knowledge_sync.py publish)")
@@ -321,12 +362,18 @@ def require_configs(workdir):
 
 def command_link(workdir, clone, folder):
     require_configs(workdir)
+    refresh_clone(clone)
     link = link_for(clone, folder)
     if pl.product_entry(link.clone, folder) is None:
         raise TeamRepoError(f"products.json in {link.clone} has no product with folder {folder}; "
                             "to add this product use add-product")
+    previous = pl.shared_repo_of(workdir)
+    moved = pl.move_record(workdir, previous, link)
     written = pl.set_shared_repo(workdir, link)
     print(f"linked: {workdir} <-> {link.url} ({link.branch}), folder {folder}")
+    if moved:
+        print(f"moved from folder {previous.path}: the sync record follows, so files the team only moved "
+              "compare as in step and nothing here counts as removed")
     for path in written:
         print(f"  sharedRepo written to {path}")
     print(f"next: knowledge_sync.py status --workdir {workdir} (a first sync asks about every file that differs)")
@@ -364,6 +411,7 @@ def default_skills(workdir):
 
 def command_add_product(workdir, clone, folder, skills_text, name, folders_text):
     require_configs(workdir)
+    refresh_clone(clone)
     folders = None
     if folders_text is not None:
         folders = parse_folders(folders_text)
@@ -419,12 +467,15 @@ def team_project(link):
     """The repo's project.json for the folder, parsed; stops when it's missing."""
     path = link.product_root() / pl.PROJECT_JSON
     if not path.is_file() or not pl.is_tracked(link.clone, path):
-        raise TeamRepoError(f"{path} doesn't exist: the product has no shared config yet. Configure it with "
-                            "configure-project, then team_repo.py link")
+        raise TeamRepoError(f"{path} isn't on the team branch: the product's config isn't shared yet (the "
+                            "pull request that adds it may not be merged). Ask the colleague who added the "
+                            "product; if you work on it yourself, configure it with configure-project, then "
+                            "team_repo.py link")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def command_join(clone, folder, workdir):
+    refresh_clone(clone)
     link = link_for(clone, folder)
     entry = pl.product_entry(link.clone, folder)
     if entry is None:
@@ -558,6 +609,8 @@ def main(argv):
         return run(arguments)
     except (TeamRepoError, knowledge_sync.SyncError, pl.LinkError, git_hosts.HostError) as error:
         print(f"error: {error}", file=sys.stderr)
+        if isinstance(error, git_hosts.HostError):
+            return EXIT_GIT
         return getattr(error, "exit_code", EXIT_CONFIG)
 
 

@@ -41,7 +41,7 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 | Script | Does |
 | --- | --- |
 | `team_repo.py` | `branches URL`, `clone`, `products`, `create`, `push-branch`, `join`, `link`, `add-product`, `unlink`, `project-json` (see its docstring) |
-| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `environment`, `offered`, `batch add/show/later/clear`, `before-task`, `hook` |
+| `knowledge_sync.py` | `status`, `diff`, `pull`, `publish`, `requests`, `merge`, `forget`, `environment`, `offered`, `batch add/show/later/clear`, `before-task`, `hook` |
 | `knowledge_merge.py` | The merges pull does by itself: `log.md` and `open-questions.md` (used by `knowledge_sync.py`) |
 | `register_sync_hook.py` | Registers `knowledge_sync.py hook` as a SessionStart hook (`setup.sh` runs it) |
 
@@ -55,7 +55,8 @@ preferences file's `sharing.pull`, `sharing.publishWhen`,
 Network: every call that reaches the team repo's server (fetch, push,
 clone, `ls-remote`, `gh`, the host APIs) waits at most 120 s, or
 `QA_AGENT_NETWORK_TIMEOUT` seconds when that variable is set (for a slow
-network; the session-start hook waits at most 15 s). Git never asks for a
+network; the session-start hook has 45 s for all products together, at
+most 15 s per fetch, and fetches each clone once). Git never asks for a
 password nobody sees: prompts are off and ssh runs in batch mode unless
 the user set their own ssh command (`GIT_SSH_COMMAND`, `core.sshCommand`).
 A server that doesn't answer stops the command with exit 2 and "the server
@@ -119,7 +120,8 @@ knowledge?"), migration 024 and "podłącz repo zespołu".
 
 ## Joining a product
 
-`team_repo.py join --clone DIR --folder FOLDER --workdir W`, the workDir
+`team_repo.py join --clone DIR --folder FOLDER --workdir W` (it fetches
+the team repo first, so a product merged since the clone is found), the workDir
 suggested as `~/Projects/<Product>` (a guess; it must not have configs yet,
 otherwise use `link`). It writes one config per environment from
 `project.json` into `W/config/` (linked into `~/.claude/environments/`),
@@ -159,9 +161,11 @@ output:
    folders` marker lines, by every publish that adds or changes a product.
    The team's own lines outside the markers stay as they are.
 3. Ask "Push the new team branch?" and on a yes `team_repo.py push-branch`.
-4. Add the products with `add-product` and publish them ("Publishing").
-   Until a colleague reviews, the first tester may merge their own pull
-   request after a yes.
+4. Add the products with `add-product` and publish them ("Publishing"),
+   one at a time: merge the pull request that adds one product before
+   publishing the next (publish stops with exit 3 otherwise, see
+   "Publishing"). Until a colleague reviews, the first tester may merge
+   their own pull request after a yes.
 5. **The sharing settings:** follow "The sharing settings" below, the
    same step "Connecting to a team repo" uses (when creating was reached
    from its step 4, ask them once, there or here: the step skips what is
@@ -234,10 +238,27 @@ batch"):
    opened.
    - Exit 3 "pull first": the team changed files this machine doesn't have
      yet; pull (and settle conflicts) first.
+   - Exit 3 "so does an open pull request": this publish adds or changes a
+     product in `products.json` (and the generated `.gitignore`), and an
+     open pull request (this tester's or a colleague's, named in the
+     output) changes them differently. Both files are generated from the
+     whole product list, so the second request couldn't be merged. Say
+     which request it is and ask to merge it first (or to close it), then
+     pull and publish again.
+   - `your pull request ... is closed and wasn't merged`: its files count
+     as not published again and are in the list. A request closed on a
+     host the scripts can't ask (no token, the branch kept) still shows
+     as waiting: after the user confirms it is closed,
+     `knowledge_sync.py forget --workdir W --request BRANCH`. A request
+     that conflicts on the host: close it there, then publish again.
    - Exit 4: the check found a secrets file, a file over the size limit or
      a possible secret (`file:line`, never the value). Show it; the user
      fixes the file (a value goes to `.env.project.<product>`, `setup.md` names it).
      See "Not a secret: the marker" below for a line that only looks like one.
+     A finding in a `.json` file names its line and key path and can't take
+     the marker (JSON has no comments): the value moves out. One in
+     `project.json` comes from the product config: the value moves from
+     the config into `.env.project.<product>` (named with an `...Env` key).
    - Exit 4 "the team repo would ignore it": a file can't be tracked where
      it would go (checked with `git check-ignore` before anything is
      copied). The line after it says why: the product isn't in
@@ -284,7 +305,8 @@ each flagged line it reads the file, shows the line with the value masked
   move the value to `.env.project.<product>`, write the variable's name in
   the file (`setup.md` names it), then run the dry run again.
 
-One answer covers one line; a new finding is asked again.
+One answer covers one line; a new finding is asked again. Only lines
+that end with `(value not shown)` can take the marker.
 
 ### The knowledge batch
 
@@ -324,6 +346,20 @@ names the tasks. Nothing leaves the machine until the user's yes.
 branch and every file changed only there is copied into the workDir;
 `project.json` changes are written into the configs (personal values stay).
 It lists what came in, created configs and their `ask:` lines.
+
+**The product's folder is gone from the team repo.** Every command that
+compares (status, pull, publish, before-task, the session-start hook)
+stops with exit 3 when `products.json` no longer lists the product's
+folder or the folder has no files on the team branch, though this
+machine synced it before: a colleague renamed or removed it. Nothing is
+deleted here. Tell the user and ask what to do:
+
+- the output names the folder `products.json` now lists for the product
+  (same name or Jira prefix): on a yes, `team_repo.py link --workdir W
+  --clone DIR --folder NEW`. The sync record moves with it, so files the
+  team only moved compare as in step; then `status`.
+- no such folder: ask the team what happened; to keep sharing, `link` to
+  the new folder or `add-product` again.
 
 **An environment a colleague removed.** When the team's `project.json` no
 longer has an environment this machine still has (and hasn't changed since
@@ -375,7 +411,14 @@ itself"):
   changed differently, a first sync (no base) or a file with other
   headings stays a normal conflict (steps above); pull then names the
   renumbered questions the conflicting files mention, so a combined file
-  uses the new numbers.
+  uses the new numbers. A file both sides created after the last sync
+  (no base yet) is merged the same way, every question counting as new.
+- A question a colleague's merge moved to another number reaches the
+  other machines as a plain change of `open-questions.md`; pull then
+  prints `renumbered: Q-004 is now Q-005 in the team repo ...` and
+  rewrites `Q-004` in this machine's unpublished domain notes (only the
+  lines the team's version doesn't have). Tell the user in one line that
+  their question has a new number.
 
 A merged file that differs from the team's goes out with the next publish,
 like `--mine`. `--team FILE` or `--mine FILE` on one of these files is the
@@ -390,7 +433,8 @@ changes (the link, or `git -C CLONE diff BRANCH...origin/KNOWLEDGE_BRANCH`)
 and check them like a knowledge edit (sources present, no secrets, nothing
 that contradicts the domain notes without saying so). Merge only after a yes:
 `knowledge_sync.py merge --workdir W --request ID` (`--via-git` on a repo
-without pull requests); it pulls afterwards. Without a token the user merges
+without pull requests, only for a `knowledge/` branch of this product); it
+pulls afterwards. Without a token the user merges
 on the host's page, then pull.
 
 ## Before a task
@@ -433,7 +477,10 @@ say in one line that the team repo couldn't be reached and go on.
 ## At session start
 
 `knowledge_sync.py hook` runs for every linked product, at most every 10
-minutes, per `sharing.pull`:
+minutes, per `sharing.pull`, within one time budget (45 s for all
+products; a clone that didn't answer isn't asked again for the next
+product on it, and products left when the time is up are named as not
+checked):
 
 - `auto`: pulls what changed only in the team and says how many files came in;
 - `ask`: asks the user whether to pull now;

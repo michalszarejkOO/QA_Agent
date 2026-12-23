@@ -26,7 +26,10 @@ code files (.py, .js, .ts, .rb) only a quoted literal counts.
 A line that holds the marker `qa-agent: not-a-secret` (in a comment) is
 skipped, that line only: for a value that is certainly not a real secret (a
 doc example, a placeholder, a deliberately public test value). The agent
-never adds the marker by itself; the user decides line by line.
+never adds the marker by itself; the user decides line by line. JSON has no
+comments, so a value in a .json file can't be marked: it moves to a secrets
+file instead. A JSON finding names its line and, for a plain pair outside a
+request, its dotted path (api.headers.Authorization).
 
 Binary files are skipped.
 """
@@ -85,23 +88,49 @@ def secret_name(name):
     return bool(SECRET_NAME.search(re.sub(r"[^A-Za-z0-9_-]", "", str(name))))
 
 
-def scan_json(obj, findings, label, where=""):
+def json_line(lines, key, value):
+    """The number of the first line that holds this value (and the key, when given), or None.
+
+    JSON findings come from the parsed structure; the line lets the report say
+    file:line like for any other file.
+    """
+    if lines is None:
+        return None
+    text = json.dumps(value) if isinstance(value, str) else str(value)
+    if isinstance(value, str):
+        text = text[1:-1]
+    quoted_key = json.dumps(str(key)) if key is not None else None
+    for n, line in enumerate(lines, 1):
+        if text and text in line and (quoted_key is None or quoted_key in line):
+            return n
+    for n, line in enumerate(lines, 1):
+        if text and text in line:
+            return n
+    return None
+
+
+def scan_json(obj, findings, label, where="", lines=None, path=""):
     """Postman-style {"key": name, "value": v} entries, and plain {name: v} pairs.
-    `where` is the nearest enclosing "name" (the request or folder), for the report."""
+    `where` is the nearest enclosing "name" (the request or folder), for the report;
+    `path` the dotted path of a plain pair (api.headers.Authorization), named when
+    there is no request around it; `lines` the file's lines, to find each finding's line."""
     if isinstance(obj, dict):
         if isinstance(obj.get("name"), str) and ("request" in obj or "item" in obj):
             where = obj["name"]
         suffix = f" in \"{where}\"" if where else ""
         if "key" in obj and "value" in obj and isinstance(obj["value"], (str, int)):
             if secret_name(obj["key"]) and not is_placeholder(obj["value"]):
-                findings.append((label, None, "secret value", f"{obj['key']}{suffix}"))
+                findings.append((label, json_line(lines, None, obj["value"]), "secret value",
+                                 f"{obj['key']}{suffix}"))
         for k, v in obj.items():
+            here = f"{path}.{k}" if path else str(k)
             if isinstance(v, str) and k not in ("key", "value") and secret_name(k) and not is_placeholder(v):
-                findings.append((label, None, "secret value", f"{k}{suffix}"))
-            scan_json(v, findings, label, where)
+                name = f"{k}{suffix}" if where else here
+                findings.append((label, json_line(lines, k, v), "secret value", name))
+            scan_json(v, findings, label, where, lines, here)
     elif isinstance(obj, list):
         for item in obj:
-            scan_json(item, findings, label, where)
+            scan_json(item, findings, label, where, lines, f"{path}[]")
 
 
 def is_prose(value):
@@ -182,7 +211,7 @@ def scan_text(text, label, findings):
             findings.append((label, n, "secret value", key))
     if is_json:
         try:
-            scan_json(json.loads(text), findings, label)
+            scan_json(json.loads(text), findings, label, lines=lines)
         except ValueError:
             pass
 
@@ -236,7 +265,8 @@ def main():
     if seen:
         print(f"{len(seen)} possible secret(s); values not shown. A line that is certainly not a real secret "
               f"(doc example, placeholder, public test value) can be skipped with a comment holding "
-              f"`{NOT_A_SECRET}` on it, only after the user says so for that line", file=sys.stderr)
+              f"`{NOT_A_SECRET}` on it, only after the user says so for that line (a .json file has no comments: "
+              "move the value out instead)", file=sys.stderr)
         return 1
     print("no secrets found")
     return 0

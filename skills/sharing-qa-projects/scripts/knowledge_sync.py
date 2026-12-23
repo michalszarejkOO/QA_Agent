@@ -11,7 +11,9 @@ branch (the clone, after a fetch) and the base, what both last agreed on
   changed only here            goes out with the next publish
   changed only in the team     comes in with the next pull
   changed on both sides        conflict: nothing is overwritten until the user decides
-A file this machine sent in a pull request that is still open is "waiting".
+A file this machine sent in a pull request that is still open is "waiting";
+once the request is closed without a merge (its branch is gone, or the host
+lists it as closed) the file counts as not published again.
 Two files are merged by pull without a question (knowledge_merge.py): a log.md
 changed on both sides keeps every line of both, by date; open-questions.md
 merges question by question, and a number both sides used for different new
@@ -37,26 +39,37 @@ Usage:
       when nothing is new or the workDir isn't linked. The mode comes from
       sharing.pullBeforeTask (default always) unless --mode is given.
   knowledge_sync.py publish --workdir DIR [--dry-run] [--title TEXT] [--max-kb 1024]
-      copies this machine's changes to a new branch knowledge/<folder>-<time>
+      copies this machine's changes to a new branch knowledge/<folder>-<time>-<tester>
       in the clone, checks names, sizes and secrets, commits, pushes that
       branch and opens a pull request to the team branch (or prints its link).
       Never pushes the team branch. Run it only after the user's yes.
+      Exit 3 when an open pull request also changes products.json or
+      .gitignore differently (two products added at once): merge that first.
       The repo's .gitignore is brought up to date for products.json in the
       same pull request (product_link.updated_gitignore), and every file is
       checked with git check-ignore before anything is copied (exit 4 when
       the repo would ignore one). A publish that fails puts the clone back
       and removes the copies it made, ignored ones too.
   knowledge_sync.py requests --workdir DIR [--json]   colleagues' open knowledge pull requests
+  knowledge_sync.py forget  --workdir DIR --request BRANCH
+      this machine's pull request was closed without a merge on a host that
+      can't tell (no API access, branch kept): its files stop waiting and go
+      out with the next publish
   knowledge_sync.py merge   --workdir DIR --request ID [--via-git]
       merges one pull request (after the user's yes), then pulls.
       --via-git merges the branch with git and pushes the team branch: only
-      for a repo with no pull requests (a plain or local git remote).
+      for a repo with no pull requests (a plain or local git remote), and only
+      a knowledge branch of this product.
   knowledge_sync.py environment --workdir DIR --name ENV (--delete [--dry-run] | --keep)
       answers "a colleague removed environment ENV from the team repo":
       --delete removes its config here (the file and its environments/ link;
       --dry-run only lists them), --keep keeps it on this machine only, left
       out of project.json and not asked about again until its config changes.
-  knowledge_sync.py hook                               SessionStart hook (every linked product)
+  knowledge_sync.py hook                               SessionStart hook (every linked product, one
+      time budget for all, each clone fetched once)
+Every command that compares stops with exit 3 when the team repo no longer has
+the product's folder (renamed or removed): nothing here is deleted; the user
+links the product to the new folder (team_repo.py link) or adds it again.
   knowledge_sync.py offered --workdir DIR              records that publishing was offered today, so the
       next-day offer (publishWhen next-day) waits until tomorrow; with task-end
       nothing needs recording: what wasn't sent is offered again after the next
@@ -93,7 +106,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -115,8 +128,12 @@ NOT_A_SECRET = "qa-agent: not-a-secret"   # the scanner's marker: that one line 
 PREFERENCES = pl.ENV_DIR / "qa-agent-preferences.json"
 HOOK_STATE = pl.SYNC_DIR / "hook-state.json"
 HOOK_EVERY_SECONDS = 600
-# The session-start hook has 60 s for every product: its fetch waits at most this long.
+# Claude Code stops the session-start hook after 60 s (register_sync_hook.py), so the
+# whole hook keeps to one budget for every product together; one fetch waits at most
+# HOOK_FETCH_SECONDS, and a product isn't started with less than HOOK_MIN_SECONDS left.
+HOOK_BUDGET_SECONDS = 45
 HOOK_FETCH_SECONDS = 15
+HOOK_MIN_SECONDS = 4
 DELETED = "deleted"
 
 EXIT_OK = 0
@@ -157,6 +174,13 @@ class SyncError(Exception):
         self.exit_code = exit_code
 
 
+class FolderGone(SyncError):
+    """The team repo no longer has the product's folder this machine synced (exit 3)."""
+
+    def __init__(self, message):
+        super().__init__(message, EXIT_DECISION)
+
+
 @dataclass
 class Side:
     """One file's content on one side; data None when the file isn't there."""
@@ -181,11 +205,12 @@ class FileState:
 
 @dataclass
 class Product:
-    """A linked product, ready to compare."""
+    """A linked product, ready to compare. notes: what compare learned that the user should hear."""
     workdir: Path
     link: pl.SharedRepo
     record: pl.SyncRecord
     skills: List[str]
+    notes: List[str] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------- settings
@@ -256,12 +281,14 @@ def fetch(link, timeout=None):
     """Fetches the team repo and fast-forwards the clone's team branch (the clone only, never the workDir).
 
     Waits at most the network timeout (git_hosts.network_timeout); `timeout`
-    only makes it shorter (the session-start hook).
+    only makes it shorter (the session-start hook, whose message then leaves out
+    the QA_AGENT_NETWORK_TIMEOUT hint: that variable can't lengthen the hook).
     """
     try:
         result = pl.git(link.clone, "fetch", "--prune", "origin", timeout=timeout)
     except git_hosts.NetworkTimeout as error:
-        raise SyncError(git_hosts.timeout_message(f"fetch from {link.url}", error.seconds), EXIT_GIT) from error
+        message = git_hosts.timeout_message(f"fetch from {link.url}", error.seconds, hint=timeout is None)
+        raise SyncError(message, EXIT_GIT) from error
     if result.returncode != 0:
         kind = git_hosts.host_kind(link.url, link.host)
         raise SyncError(f"fetch failed: {result.stderr.strip()}\nhint: {git_hosts.ACCESS_HINT[kind]}", EXIT_GIT)
@@ -408,15 +435,171 @@ def removed_environment_lines(product):
     return lines
 
 
-def compare(product, save=True):
+def renamed_candidates(product):
+    """products.json entries under another folder with this product's name or Jira prefix (a renamed folder)."""
+    name = pl.product_name(product.workdir).lower()
+    prefixes = set()
+    for _path, data in pl.product_configs(product.workdir):
+        prefixes |= {str(value).upper() for value in data.get("ticketPrefixes") or []}
+    found = []
+    for entry in pl.read_products(product.link.clone)["products"]:
+        if entry.get("folder") == product.link.path:
+            continue
+        prefix = str((entry.get("jira") or {}).get("prefix") or "").upper()
+        if str(entry.get("name") or "").lower() == name or (prefix and prefix in prefixes):
+            found.append(str(entry.get("folder")))
+    return found
+
+
+def check_product_folder(product):
+    """Stops (exit 3) when the team repo no longer has this product's folder that this machine synced before.
+
+    A colleague who renamed or removed the folder would otherwise make every
+    file look "removed in the team repo", and a pull would delete this
+    machine's knowledge. Nothing is changed here; the user decides (link the
+    product to the new folder, or add it again).
+    """
+    if product.link.path in ("", ".") or not product.record.files:
+        return
+    clone = product.link.clone
+    entry = pl.product_entry(clone, product.link.path)
+    if entry is None and product.record.pending_entry is not None:
+        return  # this machine adds the product; its first pull request isn't merged yet
+    listed = pl.git(clone, "ls-files", "-z", "--", product.link.path)
+    has_files = listed.returncode == 0 and bool(listed.stdout.strip("\0"))
+    if entry is not None and has_files:
+        return
+    if entry is None:
+        what = f"products.json has no product with folder {product.link.path}"
+    else:
+        what = f"the folder {product.link.path} has no files on the team branch"
+    message = (f"the team repo no longer has this product's knowledge ({what}): renamed or removed by a "
+               "colleague? Nothing was changed here; your knowledge stays in the workDir. ")
+    candidates = renamed_candidates(product)
+    if candidates:
+        message += (f"products.json lists the product under {', '.join(candidates)}: ask the user, then link it "
+                    f"there with team_repo.py link --workdir {product.workdir} --clone {clone} --folder "
+                    f"{candidates[0]} (the sync record moves with it)")
+    else:
+        message += ("Ask the user and the team what happened; to share it again, team_repo.py link to its new "
+                    "folder or team_repo.py add-product")
+    raise FolderGone(message)
+
+
+def remote_branch_exists(clone, branch):
+    """True when the clone knows origin/<branch> (fetch runs with --prune, so a deleted branch is gone)."""
+    return pl.git(clone, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{branch}").returncode == 0
+
+
+def is_merged(clone, commit, team_branch):
+    """True when `commit` is in the team branch (a merge commit kept it)."""
+    if not commit:
+        return False
+    return pl.git(clone, "merge-base", "--is-ancestor", commit, f"origin/{team_branch}").returncode == 0
+
+
+def open_request_sources(product, timeout=None):
+    """Source branches of the open knowledge pull requests on the host, or None when the host can't tell.
+
+    Only a host with API access here answers (a closed pull request whose branch
+    was kept is then known as closed); without it, a request counts as open
+    while its branch is on the remote.
+    """
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    if kind == git_hosts.LOCAL or git_hosts.pull_requests_supported(kind, product.link.url) != "api":
+        return None
+    try:
+        requests, _how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone,
+                                                      product.link.branch, timeout=timeout)
+    except git_hosts.HostError:
+        return None
+    return {request.source for request in requests}
+
+
+def forget_closed_requests(product, sides, check_host, save):
+    """Stops counting files of this machine's closed pull requests as waiting.
+
+    A request is closed when its branch is gone from the remote (deleted,
+    declined, merged and deleted) or, with check_host and API access, when the
+    host doesn't list it as open. For a closed request that wasn't merged, a
+    file the team branch doesn't have as sent counts as not published again
+    (it goes out with the next publish, or is a conflict when the team changed
+    it). A merged one stays until the pull that brings it (prune_published).
+    """
+    if not product.record.published:
+        return
+    clone = product.link.clone
+    open_sources = None
+    if check_host and any(remote_branch_exists(clone, request.get("branch", ""))
+                          for request in product.record.published):
+        open_sources = open_request_sources(product)
+    kept = []
+    changed = False
+    for request in product.record.published:
+        branch = request.get("branch") or ""
+        still_open = remote_branch_exists(clone, branch) and (open_sources is None or branch in open_sources)
+        if still_open or is_merged(clone, request.get("commit"), product.link.branch):
+            kept.append(request)
+            continue
+        remaining = {}
+        for key, sent in (request.get("files") or {}).items():
+            team = sides.get(key, (None, Side(None, None), None))[1]
+            team_sha = team.sha() or DELETED
+            base_sha = product.record.base_sha(key) or DELETED
+            arrived = team_sha == sent
+            # Without the request's commit (an older record) a team version other than the base
+            # may be this machine's, changed in review: kept as before.
+            changed_in_review = not request.get("commit") and team_sha != base_sha
+            if arrived or changed_in_review:
+                remaining[key] = sent
+        dropped = len(request.get("files") or {}) - len(remaining)
+        if dropped:
+            product.notes.append(f"your pull request {request.get('link') or branch} is closed and wasn't merged: "
+                                 f"its {dropped} file(s) count as not published again (publish sends them anew)")
+            changed = True
+        if remaining:
+            request["files"] = remaining
+            kept.append(request)
+        else:
+            changed = True
+    product.record.published = kept
+    if changed and save:
+        pl.save_record(product.record, product.link)
+
+
+def forget_request(workdir, request_name):
+    """forget: this machine stops counting one of its pull requests as waiting (closed on a host without API access)."""
+    product = load_product(workdir)
+    found = [request for request in product.record.published
+             if request_name in (request.get("branch"), request.get("link"))]
+    if not found:
+        known = ", ".join(str(request.get("branch")) for request in product.record.published) or "none"
+        raise SyncError(f"no waiting pull request {request_name} for this product; waiting: {known}")
+    product.record.published = [request for request in product.record.published if request not in found]
+    pl.save_record(product.record, product.link)
+    for request in found:
+        files = sorted((request.get("files") or {}).keys())
+        print(f"forgotten: {request.get('branch')} ({len(files)} file(s) count as not published again: "
+              f"{', '.join(files)})")
+    print("next: status shows them; publish sends them in a new pull request after the user's yes")
+    return EXIT_OK
+
+
+def compare(product, save=True, check_host=False):
     """One FileState per shared file that exists on either side, sorted by key.
 
     save False keeps it read-only: what it learns about removed environments
-    stays in memory and the sync record isn't written.
+    and closed pull requests stays in memory and the sync record isn't written.
+    check_host also asks the host which of this machine's pull requests are
+    still open (status and publish; never the session-start hook).
+    Stops with exit 3 when the team repo no longer has the product's folder.
     """
+    check_product_folder(product)
     note_removed_environments(product, save)
+    sides = collect_sides(product)
+    forget_closed_requests(product, sides, check_host, save)
     states = []
-    for key, (local, team, repo_path) in sorted(collect_sides(product).items()):
+    for key, (local, team, repo_path) in sorted(sides.items()):
         state = compare_one(local.sha(), team.sha(), product.record.base_sha(key),
                             product.record.published_sha(key))
         states.append(FileState(key=key, state=state, local=local, team=team, repo_path=repo_path))
@@ -465,7 +648,7 @@ def command_status(workdir, no_fetch, as_json):
     if not no_fetch:
         require_clean_clone(product.link)
         fetch(product.link)
-    states = compare(product, save=False)
+    states = compare(product, save=False, check_host=not no_fetch)
     ignore = check_gitignore(product)
     if ignore.problem:
         ignore_state = f"problem: {ignore.problem}"
@@ -475,13 +658,15 @@ def command_status(workdir, no_fetch, as_json):
         ignore_state = "current"
     if as_json:
         print(json.dumps({"workDir": str(product.workdir), "counts": count_by_state(states),
-                          "gitignore": ignore_state,
+                          "gitignore": ignore_state, "notes": product.notes,
                           "removedByColleague": product.record.undecided_environments(),
                           "batch": load_batch(workdir).task_names(),
                           "files": [{"file": entry.key, "state": entry.state}
                                     for entry in states if entry.state != SAME]}, indent=1))
     else:
         print_states(states, product)
+        for line in product.notes:
+            print(line)
         if ignore.problem:
             print(f"{pl.GITIGNORE} of the team repo can't be generated: {ignore.problem}")
         elif ignore.needs_update():
@@ -678,6 +863,9 @@ def auto_merges(product, states, decided):
         team_text = as_text(entry.team.data)
         if local_text is not None and team_text is not None:
             base = as_text(base_content(product, entry.key, entry.repo_path))
+            if base is None and product.record.knows() and product.record.base_sha(entry.key) is None:
+                # Both sides created the file after the last sync: every question is new on its side.
+                base = ""
             result = km.merge_open_questions(base, local_text, team_text)
             if result is not None:
                 text, mapping = result
@@ -707,16 +895,62 @@ def follows_renumbering(product, entry, mapping):
             and entry.key != questions_key and entry.team.data is not None and entry.local.path is not None)
 
 
+def moved_by_team(product, states):
+    """{old id: new id} for agreed questions a colleague's merge moved to another number (knowledge_merge)."""
+    _logs, questions_key, _domain_prefix = merge_keys(product)
+    for entry in states:
+        if entry.key == questions_key and entry.team.data is not None:
+            base = as_text(base_content(product, entry.key, entry.repo_path))
+            return km.moved_questions(base, as_text(entry.team.data))
+    return {}
+
+
+def follow_moved_questions(product, states, moved):
+    """Rewrites Q-NNN in this machine's unpublished domain notes for questions the team moved.
+
+    Only files changed here (they go out with the next publish) and only the
+    lines the team's version doesn't have, so lines both sides agreed on stay.
+    Returns the keys it rewrote.
+    """
+    if not moved:
+        return []
+    _logs, questions_key, domain_prefix = merge_keys(product)
+    rewritten = []
+    for entry in states:
+        if entry.state not in (OUTGOING_NEW, OUTGOING_CHANGED) or entry.key == questions_key:
+            continue
+        if not (entry.key.startswith(domain_prefix) and entry.key.endswith(".md")) or entry.local.path is None:
+            continue
+        local_text = as_text(entry.local.data)
+        if local_text is None:
+            continue
+        new_text = km.renumber_new_lines(as_text(entry.team.data) or "", local_text, moved)
+        if new_text != local_text:
+            entry.local.path.write_text(new_text, encoding="utf-8")
+            rewritten.append(entry.key)
+    return rewritten
+
+
 def pull(product, decided_team, decided_mine):
     """Copies what came in to the workDir; returns (applied states, notes, unresolved conflicts).
 
     log.md and open-questions.md conflicts are merged first (auto_merges); a merged
     file that differs from the team's goes out with the next publish, like --mine.
+    A question a colleague's merge moved to another number is named in a note, and
+    this machine's unpublished references to it follow.
     """
     states = compare(product)
     applied = []
     unresolved = []
+    moved = moved_by_team(product, states)
     merged, mapping, notes = auto_merges(product, states, set(decided_team) | set(decided_mine))
+    if moved:
+        rewritten = follow_moved_questions(product, states, moved)
+        for old, new in sorted(moved.items()):
+            notes.append(f"{RENUMBERED}{old} is now {new} in the team repo (a colleague's merge gave {old} to "
+                         "another question); use the new number")
+        if rewritten:
+            notes.append(f"your unpublished notes now say the new numbers: {', '.join(rewritten)}")
     kept_mine = set(decided_mine)
     written_by_merge = {}   # key -> this machine's hash before the pull, for files the pull rewrote
     for entry in states:
@@ -811,6 +1045,8 @@ def command_pull(workdir, decided_team, decided_mine):
 def pull_and_report(product, decided_team, decided_mine):
     """Pulls (after a fetch) and prints what came in, the notes and what still needs the user."""
     applied, notes, unresolved = pull(product, decided_team, decided_mine)
+    for line in product.notes:
+        print(line)
     if applied:
         print(f"came in ({len(applied)}):")
         for entry in applied:
@@ -928,20 +1164,40 @@ def load_scanner():
 
 
 def secret_findings(scanner, key, data):
-    """Findings for one file: the scanner's rules for its kinds of files, and the token patterns for any text."""
+    """Findings for one file, each once: (label, line or None, kind, key name).
+
+    scan_file checks every text line with the token patterns (JWT, Bearer,
+    private key, AWS) and the rules for its kind of file, and skips a line with
+    the not-a-secret marker; two rules that flag the same line count once.
+    """
     findings = []
     scanner.scan_file(key, data, findings)
-    if findings:
-        return findings
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return findings
-    for number, line in enumerate(text.splitlines(), 1):
-        for kind, pattern in scanner.PATTERNS:
-            if pattern.search(line):
-                findings.append((key, number, kind, ""))
-    return findings
+    unique = []
+    seen = set()
+    for finding in findings:
+        if finding in seen:
+            continue
+        seen.add(finding)
+        unique.append(finding)
+    return unique
+
+
+def secret_problem(key, line, kind, key_name):
+    """One gate line for a possible secret; the value is never in it.
+
+    Ends with "(value not shown)" for a text line, which may take the marker
+    after the user's yes. A .json file can't hold a comment, and project.json
+    is made from the product configs, so those say where the value goes instead.
+    """
+    where = f"{key}:{line}" if line else key
+    detail = f" ({key_name})" if key_name else ""
+    if key == pl.PROJECT_JSON:
+        return (f"{where}: {kind}{detail} (value not shown; project.json is made from your product configs: "
+                "move the value out of the config into .env.project.<product> and name it with an ...Env key)")
+    if key.lower().endswith(".json"):
+        return (f"{where}: {kind}{detail} (value not shown; a .json file can't hold the marker: move the value "
+                "to .env.project.<product> and write its variable's name instead)")
+    return f"{where}: {kind}{detail} (value not shown)"
 
 
 def login_values(workdir):
@@ -1003,8 +1259,7 @@ def gate(outgoing, max_bytes, logins=None):
             problems.append(f"{entry.key}: {len(entry.local.data) // 1024} KB, over the {max_bytes // 1024} KB limit")
             continue
         for _label, line, kind, key_name in secret_findings(scanner, entry.key, entry.local.data):
-            detail = f" ({key_name})" if key_name else ""
-            problems.append(f"{entry.key}:{line}: {kind}{detail} (value not shown)")
+            problems.append(secret_problem(entry.key, line, kind, key_name))
         for line, name in login_findings(entry.local.data, logins):
             problems.append(f"{entry.key}:{line}: the value of {name}, a test-account login, in plain text; "
                             f"write `{name}` instead (value not shown)")
@@ -1015,6 +1270,10 @@ def gate(outgoing, max_bytes, logins=None):
 
 BRANCH_TIME_FORMAT = "%Y%m%d-%H%M%S"
 BRANCH_TIME_PATTERN = r"[0-9]{8}-[0-9]{6}"
+# The tester part after the time (older branches have none), so two testers publishing
+# the same product in the same second never push the same branch name.
+BRANCH_TESTER_PATTERN = r"(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?"
+BRANCH_TESTER_MAX = 20
 
 
 def branch_folder(product):
@@ -1025,16 +1284,29 @@ def branch_folder(product):
     return folder
 
 
+def tester_part(clone):
+    """A short name for this tester in branch names: git user.name (or e-mail) in lower case, else random."""
+    for setting in ("user.name", "user.email"):
+        value = pl.git(clone, "config", "--get", setting).stdout.strip()
+        if setting == "user.email":
+            value = value.split("@", 1)[0]
+        slug = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")[:BRANCH_TESTER_MAX].strip("-")
+        if slug:
+            return slug
+    return os.urandom(3).hex()
+
+
 def branch_name(product):
-    """knowledge/<folder>-<date>-<time>, unique enough for one tester."""
+    """knowledge/<folder>-<date>-<time>-<tester>, unique between testers."""
     stamp = datetime.now().strftime(BRANCH_TIME_FORMAT)
-    return f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{branch_folder(product)}-{stamp}"
+    return (f"{git_hosts.KNOWLEDGE_BRANCH_PREFIX}{branch_folder(product)}-{stamp}-"
+            f"{tester_part(product.link.clone)}")
 
 
 def is_product_branch(product, branch):
     """True for a knowledge branch of exactly this product (knowledge/acme-... is not knowledge/acme-mobile-...)."""
     pattern = (re.escape(git_hosts.KNOWLEDGE_BRANCH_PREFIX) + re.escape(branch_folder(product))
-               + "-" + BRANCH_TIME_PATTERN)
+               + "-" + BRANCH_TIME_PATTERN + BRANCH_TESTER_PATTERN)
     return re.fullmatch(pattern, branch) is not None
 
 
@@ -1201,7 +1473,7 @@ def describe_publish(product, outgoing, products_update, problems, branch, batch
         print("stopped by the check (fix the files, then publish again):")
         for line in problems:
             print(f"  {line}")
-        if any("(value not shown)" in line for line in problems):
+        if any(line.endswith("(value not shown)") for line in problems):
             print(f"a line that is certainly not a real secret (doc example, placeholder, public test value): "
                   f"ask the user; only on their yes add a comment with `{NOT_A_SECRET}` to that line")
 
@@ -1268,11 +1540,57 @@ def push_and_open(product, branch, title, body):
         return link, "link"
 
 
+def layout_conflicts(product, products_update, gitignore_update):
+    """Open knowledge branches that change products.json or .gitignore differently from this publish.
+
+    Both files are generated from the whole product list, so two pull requests
+    that each add a product conflict on them: the second can't be merged once
+    the first is. Returns ["BRANCH (products.json, .gitignore)"]; a branch
+    already merged into the team branch, or (with API access) one whose pull
+    request is closed, doesn't count.
+    """
+    ours = {}
+    if products_update is not None:
+        ours[pl.PRODUCTS_JSON] = pl.canonical_json(products_update)
+    if gitignore_update is not None:
+        ours[pl.GITIGNORE] = gitignore_update.encode("utf-8")
+    if not ours:
+        return []
+    clone = product.link.clone
+    team = f"origin/{product.link.branch}"
+    listed = pl.git(clone, "for-each-ref", "--format=%(refname:short)",
+                    f"refs/remotes/origin/{git_hosts.KNOWLEDGE_BRANCH_PREFIX}")
+    refs = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
+    if not refs:
+        return []
+    open_sources = open_request_sources(product)
+    found = []
+    for ref in refs:
+        branch = ref[len("origin/"):]
+        if pl.git(clone, "merge-base", "--is-ancestor", ref, team).returncode == 0:
+            continue
+        if open_sources is not None and branch not in open_sources:
+            continue
+        clashing = []
+        for name, data in ours.items():
+            changes = pl.git(clone, "diff", "--quiet", f"{team}...{ref}", "--", name).returncode == 1
+            if not changes:
+                continue
+            theirs = pl.git(clone, "show", f"{ref}:{name}")
+            if theirs.returncode != 0 or theirs.stdout.encode("utf-8") != data:
+                clashing.append(name)
+        if clashing:
+            found.append(f"{branch} ({', '.join(clashing)})")
+    return found
+
+
 def command_publish(workdir, dry_run, title_override, max_kb):
     product = load_product(workdir)
     require_clean_clone(product.link)
     fetch(product.link)
-    states = compare(product)
+    states = compare(product, check_host=True)
+    for line in product.notes:
+        print(line)
     waiting_for_pull = [entry for entry in states if entry.state in INCOMING or entry.state == CONFLICT]
     if waiting_for_pull:
         print("pull first: the team changed files this machine doesn't have yet")
@@ -1298,6 +1616,15 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     branch = branch_name(product)
     batch = load_batch(workdir)
     gitignore_update = ignore.wanted if ignore.needs_update() else None
+    clashes = layout_conflicts(product, products_update, gitignore_update)
+    if clashes:
+        print(f"stopped: this publish changes {pl.PRODUCTS_JSON} or {pl.GITIGNORE} (a product added or changed), "
+              "and so does an open pull request:")
+        for line in clashes:
+            print(f"  {line}")
+        print("both are generated from the whole product list, so the second one couldn't be merged. Merge that "
+              "pull request first (or close it), then pull and publish again; nothing was copied")
+        return EXIT_DECISION
     problems = gate(outgoing, max_kb * 1024, login_values(workdir))
     problems += untrackable(product, outgoing, products_update, ignore.wanted)
     describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update)
@@ -1326,6 +1653,7 @@ def command_publish(workdir, dry_run, title_override, max_kb):
             (clone / pl.PRODUCTS_JSON).write_bytes(pl.canonical_json(products_update))
         pl.git_ok(clone, "add", "--all", "--", *relative)
         pl.git_ok(clone, "commit", "--quiet", "-m", title, "-m", body)
+        sent_commit = pl.git_ok(clone, "rev-parse", "HEAD").strip()
         link, how = push_and_open(product, branch, title, body)
     except Exception:
         pl.git(clone, "reset", "--quiet", "--hard")
@@ -1336,7 +1664,8 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     files = {}
     for entry in outgoing:
         files[entry.key] = entry.local.sha() or DELETED
-    product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(), "files": files})
+    product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(), "commit": sent_commit,
+                                     "files": files})
     product.record.offered_on = date.today().isoformat()
     pl.save_record(product.record, product.link)
     if clear_batch(workdir):
@@ -1356,10 +1685,14 @@ def command_publish(workdir, dry_run, title_override, max_kb):
 
 # ---------------------------------------------------------------- colleagues' pull requests
 
-def colleagues_requests(product):
-    """Open knowledge pull requests into the team branch that this machine didn't send; (requests, how)."""
+def colleagues_requests(product, timeout=None):
+    """Open knowledge pull requests into the team branch that this machine didn't send; (requests, how).
+
+    `timeout` caps each host call (the session-start hook's remaining budget).
+    """
     kind = git_hosts.host_kind(product.link.url, product.link.host)
-    requests, how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone, product.link.branch)
+    requests, how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone, product.link.branch,
+                                                 timeout=timeout)
     mine = {request.get("branch") for request in product.record.published}
     found = []
     for request in requests:
@@ -1422,6 +1755,12 @@ def command_merge(workdir, number, via_git):
     if via_git:
         if kind in (git_hosts.GITHUB, git_hosts.BITBUCKET_CLOUD, git_hosts.GITLAB):
             raise SyncError("this host has pull requests: merge through it (without --via-git) or on its page")
+        if not is_product_branch(product, number):
+            raise SyncError(f"{number} isn't a knowledge branch of this product "
+                            f"({git_hosts.KNOWLEDGE_BRANCH_PREFIX}{branch_folder(product)}-...); --via-git merges "
+                            "only those (requests lists them)")
+        if not remote_branch_exists(product.link.clone, number):
+            raise SyncError(f"the team repo has no branch {number} (merged or deleted already?)")
         merge_with_git(product, number)
     else:
         try:
@@ -1447,15 +1786,48 @@ def save_hook_state(state):
     HOOK_STATE.write_text(json.dumps(state, indent=1) + "\n", encoding="utf-8")
 
 
-def hook_one(product, pull_mode, publish_when, user, context):
+class HookBudget:
+    """The session-start hook's one time budget, and the clones it already fetched in this run.
+
+    Products that share a clone are fetched once; when that fetch failed, the
+    others on the clone are skipped with the same reason instead of waiting again.
+    """
+
+    def __init__(self, seconds):
+        self.deadline = time.monotonic() + seconds
+        self.fetched = {}   # clone path -> None (fetched) or the error message
+
+    def left(self):
+        return self.deadline - time.monotonic()
+
+    def fetch_once(self, link):
+        key = str(pl.expand(link.clone).resolve())
+        if key in self.fetched:
+            if self.fetched[key] is not None:
+                raise SyncError(f"the same team repo clone didn't answer above ({link.clone})", EXIT_GIT)
+            return
+        seconds = min(HOOK_FETCH_SECONDS, max(1, int(self.left())))
+        try:
+            require_clean_clone(link)
+            fetch(link, timeout=seconds)
+        except SyncError as error:
+            self.fetched[key] = str(error)
+            raise
+        self.fetched[key] = None
+
+
+def hook_one(product, pull_mode, publish_when, user, context, budget=None):
     """Session-start work for one product: batch reminder, pull or report, colleagues' requests, next-day offer."""
+    if budget is None:
+        budget = HookBudget(HOOK_BUDGET_SECONDS)
     name = pl.product_name(product.workdir)
     script = f"python3 -I {SCRIPTS / 'knowledge_sync.py'}"
     reminded = batch_reminder(product, name, script, context)
     if pull_mode != "manual":
-        require_clean_clone(product.link)
-        fetch(product.link, timeout=HOOK_FETCH_SECONDS)
+        budget.fetch_once(product.link)
         states = compare(product)
+        for note in product.notes:
+            context.append(f"{name}: {note}")
         incoming = [entry for entry in states if entry.state in INCOMING]
         conflicts = [entry for entry in states if entry.state == CONFLICT]
         mergeable, _mapping, _merge_notes = auto_merges(product, states, set())
@@ -1487,10 +1859,12 @@ def hook_one(product, pull_mode, publish_when, user, context):
             keys = ", ".join(entry.key for entry in conflicts)
             context.append(f"{name}: these knowledge files changed both here and in the team repo, nothing was "
                            f"overwritten: {keys}. Offer to sort them out (sharing-qa-projects, \"Conflicts\").")
-        try:
-            requests, _how = colleagues_requests(product)
-        except git_hosts.HostError:
-            requests = []
+        requests = []
+        if budget.left() >= HOOK_MIN_SECONDS:
+            try:
+                requests, _how = colleagues_requests(product, timeout=budget.left() - 1)
+            except git_hosts.HostError:
+                requests = []
         if requests:
             listed = "; ".join(f"{request.number} {request.title} by {request.author or '?'}" for request in requests)
             context.append(f"{name}: colleagues' knowledge pull requests are open: {listed}. Offer to review "
@@ -1539,12 +1913,23 @@ def command_hook():
     save_hook_state(state)
     user = []
     context = []
+    budget = HookBudget(HOOK_BUDGET_SECONDS)
+    not_checked = []
     for workdir, _link in linked:
+        if budget.left() < HOOK_MIN_SECONDS:
+            not_checked.append(str(workdir))
+            continue
         try:
             product = load_product(workdir)
-            hook_one(product, pull_mode, publish_when, user, context)
+            hook_one(product, pull_mode, publish_when, user, context, budget)
         except (SyncError, pl.LinkError, git_hosts.HostError) as error:
             context.append(f"{workdir}: team knowledge sync skipped: {error}")
+            if isinstance(error, FolderGone):
+                user.append(f"{pl.product_name(workdir)}: the team repo no longer has this product's folder; "
+                            "nothing was changed here (ask Claude what to do)")
+    if not_checked:
+        context.append("not checked at this session start (the check has a time limit): "
+                       f"{', '.join(not_checked)}; knowledge_sync.py status --workdir W checks one when needed")
     if not user and not context:
         return EXIT_OK
     output = {}
@@ -1806,6 +2191,9 @@ def parse_arguments(argv):
     requests = commands.add_parser("requests")
     requests.add_argument("--workdir", required=True)
     requests.add_argument("--json", action="store_true")
+    forget = commands.add_parser("forget")
+    forget.add_argument("--workdir", required=True)
+    forget.add_argument("--request", required=True)
     merge = commands.add_parser("merge")
     merge.add_argument("--workdir", required=True)
     merge.add_argument("--request", required=True)
@@ -1859,6 +2247,8 @@ def run(arguments):
         return command_publish(arguments.workdir, arguments.dry_run, arguments.title, arguments.max_kb)
     if arguments.command == "requests":
         return command_requests(arguments.workdir, arguments.json)
+    if arguments.command == "forget":
+        return forget_request(arguments.workdir, arguments.request)
     if arguments.command == "merge":
         return command_merge(arguments.workdir, arguments.request, arguments.via_git)
     if arguments.command == "environment":

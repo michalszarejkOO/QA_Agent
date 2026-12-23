@@ -35,8 +35,9 @@ request and shows colleagues' pull requests at session start.
 - **Copy files, never git history.** A project skill's own git history may
   hold values removed later; the team repo gets the files as they are.
 - **The team branch changes through pull requests.** Publishing pushes a
-  new `knowledge/<folder>-<time>` branch and opens a pull request, only
-  after the user's yes; nothing force-pushes.
+  new `knowledge/<folder>-<time>-<tester>` branch (the tester part from
+  the git user name, so two testers never push the same branch) and opens
+  a pull request, only after the user's yes; nothing force-pushes.
 
 ## Layout
 
@@ -192,6 +193,14 @@ a change made here (goes out with publish) from a change made by the team
 (comes in with pull) and stops on a file changed on both sides until the
 user decides. A file sent in a pull request that is still open is
 "waiting"; when the team merged it with edits, the team's version comes in.
+When the request is closed without a merge (its branch is gone, or the
+host's API lists it as closed), the file counts as not published again.
+
+A product folder that disappears from the team repo (renamed or removed by
+a colleague) never deletes anything on this machine: every sync stops with
+exit 3 and names the folder `products.json` now lists for the product, if
+any. `team_repo.py link` to the new folder keeps the base, so files the
+team only moved compare as in step.
 
 ## Creating a team repo
 
@@ -209,6 +218,9 @@ zespołu" / "create the team knowledge repo"), `sharing-qa-projects`,
    commits it locally.
 3. `team_repo.py push-branch` after the user's yes.
 4. Each product: `team_repo.py add-product`, then `knowledge_sync.py
-   publish` (the check, then a pull request after the user's yes).
+   publish` (the check, then a pull request after the user's yes). One
+   product at a time: `products.json` and `.gitignore` are generated from
+   the whole product list, so the next product's publish waits (exit 3)
+   until the pull request that adds the previous one is merged.
 5. The sharing settings (`sharing-qa-projects`, "The sharing settings"),
    the same step connecting to an existing repo uses.

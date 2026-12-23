@@ -15,6 +15,9 @@ and hook use it; nothing here touches files or git).
       questions keeps this machine's question; the team's one is renumbered to
       the next free number, and renumber() rewrites its "Q-NNN" references in
       the files that came with it.
+      moved_questions: on the other machines, which questions of the base the
+      team now has under another number (a colleague's merge moved them), so
+      a pull can say so and fix this machine's unpublished references.
 
 Stdlib only, works on macOS system Python 3.9.
 """
@@ -214,3 +217,37 @@ def merge_open_questions(base_text, local_text, team_text) -> Optional[Tuple[str
 
     text = header + "\n\n" + "\n\n".join(merged) + "\n" if merged else header + "\n"
     return text, mapping
+
+
+def without_own_number(question_id, block):
+    """A question's block with its own number masked, to recognise it under another number."""
+    return renumber(block, {question_id: "Q-#"})
+
+
+def moved_questions(base_text, team_text) -> Dict[str, str]:
+    """{base id: team id} for questions of the base that the team now has under another, new number.
+
+    A colleague's pull moved them (merge_open_questions renumbers the team's
+    question when both sides used one number), and their old number now holds
+    a different question. Empty when either text can't be parsed.
+    """
+    if base_text is None or team_text is None or base_text == team_text:
+        return {}
+    base = split_questions(base_text)
+    team = split_questions(team_text)
+    if base is None or team is None:
+        return {}
+    base_blocks = dict(base[1])
+    team_blocks = dict(team[1])
+    moved = {}
+    for qid, block in base[1]:
+        if team_blocks.get(qid) == block:
+            continue
+        masked = without_own_number(qid, block)
+        for team_id, team_block in team[1]:
+            if team_id == qid or team_id in base_blocks or team_id in moved.values():
+                continue
+            if without_own_number(team_id, team_block) == masked:
+                moved[qid] = team_id
+                break
+    return moved
