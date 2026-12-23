@@ -890,11 +890,12 @@ def secret_findings(scanner, key, data):
     return findings
 
 
-SHORTEST_LOGIN_VALUE = 3
-
-
 def login_values(workdir):
-    """{value: variable} of the product's login variables (emailEnv, usernameEnv, passwordEnv) that have a value."""
+    """{value: variable} of the product's login variables (emailEnv, usernameEnv, passwordEnv) that have a value.
+
+    Values too generic to look for (Basic Auth, short, a plain word, the
+    product's or a folder's name: env_secrets.generic_login_reason) are left out.
+    """
     if env_secrets is None:
         return {}
     try:
@@ -904,8 +905,9 @@ def login_values(workdir):
     found = {}
     for name, _where in env_secrets.config_login_names(workdir):
         value = (values.get(name) or "").strip()
-        if len(value) >= SHORTEST_LOGIN_VALUE and value not in found:
-            found[value] = name
+        if not value or value in found or env_secrets.generic_login_reason(name, value, workdir):
+            continue
+        found[value] = name
     return found
 
 

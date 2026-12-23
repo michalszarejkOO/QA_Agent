@@ -53,36 +53,53 @@ login and secret masked.
    account gets its own login variable next to its password in
    `.env.project.<product>`, and the text names the variable. Nothing
    changes without a yes.
-2. **Look (runs by itself).** Run `plain_logins.py scan` and show one short
-   list per working directory, names only:
-   - `known`: the value of an existing variable written in the text (id,
-     variable, `file:line` list);
-   - `e-mail with no variable`: id, `file:line` list, the masked line, and
-     the proposed name with its reason, or "ask whose account it is";
-   - `field`: a login block without a login variable and the proposed
-     name.
+2. **Look (runs by itself).** Run `plain_logins.py scan` and show its
+   groups per working directory, names, ids and `file:line` only:
+   - **will move**: values of existing variables (`known`), and e-mails
+     with the proposed pair. The proposal follows the password named on
+     the same lines (`X_PASSWORD` gives `X_EMAIL`, with that variable's
+     environment, so a line naming the REH password gives a REH name). A
+     second account that shares a password with one that already has
+     `X_EMAIL` gets its own pair, `X_2_EMAIL` and `X_2_PASSWORD` (a copy of
+     the shared password), and its lines then name the new password;
+   - **needs a decision**: e-mails with no proposal (whose account, which
+     environment);
+   - **personal**: addresses on your git e-mail's domain (yours or a
+     teammate's). Not test accounts: they get no project variable;
+   - **too generic**, checked by hand: Basic Auth and values too short or
+     common to look for (a product name, a folder name);
+   - **not a login**: git SSH addresses, example and pattern addresses,
+     service accounts, ids kept before;
+   - **field**: a login block without a login variable.
    A working directory with nothing to do is one line ("ok").
 3. **Ask (default in bold), once per working directory with findings.**
-   - Known values: "Zastąpić te loginy nazwami zmiennych?" (in the user's
-     language) **Tak** / Pokaż najpierw (a `--dry-run`) / Pomiń.
-   - Each e-mail with no variable, in questions of up to four: **To login
-     konta: użyj nazwy X** (the proposed name, with its reason) / Inna
-     nazwa (the user types it; the account and environment rule of
-     testing-knowledge.md, setup.md) / To nie login, zostaw (a support
-     address, a sample in a spec: `--keep ID`, not asked again). With "ask
-     whose account it is", ask whose account and which environment first,
-     then propose the name. Never one name for two accounts.
+   - Will move: "Przenieść te konta do zmiennych o proponowanych nazwach?"
+     (in the user's language) with the list of pairs: **Tak** (`--accept
+     ID` for each e-mail) / Zmień nazwy (`--name ID=NAME` or `--name
+     ID:PASSWORD_VAR=NAME` for one pair, `--password ...` for its password
+     name) / Pokaż najpierw (`--dry-run`) / Pomiń. Every account keeps its
+     own pair; never one name for two accounts.
+   - Each e-mail that needs a decision, in questions of up to four: whose
+     account and which environment, then the proposed name
+     (`--name ID=NAME`), or **To nie login, zostaw** (`--keep ID`, not asked
+     again).
+   - Personal addresses: say they are people's addresses, not test
+     accounts, and must not go to the team repo: **Usunę je / zastąpię
+     rolą sam** (open the file at that line; afterwards `--keep ID` only if
+     the user decided it may stay) / Zostaw na razie. No project variable.
    - Each missing login variable: **Dodaj X** (proposed, suggested) / Inna
      nazwa. The value is added empty: the user fills it in (step 5).
 4. **Do it (runs by itself after the answers).** Per working directory one
    call, with `--dry-run` first when the user asked to see it:
-   `python3 -I ~/.claude/skills/updating-qa-agent/scripts/plain_logins.py apply --workdir <workDir> --confirmed --name ID=NAME ... --keep ID ... --add-fields --field FILE:FIELD=NAME ...`
-   It saves each moved value under its name (exit 3, nothing written, when
-   the name already holds another value: ask for another name), checks it
-   reads back the same, replaces the value in the text with the name in
-   backticks, adds the config fields, an empty line in the secrets file for
-   each new field, a `setup.md` row by role for each new name and a
-   `log.md` line. Then commit the knowledge as configure-project
+   `python3 -I ~/.claude/skills/updating-qa-agent/scripts/plain_logins.py apply --workdir <workDir> --confirmed --accept ID ... --name ID=NAME ... --keep ID ... --add-fields`
+   It saves each e-mail under its name and each new password as a copy of
+   the shared one (exit 3, nothing written, when a name already holds
+   another value: ask for another name), checks they read back the same,
+   replaces the values in the text with the names in backticks (and the
+   password name on a second account's lines), adds the config fields, an
+   empty line in the secrets file for each name with no value yet, a
+   `setup.md` row by role for each new name and a `log.md` line. Then
+   commit the knowledge as configure-project
    `references/testing-knowledge.md` says for a write.
 5. **Fill in and share (asks).** When a new name has no value yet, offer
    configure-project `references/testing-knowledge.md`, "Filling in missing

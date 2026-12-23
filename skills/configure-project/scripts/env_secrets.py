@@ -401,6 +401,46 @@ def login_variables(node, prefix=""):
     return found
 
 
+BASIC_AUTH_PART = "_BASIC_AUTH_"
+SHORTEST_CHECKED_LOGIN = 6
+PLAIN_WORD = re.compile(r"^[A-Za-z]+$")
+
+
+def folder_names(workdir):
+    """Lower-case names of the folders right inside the workDir and its skills/ folder."""
+    names = set()
+    root = Path(str(workdir)).expanduser()
+    for folder in (root, root / "skills"):
+        if folder.is_dir():
+            names.update(child.name.lower() for child in folder.iterdir() if child.is_dir())
+    return names
+
+
+def generic_login_reason(name, value, workdir=None):
+    """Why a login variable's value isn't looked for in the knowledge's text, or None when it is.
+
+    Basic Auth in front of an environment isn't a test account. A short value,
+    a plain word, the product's name or a folder name would match ordinary
+    text (a skill's name, a path), so it can only be checked by hand.
+    """
+    if BASIC_AUTH_PART in f"_{name}_":
+        return "Basic Auth, not a test account"
+    text = value.strip()
+    if len(text) < SHORTEST_CHECKED_LOGIN:
+        return f"shorter than {SHORTEST_CHECKED_LOGIN} characters"
+    if PLAIN_WORD.match(text):
+        return "a plain word"
+    if workdir is not None:
+        try:
+            if text.lower() == product_of(workdir).lower():
+                return "the product's name"
+        except ProductNotFound:
+            pass
+        if text.lower() in folder_names(workdir):
+            return "a folder name"
+    return None
+
+
 def product_configs(workdir):
     """(path, data) of every product config whose workDir is this folder, sorted by file name."""
     found = []
