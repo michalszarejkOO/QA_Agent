@@ -39,7 +39,10 @@ SHARED_FILES = {"atlassian-connectors.json", "evidence.json", "handoff.json", "p
 
 # Hostnames every product may use; they say nothing about one product.
 GENERIC_HOSTS = {"github.com", "gitlab.com", "bitbucket.org", "localhost", "127.0.0.1",
-                 "mcp.atlassian.com", "api.atlassian.com", "example.com", "example.org"}
+                 "mcp.atlassian.com", "api.atlassian.com", "example.com", "example.org",
+                 # The git hosts' own SSH and API hostnames (a team repo URL may use them).
+                 "ssh.github.com", "api.github.com", "altssh.gitlab.com", "ssh.bitbucket.org",
+                 "altssh.bitbucket.org", "api.bitbucket.org"}
 # Shared hosting and SaaS domains: a product's subdomain on them names the product,
 # the domain itself doesn't.
 SHARED_DOMAINS = {"atlassian.net", "atlassian.com", "github.com", "github.io", "gitlab.com",
