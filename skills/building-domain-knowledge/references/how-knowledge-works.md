@@ -352,7 +352,7 @@ the team changed something since your last pull, it pulls it the same way
 what came in; when nothing changed it says nothing. That way the test
 cases and expected results come from the newest knowledge.
 
-**Four settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
+**Five settings** (asked in setup, changed with "zmień ustawienia QA_Agent";
 publishing always asks first):
 
 | Setting | Options |
@@ -361,6 +361,7 @@ publishing always asks first):
 | When Claude offers to publish yours (`sharing.publishWhen`) | **task-end**: after a task that changed the knowledge (a ticket run, test cases, domain notes), with send now / add to the batch / don't send; batch: every such task goes into the knowledge batch without a question, sent as one pull request on your yes; next-day: at the first session of the next day; manual: only when you ask |
 | Whether a task first pulls the team's news (`sharing.pullBeforeTask`) | **always**: pulled before the task reads the ticket, you get one line; ask: Claude asks first; never: only the pull when Claude starts |
 | After how many batched tasks Claude asks to send the batch (`sharing.batchRemindEvery`) | **3**: asked after 3 tasks, a later starts the count again; any other number the same; 0: only the reminder at the first session of the next day |
+| What a publish does while your own pull request is still open (`sharing.updateOpenRequest`) | **add**: the changes (say, fixes after a review) go as one more commit on that pull request and Claude tells you so with its link; ask: Claude asks each time; new: always a new pull request |
 
 **Still planned:** sharing one ticket's handoff and test cases on request
 ("udostępnij ABC-123") so a colleague can take it over; until then a
@@ -392,7 +393,7 @@ the same ticket aren't warned about each other.
 | Preferences after a test run | `configure-project` references/preferences.md |
 | Team repo contract: layout, `products.json`, what is shared | `configure-project` references/team-repo.md |
 | Joining, publishing, the knowledge batch, pulling, conflicts, the watcher | `sharing-qa-projects` SKILL.md |
-| The four sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
+| The five sharing settings | `configure-project` references/preferences.md, "Team knowledge repo" |
 | Secrets, the 1Password item, `project_secrets.py` | `configure-project` references/testing-knowledge.md, "Sharing project secrets" |
 | Filling in missing secret values | `configure-project` references/testing-knowledge.md, "Filling in missing secrets" |
 | Moving an older project skill into the two folders | `updating-qa-agent` migrations/022-domain-knowledge.md |

@@ -126,12 +126,14 @@ a product that has both a UI and an API collection).
   folder. `claudePermissions` lists the Claude Code tool groups to allow.
   `sharing.pull` (`auto`, the default, `ask`, `notify`, `manual`),
   `sharing.publishWhen` (`task-end`, the default, `next-day`, `batch`,
-  `manual`), `sharing.pullBeforeTask` (`always`, the default, `ask`, `never`)
-  and `sharing.batchRemindEvery` (default `3`, `0`: only the next-day
-  reminder) set how colleagues' knowledge arrives, when Claude offers to
+  `manual`), `sharing.pullBeforeTask` (`always`, the default, `ask`, `never`),
+  `sharing.batchRemindEvery` (default `3`, `0`: only the next-day
+  reminder) and `sharing.updateOpenRequest` (`add`, the default, `ask`,
+  `new`) set how colleagues' knowledge arrives, when Claude offers to
   publish yours, whether a task pulls the team's news before it reads a
-  ticket, and after how many tasks in the knowledge batch Claude asks to
-  send it
+  ticket, after how many tasks in the knowledge batch Claude asks to
+  send it, and whether a publish adds to your still-open knowledge pull
+  request or opens a new one
   (see "Team knowledge repo"; `preferences.py sharing` sets them).
   Written by `configure-project`, and by
   `skills/configure-project/scripts/preferences.py set` whenever the user

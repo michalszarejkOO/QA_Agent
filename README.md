@@ -477,8 +477,9 @@ incoming side). Answers carry the tester's name (`{user: anna 2026-12-05}`),
 and a question can be for one tester (`Ask: user (anna)`). Setup asks "Does
 your team have a repo with project knowledge?" and the sharing settings: how
 colleagues' changes arrive, when to offer publishing yours (including
-`batch`), whether to pull before a task, and after how many batched tasks
-to ask about sending the batch.
+`batch`), whether to pull before a task, after how many batched tasks
+to ask about sending the batch, and whether fixes go to your still-open
+pull request (by default they do, as one more commit).
 
 How the knowledge works end to end (the two folders and how they grow,
 known issues, secrets and the 1Password item, joining, publishing, pulling,

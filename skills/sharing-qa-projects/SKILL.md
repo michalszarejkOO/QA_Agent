@@ -27,7 +27,7 @@ workDir (where the agent works)        team repo clone (only to send and fetch)
 
 | Severity | Rule |
 | --- | --- |
-| NEVER | Push, merge or open a pull request without the user's yes in this conversation. The only pushes are `knowledge_sync.py publish` (a new `knowledge/...` branch), `knowledge_sync.py merge` and `team_repo.py push-branch` (a brand-new team branch). Nothing force-pushes; the team branch changes only through a pull request (on a repo without pull requests, `merge --via-git` after a yes). |
+| NEVER | Push, merge or open a pull request without the user's yes in this conversation. The only pushes are `knowledge_sync.py publish` (a new `knowledge/...` branch, or one more commit on this machine's own still-open one), `knowledge_sync.py merge` and `team_repo.py push-branch` (a brand-new team branch). Nothing force-pushes; the team branch changes only through a pull request (on a repo without pull requests, `merge --via-git` after a yes). |
 | NEVER | Work inside the clone, edit files there or copy anything into it by hand. The agent works in the workDir; the scripts copy. |
 | NEVER | Overwrite a file changed on both sides. Show both versions (`knowledge_sync.py diff`), the user decides, only then `pull --team FILE` or `--mine FILE`. |
 | NEVER | Print a token or a secret. Host tokens are names in `~/.claude/environments/.env.local` (`GITHUB_TOKEN`, `BITBUCKET_EMAIL` + `BITBUCKET_API_TOKEN`, `GITLAB_TOKEN`), read by the scripts only. |
@@ -47,7 +47,8 @@ Run with `python3 -I ~/.claude/skills/sharing-qa-projects/scripts/<script>`.
 
 Settings: the product config's `sharedRepo` block (one per product), the
 preferences file's `sharing.pull`, `sharing.publishWhen`,
-`sharing.pullBeforeTask` and `sharing.batchRemindEvery`
+`sharing.pullBeforeTask`, `sharing.batchRemindEvery` and
+`sharing.updateOpenRequest`
 (`configure-project/scripts/preferences.py sharing`), the sync record in
 `~/.claude/environments/knowledge-sync/` and the knowledge batch in its
 `batches/` folder (local only, never in the workDir or the team repo).
@@ -175,11 +176,11 @@ output:
 
 One step, used by "Connecting to a team repo" (step 7), "Creating a team
 repo" (step 5) and, for existing installs, migrations
-`024-project-repository`, `031-pull-knowledge-before-task` and
-`032-knowledge-batch`. The settings are per machine, in the preferences
+`024-project-repository`, `031-pull-knowledge-before-task`,
+`032-knowledge-batch` and `036-update-open-request`. The settings are per machine, in the preferences
 file, not per product or repo.
 
-1. **Read them:** `preferences.py sharing` prints the four, each marked
+1. **Read them:** `preferences.py sharing` prints the five, each marked
    `(saved)` (the file holds it) or `(default)` (not in the file yet). Ask
    only the `(default)` lines; when none is left, say the current values
    in one line and stop.
@@ -216,11 +217,19 @@ file, not per product or repo.
      before a task reads a ticket, Claude pulls what the team changed and
      says it in one line; ask: Claude asks first; never: only the pull when
      Claude starts.
+   - `sharing.updateOpenRequest`, what a publish does while your own
+     knowledge pull request is still open (typically fixes after a
+     colleague's review). Why: one request per change keeps the review in
+     one place instead of a second request the reviewer has to match up.
+     **add** (recommended): the changes go as one more commit on that
+     pull request and Claude tells you it sent them there; ask: Claude asks
+     each time (add to it, or a new one); new: always a new pull request.
 3. **Save** the answers in one call, with the flags of the settings asked
    (and `--batch-remind-every 3` when it was skipped): `preferences.py
    sharing --pull MODE --publish-when WHEN --pull-before-task MODE
-   --batch-remind-every N`. Then run `preferences.py sharing` again and show
-   its four lines, all `(saved)` now.
+   --batch-remind-every N --update-open-request MODE`. Then run
+   `preferences.py sharing` again and show its five lines, all `(saved)`
+   now.
 
 ## Publishing
 
@@ -234,8 +243,25 @@ batch"):
 1. `knowledge_sync.py publish --workdir W --dry-run`. Show the list: each
    file and whether it's new, changed or removed, the products.json entry
    when it is part of it, files kept local, the batch's tasks and the files
-   each changed (when there is a batch), and how the pull request will be
-   opened.
+   each changed (when there is a batch), and where it goes. Its second line
+   says which way: `opens a new pull request`, or `adds a commit to your
+   open pull request #N: LINK` when this machine's own knowledge pull
+   request for the product is still open (its branch is on the remote, not
+   merged, and listed as open by a host with API access here) and
+   `sharing.updateOpenRequest` is `add` (the default). A file sent in that
+   request and changed back here since shows as `back to the team's
+   version`.
+   - Exit 3 with an `ask:` line (`updateOpenRequest` `ask`): ask "Your pull
+     request #N is still open. Add these changes to it, or open a new
+     one?" (**Add to #N** / New pull request), then go on with step 2 using
+     `--to-request` or `--new-request`. The same flags override the setting
+     once whenever the user says so ("open a new pull request for it", "add
+     it to my pull request").
+   - Exit 3 "has commits that weren't sent from this machine": someone
+     pushed to your open request's branch (a reviewer's suggestion) or
+     rewrote it, so a commit on top could overwrite their change. Nothing
+     is force-pushed. Ask: a new pull request (`--new-request`), or look at
+     that request first.
    - Exit 3 "pull first": the team changed files this machine doesn't have
      yet; pull (and settle conflicts) first.
    - Exit 3 "so does an open pull request": this publish adds or changes a
@@ -275,10 +301,19 @@ batch"):
    too, so nothing left in the clone looks like the team's file. The
    team's side of a file is always what git tracks in the clone.
 2. Ask "Publish these N files as a pull request to BRANCH?" (with a batch:
-   "... from ABC-101, ABC-102, ABC-104 ..."). On a yes run it without
-   `--dry-run`. Show the pull request link, or the link to open it by hand
-   when there is no token, or (a repo without pull requests) that the branch
-   waits for a merge. The pull request lists the batch's tasks and the files
+   "... from ABC-101, ABC-102, ABC-104 ..."; adding to the open request:
+   "Send these N files to your open pull request #N?"). On a yes run it
+   without `--dry-run` (with the same `--to-request` or `--new-request`
+   when one was chosen). Show the pull request link, or the link to open it
+   by hand when there is no token, or (a repo without pull requests) that
+   the branch waits for a merge. After `added to your open pull request`,
+   say plainly, in the user's language, that the fixes went to pull request
+   #N, with its link, and that no new request was opened (e.g. "I sent the
+   fixes to your pull request #12: LINK"). The files sent count as waiting
+   in that request; once it is merged (all its commits) they arrive with
+   the next pull, and if it is closed without a merge they count as not
+   published again. The push is never forced: when the host's branch moved
+   meanwhile the publish stops with exit 3 and nothing is sent. The pull request lists the batch's tasks and the files
    each changed, and the batch is cleared (`knowledge batch sent and
    cleared`).
 3. On no, nothing changes: the files stay unpublished and are offered

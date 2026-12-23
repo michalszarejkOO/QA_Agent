@@ -19,14 +19,18 @@ Usage:
                                                     order, or sets it (first choice, then the fallback)
   preferences.py sharing [--pull auto|ask|notify|manual] [--publish-when task-end|next-day|batch|manual]
                          [--pull-before-task always|ask|never] [--batch-remind-every N]
+                         [--update-open-request add|ask|new]
                                                     team knowledge repo: how colleagues' knowledge
                                                     arrives, when publishing yours is offered,
                                                     whether a task pulls the team's news before it
-                                                    reads a ticket, and after how many batched
-                                                    tasks Claude asks to send the knowledge batch
-                                                    (0: only the next-day reminder); prints all
-                                                    four, each marked (saved) or (default: not in
-                                                    the file yet), or sets the ones given
+                                                    reads a ticket, after how many batched tasks
+                                                    Claude asks to send the knowledge batch (0:
+                                                    only the next-day reminder), and whether a
+                                                    publish adds to your still-open knowledge pull
+                                                    request (add), asks (ask) or always opens a
+                                                    new one (new); prints all five, each marked
+                                                    (saved) or (default: not in the file yet), or
+                                                    sets the ones given
 
 `set` without --product changes the default for every product; with --product
 it changes only that product. `permissions` without --apply only prints the
@@ -55,16 +59,20 @@ ASSIGN_TICKET_VALUES = ("link", "connector", "api", "never")
 REMIND_PO_TEAM_VALUES = ("weekly", "daily", "never")
 ACTION_VALUES = {"assignTicket": ASSIGN_TICKET_VALUES, "remindPoTeamQuestions": REMIND_PO_TEAM_VALUES}
 TRANSPORTS = ("wifi", "usb")
-# Team knowledge repo (sharing-qa-projects): defaults auto, task-end, always and 3.
+# Team knowledge repo (sharing-qa-projects): defaults auto, task-end, always, 3 and add.
 SHARING_PULL = ("auto", "ask", "notify", "manual")
 SHARING_PUBLISH_WHEN = ("task-end", "next-day", "batch", "manual")
 SHARING_PULL_BEFORE_TASK = ("always", "ask", "never")
+# updateOpenRequest: while your own knowledge pull request is open, a publish adds a
+# commit to it (add), asks which (ask) or opens a new one (new).
+SHARING_UPDATE_OPEN_REQUEST = ("add", "ask", "new")
 # batchRemindEvery: after how many tasks added to the knowledge batch Claude asks
 # to send it (0: never by count, only at the first session of the next day).
 SHARING_BATCH_REMIND_MAX = 100
-SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end", "pullBeforeTask": "always", "batchRemindEvery": 3}
+SHARING_DEFAULTS = {"pull": "auto", "publishWhen": "task-end", "pullBeforeTask": "always", "batchRemindEvery": 3,
+                    "updateOpenRequest": "add"}
 SHARING_ALLOWED = {"pull": SHARING_PULL, "publishWhen": SHARING_PUBLISH_WHEN,
-                   "pullBeforeTask": SHARING_PULL_BEFORE_TASK}
+                   "pullBeforeTask": SHARING_PULL_BEFORE_TASK, "updateOpenRequest": SHARING_UPDATE_OPEN_REQUEST}
 
 # action -> (default, what it does). Keep in step with references/preferences.md.
 ACTIONS = {
@@ -199,7 +207,7 @@ def sharing_saved(prefs):
 
 
 def sharing_values(prefs):
-    """{pull, publishWhen, pullBeforeTask, batchRemindEvery} in effect: the saved values, else the defaults."""
+    """{pull, publishWhen, pullBeforeTask, batchRemindEvery, updateOpenRequest} in effect: saved, else default."""
     values = dict(SHARING_DEFAULTS)
     values.update(sharing_saved(prefs))
     return values
@@ -228,10 +236,12 @@ def batch_remind_every_argument():
 
 
 def cmd_sharing(prefs):
-    """Prints or sets the four team knowledge settings."""
+    """Prints or sets the five team knowledge settings."""
     wanted = {"pull": arg_after("--pull"), "publishWhen": arg_after("--publish-when"),
-              "pullBeforeTask": arg_after("--pull-before-task")}
-    flags = {"pull": "--pull", "publishWhen": "--publish-when", "pullBeforeTask": "--pull-before-task"}
+              "pullBeforeTask": arg_after("--pull-before-task"),
+              "updateOpenRequest": arg_after("--update-open-request")}
+    flags = {"pull": "--pull", "publishWhen": "--publish-when", "pullBeforeTask": "--pull-before-task",
+             "updateOpenRequest": "--update-open-request"}
     for key, value in wanted.items():
         if value is not None and value not in SHARING_ALLOWED[key]:
             sys.exit(f"{flags[key]} must be one of {', '.join(SHARING_ALLOWED[key])}")
@@ -239,7 +249,7 @@ def cmd_sharing(prefs):
     before = sharing_values(prefs)
     if all(value is None for value in wanted.values()):
         for key in SHARING_DEFAULTS:
-            print(f"sharing.{key:16} {str(before[key]):9} ({sharing_source(prefs, key)})")
+            print(f"sharing.{key:17} {str(before[key]):9} ({sharing_source(prefs, key)})")
         return 0
     sharing = prefs.setdefault("sharing", {})
     for key, value in wanted.items():

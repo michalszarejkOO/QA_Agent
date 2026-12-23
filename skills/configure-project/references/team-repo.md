@@ -37,7 +37,10 @@ request and shows colleagues' pull requests at session start.
 - **The team branch changes through pull requests.** Publishing pushes a
   new `knowledge/<folder>-<time>-<tester>` branch (the tester part from
   the git user name, so two testers never push the same branch) and opens
-  a pull request, only after the user's yes; nothing force-pushes.
+  a pull request, only after the user's yes; nothing force-pushes. While
+  the tester's own pull request for the product is still open, the next
+  publish adds one more commit to its branch instead (fixes after a
+  review), unless `sharing.updateOpenRequest` says `ask` or `new`.
 
 ## Layout
 
@@ -192,7 +195,8 @@ base, kept in `~/.claude/environments/knowledge-sync/`. With it a sync tells
 a change made here (goes out with publish) from a change made by the team
 (comes in with pull) and stops on a file changed on both sides until the
 user decides. A file sent in a pull request that is still open is
-"waiting"; when the team merged it with edits, the team's version comes in.
+"waiting" (also when it went in a later commit added to that request);
+when the team merged it with edits, the team's version comes in.
 When the request is closed without a merge (its branch is gone, or the
 host's API lists it as closed), the file counts as not published again.
 

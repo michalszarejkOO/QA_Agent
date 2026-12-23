@@ -85,8 +85,10 @@ repo's `skills/` or `agents/`.
      the secret names from `setup.md` still missing), then the sharing
      settings (`sharing-qa-projects`, "The sharing settings", from
      "Connecting to a team repo" step 7: `sharing.pull`,
-     `sharing.publishWhen`, `sharing.pullBeforeTask` and, with task-end or
-     batch, `sharing.batchRemindEvery`, each with why it matters and the
+     `sharing.publishWhen`, `sharing.pullBeforeTask`, with task-end or
+     batch `sharing.batchRemindEvery`, and `sharing.updateOpenRequest`
+     (add to your open pull request, ask, or always new), each with why it
+     matters and the
      recommended option first; only the ones not saved yet). A joined product
      needs no step 3; ask only what joining listed as `ask:`, plus
      product-config.md step 3b when the product has a `jira` block and its

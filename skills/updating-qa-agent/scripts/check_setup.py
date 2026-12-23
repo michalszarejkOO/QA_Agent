@@ -735,12 +735,13 @@ def api_tokens_check(r, products):
 
 
 def sharing_settings_line():
-    """The four sharing settings from the preferences file, defaults auto, task-end, always and 3."""
+    """The five sharing settings from the preferences file, defaults auto, task-end, always, 3 and add."""
     prefs = load(ENV_DIR / "qa-agent-preferences.json") or {}
     sharing = prefs.get("sharing") if isinstance(prefs.get("sharing"), dict) else {}
     pull = sharing.get("pull") or "auto"
     publish_when = sharing.get("publishWhen") or "task-end"
     before_task = sharing.get("pullBeforeTask") or "always"
+    open_request = sharing.get("updateOpenRequest") or "add"
     remind_every = sharing.get("batchRemindEvery")
     if isinstance(remind_every, bool) or not isinstance(remind_every, int):
         remind_every = 3
@@ -748,7 +749,8 @@ def sharing_settings_line():
     if remind_every == 0:
         remind = "next day only"
     return (f"colleagues' knowledge arrives: {pull}; publishing offered: {publish_when}; "
-            f"pulled before a task: {before_task}; knowledge batch reminder: {remind}")
+            f"pulled before a task: {before_task}; knowledge batch reminder: {remind}; "
+            f"your open pull request: {open_request}")
 
 
 def linked_workdirs(products):

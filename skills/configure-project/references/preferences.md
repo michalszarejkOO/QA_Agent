@@ -193,8 +193,8 @@ Wi-Fi". Simulators and emulators don't use it.
 `sharing` matters only for products linked to a team knowledge repo
 (`sharedRepo` in their config, `sharing-qa-projects` skill). Read or set it
 with `preferences.py sharing [--pull MODE] [--publish-when WHEN]
-[--pull-before-task MODE] [--batch-remind-every N]`. Without options it
-prints the four values, each marked `(saved)` (the file holds it) or
+[--pull-before-task MODE] [--batch-remind-every N]
+[--update-open-request MODE]`. Without options it prints the five values, each marked `(saved)` (the file holds it) or
 `(default)` (not in the file yet, so the default applies); `preferences.py
 show` marks them the same way.
 
@@ -213,6 +213,9 @@ show` marks them the same way.
 | | `never` | Only the session-start pull (`sharing.pull`) |
 | `sharing.batchRemindEvery` | `3` (default) | After 3 tasks added to the knowledge batch since the last reminder, Claude asks "Send the knowledge batch (3 tasks) as a pull request now?"; a "later" starts the count again. Any whole number up to 100 works the same |
 | | `0` | Never by count; only the reminder at the first session of the next day, which comes with any value when the batch holds a task from an earlier day |
+| `sharing.updateOpenRequest` | `add` (default) | While your own knowledge pull request for the product is still open (typically fixes after a colleague's review), a publish adds one more commit to it instead of opening a new one, and Claude tells you it sent the fixes to pull request #N with its link. Never force-pushed: when someone else pushed to that branch, Claude stops and offers a new request |
+| | `ask` | Claude asks each time: add to the open pull request, or open a new one |
+| | `new` | Always a new pull request |
 
 Publishing always asks first, whatever the setting; open pull requests from
 colleagues are offered for review at session start unless `pull` is `manual`.
@@ -322,7 +325,10 @@ check sees this task's changes.
    the files:
    - **Send now as a pull request**: `sharing-qa-projects`, "Publishing"
      (dry run, the check, then the push). With a batch waiting, its tasks
-     go in the same pull request.
+     go in the same pull request. While your own knowledge pull request is
+     still open, the dry run says the changes go to it as one more commit
+     (`sharing.updateOpenRequest` add): name it "Send to your open pull
+     request #N".
    - **Add to the batch, send later**: nothing leaves the machine;
      `knowledge_sync.py batch add --workdir <workDir> --task ABC-123`
      (the ticket key, or a short label for a task without one) and say its

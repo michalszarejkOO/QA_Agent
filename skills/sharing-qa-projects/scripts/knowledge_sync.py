@@ -39,10 +39,19 @@ Usage:
       when nothing is new or the workDir isn't linked. The mode comes from
       sharing.pullBeforeTask (default always) unless --mode is given.
   knowledge_sync.py publish --workdir DIR [--dry-run] [--title TEXT] [--max-kb 1024]
+                            [--to-request | --new-request]
       copies this machine's changes to a new branch knowledge/<folder>-<time>-<tester>
       in the clone, checks names, sizes and secrets, commits, pushes that
       branch and opens a pull request to the team branch (or prints its link).
-      Never pushes the team branch. Run it only after the user's yes.
+      When this machine's own pull request for the product is still open,
+      sharing.updateOpenRequest decides instead: add (default) commits the
+      changes on top of that request's branch and pushes it (no new pull
+      request; the branch is fetched first and never force-pushed: when it
+      has commits this machine didn't send, or the push isn't a fast-forward,
+      it stops with exit 3 and offers --new-request), ask stops with exit 3
+      and an "ask:" line, new always opens a new one. --to-request and
+      --new-request override the setting once. The dry run says which way
+      it goes. Never pushes the team branch. Run it only after the user's yes.
       Exit 3 when an open pull request also changes products.json or
       .gitignore differently (two products added at once): merge that first.
       The repo's .gitignore is brought up to date for products.json in the
@@ -87,7 +96,8 @@ links the product to the new folder (team_repo.py link) or adds it again.
 
 Settings (preferences file, `sharing`): pull auto | ask | notify | manual,
 publishWhen task-end | next-day | batch | manual, pullBeforeTask always | ask |
-never, batchRemindEvery N (default 3, 0: only the next-day reminder).
+never, batchRemindEvery N (default 3, 0: only the next-day reminder),
+updateOpenRequest add | ask | new (default add).
 The batch lives in ~/.claude/environments/knowledge-sync/batches/, never in
 the workDir or the team repo.
 Exit codes: 0 done, 1 usage or
@@ -148,6 +158,11 @@ BATCH_DIR = pl.SYNC_DIR / "batches"
 BATCH_REMIND_EVERY = 3
 BATCH_REMIND_MAX = 100
 PULL_BEFORE_TASK = ("always", "ask", "never")
+# sharing.updateOpenRequest: what publish does while this machine's own pull request is open.
+UPDATE_OPEN_REQUEST = ("add", "ask", "new")
+ADD_TO_REQUEST = "add"
+ASK_ABOUT_REQUEST = "ask"
+NEW_REQUEST = "new"
 DOMAIN_FOLDER = "domain-knowledge"
 TESTING_FOLDER = "testing-knowledge"
 RENUMBERED = "renumbered: "
@@ -211,6 +226,10 @@ class Product:
     record: pl.SyncRecord
     skills: List[str]
     notes: List[str] = field(default_factory=list)
+    # The host's open knowledge pull requests ({source branch: PullRequest}), asked once per run;
+    # None when the host can't tell (no API access here, or a local repo).
+    host_requests: Optional[dict] = None
+    host_asked: bool = False
 
 
 # ---------------------------------------------------------------- settings
@@ -241,6 +260,18 @@ def pull_before_task_setting():
     if sharing.get("pullBeforeTask") in PULL_BEFORE_TASK:
         return sharing["pullBeforeTask"]
     return "always"
+
+
+def update_open_request_setting():
+    """sharing.updateOpenRequest from the preferences file, default add."""
+    try:
+        data = json.loads(PREFERENCES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ADD_TO_REQUEST
+    sharing = data.get("sharing") if isinstance(data.get("sharing"), dict) else {}
+    if sharing.get("updateOpenRequest") in UPDATE_OPEN_REQUEST:
+        return sharing["updateOpenRequest"]
+    return ADD_TO_REQUEST
 
 
 def batch_remind_every_setting():
@@ -498,22 +529,37 @@ def is_merged(clone, commit, team_branch):
     return pl.git(clone, "merge-base", "--is-ancestor", commit, f"origin/{team_branch}").returncode == 0
 
 
-def open_request_sources(product, timeout=None):
-    """Source branches of the open knowledge pull requests on the host, or None when the host can't tell.
+def open_requests_on_host(product, timeout=None):
+    """{source branch: PullRequest} of the open knowledge pull requests on the host, or None when it can't tell.
 
     Only a host with API access here answers (a closed pull request whose branch
     was kept is then known as closed); without it, a request counts as open
-    while its branch is on the remote.
+    while its branch is on the remote. Asked once per run (a call with a
+    timeout, the session-start hook's, isn't kept).
     """
+    if timeout is None and product.host_asked:
+        return product.host_requests
     kind = git_hosts.host_kind(product.link.url, product.link.host)
-    if kind == git_hosts.LOCAL or git_hosts.pull_requests_supported(kind, product.link.url) != "api":
+    found = None
+    if kind != git_hosts.LOCAL and git_hosts.pull_requests_supported(kind, product.link.url) == "api":
+        try:
+            requests, _how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone,
+                                                          product.link.branch, timeout=timeout)
+            found = {request.source: request for request in requests}
+        except git_hosts.HostError:
+            found = None
+    if timeout is None:
+        product.host_requests = found
+        product.host_asked = True
+    return found
+
+
+def open_request_sources(product, timeout=None):
+    """Source branches of the open knowledge pull requests on the host, or None when the host can't tell."""
+    found = open_requests_on_host(product, timeout)
+    if found is None:
         return None
-    try:
-        requests, _how = git_hosts.list_pull_requests(product.link.url, kind, product.link.clone,
-                                                      product.link.branch, timeout=timeout)
-    except git_hosts.HostError:
-        return None
-    return {request.source for request in requests}
+    return set(found)
 
 
 def forget_closed_requests(product, sides, check_host, save):
@@ -1314,6 +1360,123 @@ def is_product_branch(product, branch):
     return re.fullmatch(pattern, branch) is not None
 
 
+REQUEST_NUMBER_PATTERN = r"/(?:pull|pulls|pull-requests|merge_requests)/([0-9]+)(?:[/?#]|$)"
+
+
+@dataclass
+class OwnRequest:
+    """This machine's own knowledge pull request for the product that is still open.
+
+    request: its entry in the sync record (updated when a publish adds a
+    commit). number and link: from the host when it lists the request, else
+    from the link the first publish recorded (None when that was only the page
+    to open it by hand). moved: the branch on the remote isn't the commit this
+    machine last pushed (a reviewer's commit, or a rewrite).
+    """
+    request: dict
+    branch: str
+    number: Optional[str]
+    link: Optional[str]
+    moved: bool
+
+    def label(self):
+        """'#12' when the number is known, else 'branch knowledge/...'."""
+        if self.number and self.number.isdigit():
+            return f"#{self.number}"
+        return f"branch {self.branch}"
+
+    def where(self):
+        """'#12: LINK', or the label alone when there is no link."""
+        if self.link:
+            return f"{self.label()}: {self.link}"
+        return self.label()
+
+
+def request_number_from_link(link):
+    """The pull request number in a recorded link, or None (a page to open the request isn't one)."""
+    match = re.search(REQUEST_NUMBER_PATTERN, link or "")
+    if match is None:
+        return None
+    return match.group(1)
+
+
+def own_open_request(product):
+    """This machine's newest pull request for the product that is still open, or None.
+
+    Open: its knowledge branch of this product is still on the remote (fetch
+    runs with --prune), the branch isn't merged into the team branch, and a
+    host with API access here lists it as open. A request recorded without its
+    commit (an older record) doesn't count: publish can't tell whether
+    someone else changed its branch.
+    """
+    clone = product.link.clone
+    team = f"origin/{product.link.branch}"
+    for request in reversed(product.record.published):
+        branch = request.get("branch") or ""
+        commit = request.get("commit")
+        if not commit or not is_product_branch(product, branch) or not remote_branch_exists(clone, branch):
+            continue
+        ref = f"origin/{branch}"
+        if pl.git(clone, "merge-base", "--is-ancestor", ref, team).returncode == 0:
+            continue
+        if is_merged(clone, commit, product.link.branch):
+            continue
+        on_host = open_requests_on_host(product)
+        listed = None
+        if on_host is not None:
+            listed = on_host.get(branch)
+            if listed is None:
+                continue
+        tip = pl.git(clone, "rev-parse", "--verify", "--quiet", ref).stdout.strip()
+        if listed is not None:
+            number = listed.number
+            link = listed.url or None
+        else:
+            number = request_number_from_link(request.get("link"))
+            link = request.get("link") if number else None
+            if git_hosts.host_kind(product.link.url, product.link.host) == git_hosts.LOCAL:
+                number = None
+        return OwnRequest(request=request, branch=branch, number=number, link=link, moved=tip != commit)
+    return None
+
+
+def publish_choice(own, override):
+    """add, ask or new: where this publish goes. override: --to-request (add) or --new-request (new)."""
+    if override == NEW_REQUEST:
+        return NEW_REQUEST
+    if own is None:
+        if override == ADD_TO_REQUEST:
+            raise SyncError("no open pull request of yours for this product to add to (merged, closed or never "
+                            "sent): publish without --to-request opens a new one", EXIT_DECISION)
+        return NEW_REQUEST
+    if override == ADD_TO_REQUEST:
+        return ADD_TO_REQUEST
+    return update_open_request_setting()
+
+
+def same_on_branch(clone, branch, name, data):
+    """True when the knowledge branch on the remote already has this file with exactly this content."""
+    shown = pl.git(clone, "show", f"origin/{branch}:{name}")
+    return shown.returncode == 0 and shown.stdout.encode("utf-8") == data
+
+
+def changed_back(states, own):
+    """Files of the open request that this machine changed back to the team's version since it sent them.
+
+    They are SAME now, so not outgoing, but the request's branch still holds
+    what was sent: a commit added to the request puts the team's version back.
+    """
+    by_key = {entry.key: entry for entry in states}
+    found = []
+    for key, sent in (own.request.get("files") or {}).items():
+        entry = by_key.get(key)
+        if entry is None or entry.state != SAME:
+            continue
+        if (entry.local.sha() or DELETED) != sent:
+            found.append(entry)
+    return found
+
+
 def products_after_publish(product):
     """The team's products.json as it will be after this machine's publish (its pending entry in it)."""
     data = pl.read_products(product.link.clone)
@@ -1453,14 +1616,31 @@ def remove_leftovers(clone, relative):
             folder = folder.parent
 
 
-def describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update=None):
-    """What a publish would do, for the user's yes."""
+def describe_target(product, branch, choice, own):
+    """The lines that say where this publish goes: a new pull request, or a commit on the open one."""
     kind = git_hosts.host_kind(product.link.url, product.link.host)
-    print(f"publish {product.workdir} to {product.link.url}")
-    print(f"branch {branch} -> pull request into {product.link.branch}")
+    if choice == ADD_TO_REQUEST:
+        print(f"adds a commit to your open pull request {own.where()}")
+        print(f"branch {branch} (no new pull request; sharing.updateOpenRequest add, "
+              "publish --new-request opens a new one instead)")
+        return
+    if choice == ASK_ABOUT_REQUEST:
+        print(f"your pull request {own.where()} is still open: add these changes to it (one more commit), "
+              "or open a new pull request (sharing.updateOpenRequest ask)")
+        return
+    print(f"opens a new pull request: branch {branch} -> pull request into {product.link.branch}")
     print(f"pull request: {git_hosts.describe_access(kind, product.link.url)}")
+
+
+def describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update=None,
+                     choice=NEW_REQUEST, own=None, reverted=()):
+    """What a publish would do, for the user's yes."""
+    print(f"publish {product.workdir} to {product.link.url}")
+    describe_target(product, branch, choice, own)
     for entry in outgoing:
         print(f"  {entry.key}: {entry.state}")
+    for entry in reverted:
+        print(f"  {entry.key}: back to the team's version (changed back here after it was sent)")
     if products_update is not None:
         print(f"  {pl.PRODUCTS_JSON}: this product's entry")
     if gitignore_update is not None:
@@ -1498,16 +1678,20 @@ def copy_out(product, entry):
     return target
 
 
-def commit_message(product, outgoing, products_update, batch, gitignore_update=None):
-    """Title and body of the commit and the pull request; the batch's tasks, when there are any, come first."""
+def commit_message(product, outgoing, products_update, batch, gitignore_update=None, reverted=()):
+    """Title and body of the commit and the pull request; the batch's tasks, when there are any, come first.
+
+    reverted: files of the open request this commit puts back to the team's version.
+    """
     name = pl.product_name(product.workdir)
-    folders = sorted({entry.key.split("/")[0] for entry in outgoing})
+    folders = sorted({entry.key.split("/")[0] for entry in list(outgoing) + list(reverted)})
     if products_update is not None:
         folders.append(pl.PRODUCTS_JSON)
     if gitignore_update is not None:
         folders.append(pl.GITIGNORE)
     title = f"{name}: knowledge update ({', '.join(folders)})"
     lines = [f"- {entry.key}: {entry.state}" for entry in outgoing]
+    lines += [f"- {entry.key}: back to the team's version" for entry in reverted]
     if products_update is not None:
         lines.append(f"- {pl.PRODUCTS_JSON}: {name} entry")
     if gitignore_update is not None:
@@ -1526,16 +1710,29 @@ def back_to_team_branch(link, branch):
     pl.git(link.clone, "branch", "-D", branch)
 
 
-def push_and_open(product, branch, title, body):
-    """Pushes the knowledge branch and opens the pull request; returns (link or None, how)."""
+def push_branch(product, branch, own=None):
+    """Pushes the knowledge branch (never forced). own: the open request it adds a commit to, or None."""
     kind = git_hosts.host_kind(product.link.url, product.link.host)
     try:
         pushed = pl.git(product.link.clone, "push", "--quiet", "origin", f"{branch}:{branch}")
     except git_hosts.NetworkTimeout as error:
         raise SyncError(git_hosts.timeout_message(f"push to {product.link.url}", error.seconds) +
                         "\nnothing was published: the clone is back on the team branch", EXIT_GIT) from error
-    if pushed.returncode != 0:
-        raise SyncError(f"push failed: {pushed.stderr.strip()}\nhint: {git_hosts.PUSH_HINT[kind]}", EXIT_GIT)
+    if pushed.returncode == 0:
+        return
+    rejected = re.search(r"non-fast-forward|fetch first|rejected", pushed.stderr)
+    if own is not None and rejected:
+        raise SyncError(f"your pull request {own.where()} got new commits on the host while this publish ran, "
+                        "so this commit can't be added as a fast-forward (nothing is force-pushed). Nothing was "
+                        "published; ask the user: open a new pull request instead (publish --new-request), or "
+                        "look at that request first", EXIT_DECISION)
+    raise SyncError(f"push failed: {pushed.stderr.strip()}\nhint: {git_hosts.PUSH_HINT[kind]}", EXIT_GIT)
+
+
+def push_and_open(product, branch, title, body):
+    """Pushes the knowledge branch and opens the pull request; returns (link or None, how)."""
+    kind = git_hosts.host_kind(product.link.url, product.link.host)
+    push_branch(product, branch)
     try:
         return git_hosts.open_pull_request(product.link.url, kind, branch, product.link.branch, title, body)
     except git_hosts.HostError as error:
@@ -1544,14 +1741,15 @@ def push_and_open(product, branch, title, body):
         return link, "link"
 
 
-def layout_conflicts(product, products_update, gitignore_update):
+def layout_conflicts(product, products_update, gitignore_update, own_branch=None):
     """Open knowledge branches that change products.json or .gitignore differently from this publish.
 
     Both files are generated from the whole product list, so two pull requests
     that each add a product conflict on them: the second can't be merged once
     the first is. Returns ["BRANCH (products.json, .gitignore)"]; a branch
     already merged into the team branch, or (with API access) one whose pull
-    request is closed, doesn't count.
+    request is closed, doesn't count, and neither does own_branch: the open
+    request this publish adds a commit to.
     """
     ours = {}
     if products_update is not None:
@@ -1571,6 +1769,8 @@ def layout_conflicts(product, products_update, gitignore_update):
     found = []
     for ref in refs:
         branch = ref[len("origin/"):]
+        if branch == own_branch:
+            continue
         if pl.git(clone, "merge-base", "--is-ancestor", ref, team).returncode == 0:
             continue
         if open_sources is not None and branch not in open_sources:
@@ -1588,7 +1788,8 @@ def layout_conflicts(product, products_update, gitignore_update):
     return found
 
 
-def command_publish(workdir, dry_run, title_override, max_kb):
+def command_publish(workdir, dry_run, title_override, max_kb, override=None):
+    """publish; override: ADD_TO_REQUEST (--to-request), NEW_REQUEST (--new-request) or None (the setting)."""
     product = load_product(workdir)
     require_clean_clone(product.link)
     fetch(product.link)
@@ -1608,7 +1809,21 @@ def command_publish(workdir, dry_run, title_override, max_kb):
         print(f"stopped: the team repo's {pl.GITIGNORE} can't be generated for products.json: {ignore.problem}")
         print("nothing was copied; fix products.json or the folder (team_repo.py add-product) and publish again")
         return EXIT_GATE
-    if not outgoing and products_update is None and not ignore.needs_update():
+    gitignore_update = ignore.wanted if ignore.needs_update() else None
+    own = own_open_request(product)
+    choice = publish_choice(own, override)
+    reverted = []
+    if choice == ADD_TO_REQUEST:
+        clone = product.link.clone
+        # What the open request already has doesn't go again.
+        if products_update is not None and same_on_branch(clone, own.branch, pl.PRODUCTS_JSON,
+                                                          pl.canonical_json(products_update)):
+            products_update = None
+        if gitignore_update is not None and same_on_branch(clone, own.branch, pl.GITIGNORE,
+                                                           gitignore_update.encode("utf-8")):
+            gitignore_update = None
+        reverted = changed_back(states, own)
+    if not outgoing and not reverted and products_update is None and gitignore_update is None:
         waiting = [entry for entry in states if entry.state == WAITING]
         if waiting:
             print(f"nothing new to publish; {len(waiting)} file(s) wait in your open pull request")
@@ -1617,10 +1832,22 @@ def command_publish(workdir, dry_run, title_override, max_kb):
         if not dry_run and clear_batch(workdir):
             print("knowledge batch cleared: its changes are already in the team repo or a pull request")
         return EXIT_OK
-    branch = branch_name(product)
+    if choice in (ADD_TO_REQUEST, ASK_ABOUT_REQUEST) and own.moved:
+        print(f"stopped: your open pull request {own.where()} has commits that weren't sent from this machine "
+              "(a reviewer's change, or the branch was rewritten), so a commit added on top could overwrite "
+              "them; nothing was copied")
+        print(f"ask the user: open a new pull request instead (publish --workdir {product.workdir} "
+              "--new-request), or look at that request first (its changes come to this machine once it is merged)")
+        return EXIT_DECISION
+    if choice == ADD_TO_REQUEST:
+        branch = own.branch
+    else:
+        branch = branch_name(product)
     batch = load_batch(workdir)
-    gitignore_update = ignore.wanted if ignore.needs_update() else None
-    clashes = layout_conflicts(product, products_update, gitignore_update)
+    own_branch = None
+    if choice != NEW_REQUEST:
+        own_branch = own.branch
+    clashes = layout_conflicts(product, products_update, gitignore_update, own_branch)
     if clashes:
         print(f"stopped: this publish changes {pl.PRODUCTS_JSON} or {pl.GITIGNORE} (a product added or changed), "
               "and so does an open pull request:")
@@ -1631,34 +1858,48 @@ def command_publish(workdir, dry_run, title_override, max_kb):
         return EXIT_DECISION
     problems = gate(outgoing, max_kb * 1024, login_values(workdir))
     problems += untrackable(product, outgoing, products_update, ignore.wanted)
-    describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update)
+    describe_publish(product, outgoing, products_update, problems, branch, batch, gitignore_update,
+                     choice, own, reverted)
     if problems:
         return EXIT_GATE
+    if choice == ASK_ABOUT_REQUEST:
+        print(f"ask: your pull request {own.where()} is still open. Add these changes to it (one more commit), "
+              f"or open a new pull request? add: publish --workdir {product.workdir} --to-request; new: "
+              f"publish --workdir {product.workdir} --new-request")
+        return EXIT_DECISION
     if dry_run:
         print("dry run: nothing copied, committed or pushed")
         return EXIT_OK
-    title, body = commit_message(product, outgoing, products_update, batch, gitignore_update)
+    title, body = commit_message(product, outgoing, products_update, batch, gitignore_update, reverted)
     if title_override:
         title = title_override
     clone = product.link.clone
-    written = [entry.repo_path for entry in outgoing]
+    written = [entry.repo_path for entry in outgoing + reverted]
     if products_update is not None:
         written.append(clone / pl.PRODUCTS_JSON)
     if gitignore_update is not None:
         written.append(clone / pl.GITIGNORE)
     relative = [path.relative_to(clone).as_posix() for path in written]
-    pl.git_ok(clone, "switch", "--quiet", "-c", branch)
+    if choice == ADD_TO_REQUEST:
+        # The open request's branch as the remote has it (fetched above); a local leftover is replaced.
+        pl.git_ok(clone, "switch", "--quiet", "--no-track", "-C", branch, f"origin/{branch}")
+    else:
+        pl.git_ok(clone, "switch", "--quiet", "-c", branch)
     try:
         if gitignore_update is not None:
             (clone / pl.GITIGNORE).write_text(gitignore_update, encoding="utf-8")
-        for entry in outgoing:
+        for entry in outgoing + reverted:
             copy_out(product, entry)
         if products_update is not None:
             (clone / pl.PRODUCTS_JSON).write_bytes(pl.canonical_json(products_update))
         pl.git_ok(clone, "add", "--all", "--", *relative)
         pl.git_ok(clone, "commit", "--quiet", "-m", title, "-m", body)
         sent_commit = pl.git_ok(clone, "rev-parse", "HEAD").strip()
-        link, how = push_and_open(product, branch, title, body)
+        if choice == ADD_TO_REQUEST:
+            push_branch(product, branch, own)
+            link, how = own.link, "added"
+        else:
+            link, how = push_and_open(product, branch, title, body)
     except Exception:
         pl.git(clone, "reset", "--quiet", "--hard")
         back_to_team_branch(product.link, branch)
@@ -1668,12 +1909,21 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     files = {}
     for entry in outgoing:
         files[entry.key] = entry.local.sha() or DELETED
-    product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(), "commit": sent_commit,
-                                     "files": files})
+    if choice == ADD_TO_REQUEST:
+        record_added_commit(own.request, files, reverted, sent_commit)
+    else:
+        product.record.published.append({"branch": branch, "link": link, "at": pl.now_text(),
+                                         "commit": sent_commit, "files": files})
     product.record.offered_on = date.today().isoformat()
     pl.save_record(product.record, product.link)
     if clear_batch(workdir):
         print(f"knowledge batch sent and cleared ({len(batch.tasks)} task(s))")
+    if how == "added":
+        print(f"pushed: {branch} (one more commit, no new pull request)")
+        print(f"added to your open pull request {own.where()}")
+        print(f"tell the user, in their language: the changes were sent to your open pull request {own.where()}; "
+              "no new pull request was opened")
+        return EXIT_OK
     print(f"pushed: {branch}")
     if how == "opened":
         print(f"pull request: {link}")
@@ -1685,6 +1935,24 @@ def command_publish(workdir, dry_run, title_override, max_kb):
     else:
         print(f"no pull requests on this repo: the branch {branch} waits for a merge (knowledge_sync.py merge)")
     return EXIT_OK
+
+
+def record_added_commit(request, files, reverted, commit):
+    """Updates the sync record's entry of an open request after a commit was added to it.
+
+    The files sent now count as published in that request (they wait, they
+    aren't offered again); a file changed back to the team's version stops
+    waiting. `commit` becomes the request's commit: it holds every earlier
+    one, so "merged" (is_merged) means the whole request is in the team branch.
+    """
+    sent = dict(request.get("files") or {})
+    sent.update(files)
+    for entry in reverted:
+        sent.pop(entry.key, None)
+    request["files"] = sent
+    request["commit"] = commit
+    request["commits"] = int(request.get("commits") or 1) + 1
+    request["updatedAt"] = pl.now_text()
 
 
 # ---------------------------------------------------------------- colleagues' pull requests
@@ -2192,6 +2460,11 @@ def parse_arguments(argv):
     publish.add_argument("--dry-run", action="store_true")
     publish.add_argument("--title")
     publish.add_argument("--max-kb", type=int, default=1024)
+    where = publish.add_mutually_exclusive_group()
+    where.add_argument("--to-request", dest="request_choice", action="store_const", const=ADD_TO_REQUEST,
+                       help="add the changes to your open pull request (once, whatever sharing.updateOpenRequest)")
+    where.add_argument("--new-request", dest="request_choice", action="store_const", const=NEW_REQUEST,
+                       help="open a new pull request even when yours is still open")
     requests = commands.add_parser("requests")
     requests.add_argument("--workdir", required=True)
     requests.add_argument("--json", action="store_true")
@@ -2248,7 +2521,8 @@ def run(arguments):
     if arguments.command == "pull":
         return command_pull(arguments.workdir, arguments.team, arguments.mine)
     if arguments.command == "publish":
-        return command_publish(arguments.workdir, arguments.dry_run, arguments.title, arguments.max_kb)
+        return command_publish(arguments.workdir, arguments.dry_run, arguments.title, arguments.max_kb,
+                               arguments.request_choice)
     if arguments.command == "requests":
         return command_requests(arguments.workdir, arguments.json)
     if arguments.command == "forget":
